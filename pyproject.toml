@@ -1,0 +1,14 @@
+[project]
+name = "n32dis"
+version = "0.0.1"
+description = "NS32000 Acorn file parsers and utilities"
+authors = [
+    { name = "Andrew McRae", email = "dev@fesh.geek.nz" }
+]
+requires-python = ">= 3.12"
+license = "MIT"
+license-files = ["LICENSE.txt"]
+readme = "README.md"
+
+[tool.black]
+line-length = 120
