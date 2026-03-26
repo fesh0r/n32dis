@@ -134,7 +134,7 @@ class BinaryStream(BytesIO):
             cur_byte = self.read(1)
         return raw_value.decode("ascii")
 
-    def write_cstring(self, value: str) -> int:
+    def write_cstr(self, value: str) -> int:
         raw_value: bytes = value.encode("ascii")
         bytes_written: int = self.write(raw_value)
         bytes_written += self.write_uint8(0)
