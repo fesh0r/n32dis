@@ -24,7 +24,7 @@ def sign_extend14(value: int) -> int:
 
 
 def sign_extend29(value: int) -> int:
-    return (value & 0xFFFFFFF) - (value & 0x10000000)
+    return (value & 0x0FFF_FFFF) - (value & 0x1000_0000)
 
 
 class BinaryStream(BytesIO):
@@ -33,7 +33,7 @@ class BinaryStream(BytesIO):
             with open(filename, "rb") as file_handle:
                 data = file_handle.read()
         if data is None:
-            data = b''
+            data = b""
         BytesIO.__init__(self, data)
         self._types: dict[str, struct.Struct] = {k: struct.Struct("<" + k) for k in _TYPE_FMT}
         self._disp: dict[str, struct.Struct] = {k: struct.Struct(">" + k) for k in _DISP_FMT}
@@ -64,7 +64,7 @@ class BinaryStream(BytesIO):
             value = self._disp["H"].unpack(self.read(2))[0] & 0x3FFF  # pyright: ignore[reportAny]
             value = sign_extend14(value)
         elif t & 0x20 == 0:
-            value = self._disp["I"].unpack(self.read(4))[0] & 0x1FFFFFFF  # pyright: ignore[reportAny]
+            value = self._disp["I"].unpack(self.read(4))[0] & 0x1FFF_FFFF  # pyright: ignore[reportAny]
             value = sign_extend29(value)
         elif t & 0x1F == 0:
             _ = self.read_uint8()
@@ -73,14 +73,14 @@ class BinaryStream(BytesIO):
             raise ValueError("bad sdisp initial byte read: {!r}".format(t))
         return value
 
-    def write_sdisp(self, value: int, full:bool=False) -> int:
+    def write_sdisp(self, value: int, full: bool = False) -> int:
         if not full:
             if -64 <= value <= 63:
-                return self.write(self._disp["B"].pack(value))
+                return self.write(self._disp["B"].pack(value & 0x7F))
             elif -8192 <= value <= 8191:
-                return self.write(self._disp["H"].pack(value))
+                return self.write(self._disp["H"].pack(value & 0x3FFF | 0x8000))
             elif -268435456 <= value <= 268435455:
-                return self.write(self._disp["I"].pack(value))
+                return self.write(self._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_int32(value)
         return bytes_written
@@ -93,7 +93,7 @@ class BinaryStream(BytesIO):
         elif t & 0x40 == 0:
             value = self._disp["H"].unpack(self.read(2))[0] & 0x3FFF  # pyright: ignore[reportAny]
         elif t & 0x20 == 0:
-            value = self._disp["I"].unpack(self.read(4))[0] & 0x1FFFFFFF  # pyright: ignore[reportAny]
+            value = self._disp["I"].unpack(self.read(4))[0] & 0x1FFF_FFFF  # pyright: ignore[reportAny]
         elif t & 0x1F == 0:
             _ = self.read_uint8()
             value = self.read_uint32()
@@ -101,16 +101,16 @@ class BinaryStream(BytesIO):
             raise ValueError("bad udisp initial byte read: {!r}".format(t))
         return value
 
-    def write_udisp(self, value: int, full:bool=False) -> int:
+    def write_udisp(self, value: int, full: bool = False) -> int:
         if value < 0:
             raise ValueError("bad udisp write: {!r}".format(value))
         if not full:
             if value <= 127:
-                return self.write(self._disp["B"].pack(value))
+                return self.write(self._disp["B"].pack(value & 0x7F))
             elif value <= 16383:
-                return self.write(self._disp["H"].pack(value))
+                return self.write(self._disp["H"].pack(value & 0x3FFF | 0x8000))
             elif value <= 536870911:
-                return self.write(self._disp["I"].pack(value))
+                return self.write(self._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_uint32(value)
         return bytes_written

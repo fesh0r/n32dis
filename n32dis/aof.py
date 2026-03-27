@@ -50,7 +50,7 @@ class AreaFlag(IntFlag):
     SHARED = 1 << 2
     CODE = 1 << 3
     COMMON = 1 << 4
-    COMMON_DEF = 1 << 5
+    COMDEF = 1 << 5
     NO_INIT = 1 << 6
     NO_RELOC = 1 << 7
     CONTIG = 1 << 8
@@ -63,6 +63,16 @@ class SymbolType(int, Enum):
     ABS_T = 128
     DATA_T = 129
     CODE_T = 130
+
+
+class LinkType(int, Enum):
+    CONST = 0
+    AREA = 1
+    SYMBOL = 3
+    GCODE = 4
+    LCODE = 5
+    LEN = 6
+    LAST = 7
 
 
 class SBType(int, Enum):
@@ -96,13 +106,16 @@ class AOF:
         while not eof and not file_end_cmd:
             cur_module: list[AOF.BaseCmd] = []
             cur_module_name: str = ""
-            cur_area: int = 0
-            cmd: AOF.BaseCmd = AOF.BaseCmd()
+            cur_area: int = 1
+            store_area: int = 1
+            store_offset: int = 0
+            cmd: AOF.BaseCmd | None = None
             module_end_cmd: bool = False
             while (t := stream.peek(1)) and not file_end_cmd and not module_end_cmd:
                 match t[0]:
                     case Cmd.MODULE_HEADER:
                         cmd = AOF.ModuleHeaderCmd.parse(stream)
+                        cur_module_name = cmd.get_name()
                     case Cmd.MODULE_END:
                         cmd = AOF.ModuleEndCmd.parse(stream)
                         module_end_cmd = True
@@ -110,16 +123,27 @@ class AOF:
                         cmd = AOF.FileEndCmd.parse(stream)
                         file_end_cmd = True
                     case Cmd.AREA:
-                        cur_area += 1
                         cmd = AOF.AreaCmd.parse(stream, cur_area)
+                        cur_area += 1
                     case Cmd.SYMBOL:
                         cmd = AOF.SymbolCmd.parse(stream)
                     case Cmd.POS:
                         cmd = AOF.PosCmd.parse(stream)
+                        store_area = cmd.get_area_tag()
+                        store_offset = cmd.get_offset()
                     case Cmd.STORE:
-                        cmd = AOF.StoreCmd.parse(stream)
+                        cmd = AOF.StoreCmd.parse(stream, store_area, store_offset)
+                        store_offset += cmd.get_len()
                     case Cmd.REPEAT_STORE:
-                        cmd = AOF.RepeatStoreCmd.parse(stream)
+                        cmd = AOF.RepeatStoreCmd.parse(stream, store_area, store_offset)
+                        store_offset += cmd.get_len()
+                    case Cmd.LINK:
+                        cmd = AOF.LinkCmd.parse(stream)
+                    case Cmd.CHECK:
+                        cmd = AOF.CheckCmd.parse(stream)
+                    case Cmd.RELOC:
+                        cmd = AOF.RelocCmd.parse(stream, store_area, store_offset)
+                        store_offset += 4
                     case Cmd.NOP:
                         cmd = AOF.NopCmd.parse(stream)
                     case Cmd.REPEAT_NOP:
@@ -132,6 +156,8 @@ class AOF:
                         cmd = AOF.EntryCmd.parse(stream)
                     case Cmd.HANDLER:
                         cmd = AOF.HandlerCmd.parse(stream)
+                    case Cmd.TYPE_DICT:
+                        cmd = AOF.TypeDictCmd.parse(stream)
                     case _:
                         raise ValueError("Unhandled type {!r}".format(t[0]))
                 cur_module.append(cmd)
@@ -150,7 +176,8 @@ class AOF:
         return stream.getvalue()
 
     class BaseCmd:
-        def write(self, stream: BinaryStream) -> int:  # pyright: ignore[reportUnusedParameter]
+        def write(self, stream: BinaryStream) -> int:
+            _ = stream
             return 0
 
     class ModuleHeaderCmd(BaseCmd):
@@ -181,6 +208,9 @@ class AOF:
         @override
         def __str__(self) -> str:
             return "ModuleHeaderCmd name:{!r}".format(self.name)
+
+        def get_name(self) -> str:
+            return self.name
 
         def get_packed(self) -> bool:
             return HeaderFlag.PACKED in self.type_flags
@@ -292,8 +322,8 @@ class AOF:
 
         @override
         def __str__(self) -> str:
-            if self.get_common_def():
-                type_str = "COMMONDEF"
+            if self.get_comdef():
+                type_str = "COMDEF"
             elif self.get_common():
                 type_str = "COMMON"
             elif self.get_code():
@@ -303,6 +333,9 @@ class AOF:
             return "AreaCmd tag:{!r} type:{!r} name:{!r} size:{!r}".format(
                 self.area_tag, type_str, self.name, self.size
             )
+
+        def get_name(self) -> str:
+            return self.name
 
         def get_readonly(self) -> bool:
             return AreaFlag.READONLY in self.flags
@@ -319,8 +352,8 @@ class AOF:
         def get_common(self) -> bool:
             return AreaFlag.COMMON in self.flags
 
-        def get_common_def(self) -> bool:
-            return AreaFlag.COMMON_DEF in self.flags
+        def get_comdef(self) -> bool:
+            return AreaFlag.COMDEF in self.flags
 
         def get_no_init(self) -> bool:
             return AreaFlag.NO_INIT in self.flags
@@ -373,9 +406,21 @@ class AOF:
         def __str__(self) -> str:
             return "SymbolCmd type:{!r} name:{!r}".format(self.sym_type.name, self.name)
 
+        def get_name(self) -> str:
+            return self.name
+
         @override
         def write(self, stream: BinaryStream) -> int:
             bytes_written: int = stream.write_uint8(Cmd.SYMBOL)
+            bytes_written += stream.write_uint8(self.sym_type)
+            bytes_written += stream.write_sdisp(self.offset)
+            if self.sym_type in [SymbolType.DATA, SymbolType.DATA_T]:
+                assert self.area_tag is not None
+                bytes_written += stream.write_udisp(self.area_tag)
+            bytes_written += stream.write_pstr(self.name)
+            if self.sym_type in [SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T]:
+                assert self.type_info is not None
+                bytes_written += stream.write_vdata(self.type_info)
             return bytes_written
 
         @classmethod
@@ -385,11 +430,11 @@ class AOF:
             sym_type: SymbolType = SymbolType(stream.read_uint8())
             offset: int = stream.read_sdisp()
             area_tag: int | None = None
-            if sym_type == SymbolType.DATA or sym_type == SymbolType.DATA_T:
+            if sym_type in [SymbolType.DATA, SymbolType.DATA_T]:
                 area_tag = stream.read_udisp()
             name: str = stream.read_pstr()
             type_info: bytes | None = None
-            if sym_type == SymbolType.ABS_T or sym_type == SymbolType.DATA_T or sym_type == SymbolType.CODE_T:
+            if sym_type in [SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T]:
                 type_info = stream.read_vdata()
             return cls(sym_type, offset, area_tag, name, type_info)
 
@@ -405,6 +450,12 @@ class AOF:
         @override
         def __str__(self) -> str:
             return "PosCmd area:{!r} offset:{!r}".format(self.area_tag, self.offset)
+
+        def get_area_tag(self) -> int:
+            return self.area_tag
+
+        def get_offset(self) -> int:
+            return self.offset
 
         @override
         def write(self, stream: BinaryStream) -> int:
@@ -422,16 +473,23 @@ class AOF:
             return cls(area_tag, offset)
 
     class StoreCmd(BaseCmd):
-        def __init__(self, data: bytes = b"") -> None:
+        def __init__(self, store_area_tag: int = 0, store_offset: int = 0, data: bytes = b"") -> None:
+            self.store_area_tag: int = store_area_tag
+            self.store_offset: int = store_offset
             self.data: bytes = data
 
         @override
         def __repr__(self) -> str:
-            return "StoreCmd({!r})".format(self.data)
+            return "StoreCmd({!r},{!r},{!r})".format(self.store_area_tag, self.store_offset, self.data)
 
         @override
         def __str__(self) -> str:
-            return "StoreCmd length:{!r}".format(len(self.data))
+            return "StoreCmd area:{!r} offset:{!r} length:{!r}".format(
+                self.store_area_tag, self.store_offset, len(self.data)
+            )
+
+        def get_len(self) -> int:
+            return len(self.data)
 
         def get_data(self) -> bytes:
             return self.data
@@ -443,24 +501,33 @@ class AOF:
             return bytes_written
 
         @classmethod
-        def parse(cls, stream: BinaryStream) -> Self:
+        def parse(cls, stream: BinaryStream, store_area_tag: int, store_offset: int) -> Self:
             t: int = stream.read_uint8()
             assert t == Cmd.STORE
             data: bytes = stream.read_vdata()
-            return cls(data)
+            return cls(store_area_tag, store_offset, data)
 
     class RepeatStoreCmd(BaseCmd):
-        def __init__(self, count: int = 0, data: bytes = b"") -> None:
+        def __init__(self, store_area_tag: int = 0, store_offset: int = 0, count: int = 0, data: bytes = b"") -> None:
+            self.store_area_tag: int = store_area_tag
+            self.store_offset: int = store_offset
             self.count: int = count
             self.data: bytes = data
 
         @override
         def __repr__(self) -> str:
-            return "RepeatStoreCmd({!r},{!r})".format(self.count, self.data)
+            return "RepeatStoreCmd({!r},{!r},{!r},{!r})".format(
+                self.store_area_tag, self.store_offset, self.count, self.data
+            )
 
         @override
         def __str__(self) -> str:
-            return "RepeatStoreCmd count:{!r} length:{!r}".format(self.count, len(self.data))
+            return "RepeatStoreCmd area:{!r} offset:{!r} count:{!r} length:{!r}".format(
+                self.store_area_tag, self.store_offset, self.count, len(self.data)
+            )
+
+        def get_len(self) -> int:
+            return len(self.data) * self.count
 
         def get_data(self) -> bytes:
             return self.data * self.count
@@ -473,12 +540,178 @@ class AOF:
             return bytes_written
 
         @classmethod
-        def parse(cls, stream: BinaryStream) -> Self:
+        def parse(cls, stream: BinaryStream, store_area_tag: int, store_offset: int) -> Self:
             t: int = stream.read_uint8()
             assert t == Cmd.REPEAT_STORE
             count: int = stream.read_udisp()
             data: bytes = stream.read_vdata()
-            return cls(count, data)
+            return cls(store_area_tag, store_offset, count, data)
+
+    class LinkCmd(BaseCmd):
+        def __init__(
+            self,
+            ext_no: int = 0,
+            mode: LinkType = LinkType.CONST,
+            offset: int | None = None,
+            area: int | None = None,
+            module: str | None = None,
+            symbol: str | None = None,
+        ) -> None:
+            self.ext_no: int = ext_no
+            self.mode: LinkType = LinkType(mode)
+            self.offset: int | None = offset
+            self.area: int | None = area
+            self.module: str | None = module
+            self.symbol: str | None = symbol
+
+        @override
+        def __repr__(self) -> str:
+            return "LinkCmd({!r},{!r},{!r},{!r},{!r},{!r})".format(
+                self.ext_no, self.mode, self.offset, self.area, self.module, self.symbol
+            )
+
+        @override
+        def __str__(self) -> str:
+            return "LinkCmd ext_no:{!r} type:{!r}".format(self.ext_no, self.mode.name)
+
+        @override
+        def write(self, stream: BinaryStream) -> int:
+            bytes_written: int = stream.write_uint8(Cmd.LINK)
+            bytes_written += stream.write_sdisp(self.ext_no)
+            bytes_written += stream.write_uint8(self.mode)
+            if self.mode != LinkType.GCODE:
+                assert self.offset is not None
+                bytes_written += stream.write_sdisp(self.offset)
+            if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+                assert self.area is not None
+                bytes_written += stream.write_udisp(self.area)
+            if self.mode in [LinkType.SYMBOL, LinkType.GCODE]:
+                assert self.module is not None
+                assert self.symbol is not None
+                bytes_written += stream.write_pstr(self.module)
+                bytes_written += stream.write_pstr(self.symbol)
+            return bytes_written
+
+        @classmethod
+        def parse(cls, stream: BinaryStream) -> Self:
+            t: int = stream.read_uint8()
+            assert t == Cmd.LINK
+            ext_no: int = stream.read_sdisp()
+            mode: LinkType = LinkType(stream.read_uint8())
+            offset: int | None = None
+            if mode != LinkType.GCODE:
+                offset = stream.read_sdisp()
+            area: int | None = None
+            if mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+                area = stream.read_udisp()
+            module: str | None = None
+            symbol: str | None = None
+            if mode in [LinkType.SYMBOL, LinkType.GCODE]:
+                module = stream.read_pstr()
+                symbol = stream.read_pstr()
+            return cls(ext_no, mode, offset, area, module, symbol)
+
+    class CheckCmd(BaseCmd):
+        def __init__(
+            self, check_type: SymbolType = SymbolType.ABS, module: str = "", symbol: str = "", type_info: bytes = b""
+        ) -> None:
+            self.check_type: SymbolType = SymbolType(check_type)
+            self.module: str = module
+            self.symbol: str = symbol
+            self.type_info: bytes = type_info
+
+        @override
+        def __repr__(self) -> str:
+            return "CheckCmd({!r},{!r},{!r},{!r})".format(self.check_type, self.module, self.symbol, self.type_info)
+
+        @override
+        def __str__(self) -> str:
+            return "CheckCmd type:{!r} module:{!r} symbol:{!r}".format(self.check_type.name, self.module, self.symbol)
+
+        @override
+        def write(self, stream: BinaryStream) -> int:
+            bytes_written: int = stream.write_uint8(Cmd.CHECK)
+            bytes_written += stream.write_uint8(self.check_type)
+            bytes_written += stream.write_pstr(self.module)
+            bytes_written += stream.write_pstr(self.symbol)
+            bytes_written += stream.write_vdata(self.type_info)
+            return bytes_written
+
+        @classmethod
+        def parse(cls, stream: BinaryStream) -> Self:
+            t: int = stream.read_uint8()
+            assert t == Cmd.CHECK
+            check_type: SymbolType = SymbolType(stream.read_uint8())
+            module: str = stream.read_pstr()
+            symbol: str = stream.read_pstr()
+            type_info: bytes = stream.read_vdata()
+            return cls(check_type, module, symbol, type_info)
+
+    class RelocCmd(BaseCmd):
+        def __init__(
+            self,
+            store_area_tag: int = 0,
+            store_offset: int = 0,
+            mode: LinkType = LinkType.CONST,
+            offset: int | None = None,
+            area: int | None = None,
+            module: str | None = None,
+            symbol: str | None = None,
+        ) -> None:
+            self.store_area_tag: int = store_area_tag
+            self.store_offset: int = store_offset
+            self.mode: LinkType = LinkType(mode)
+            self.offset: int | None = offset
+            self.area: int | None = area
+            self.module: str | None = module
+            self.symbol: str | None = symbol
+
+        @override
+        def __repr__(self) -> str:
+            return "RelocCmd({!r},{!r},{!r},{!r},{!r},{!r},{!r})".format(
+                self.store_area_tag, self.store_offset, self.mode, self.offset, self.area, self.module, self.symbol
+            )
+
+        @override
+        def __str__(self) -> str:
+            return "RelocCmd area:{!r} offset:{!r} type:{!r}".format(
+                self.store_area_tag, self.store_offset, self.mode.name
+            )
+
+        @override
+        def write(self, stream: BinaryStream) -> int:
+            bytes_written: int = stream.write_uint8(Cmd.RELOC)
+            bytes_written += stream.write_uint8(self.mode)
+            if self.mode != LinkType.GCODE:
+                assert self.offset is not None
+                bytes_written += stream.write_sdisp(self.offset)
+            if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+                assert self.area is not None
+                bytes_written += stream.write_udisp(self.area)
+            if self.mode in [LinkType.SYMBOL, LinkType.GCODE]:
+                assert self.module is not None
+                assert self.symbol is not None
+                bytes_written += stream.write_pstr(self.module)
+                bytes_written += stream.write_pstr(self.symbol)
+            return bytes_written
+
+        @classmethod
+        def parse(cls, stream: BinaryStream, store_area_tag: int, store_offset: int) -> Self:
+            t: int = stream.read_uint8()
+            assert t == Cmd.RELOC
+            mode: LinkType = LinkType(stream.read_uint8())
+            offset: int | None = None
+            if mode != LinkType.GCODE:
+                offset = stream.read_sdisp()
+            area: int | None = None
+            if mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+                area = stream.read_udisp()
+            module: str | None = None
+            symbol: str | None = None
+            if mode in [LinkType.SYMBOL, LinkType.GCODE]:
+                module = stream.read_pstr()
+                symbol = stream.read_pstr()
+            return cls(store_area_tag, store_offset, mode, offset, area, module, symbol)
 
     class NopCmd(BaseCmd):
         @override
@@ -665,3 +898,28 @@ class AOF:
             assert t == Cmd.HANDLER
             offset: int = stream.read_udisp()
             return cls(offset)
+
+    class TypeDictCmd(BaseCmd):
+        def __init__(self, data: bytes = b"") -> None:
+            self.data: bytes = data
+
+        @override
+        def __repr__(self) -> str:
+            return "TypeDictCmd({!r})".format(self.data)
+
+        @override
+        def __str__(self) -> str:
+            return "TypeDictCmd {!r}".format(self.data)
+
+        @override
+        def write(self, stream: BinaryStream) -> int:
+            bytes_written: int = stream.write_uint8(Cmd.TYPE_DICT)
+            bytes_written += stream.write_vdata(self.data)
+            return bytes_written
+
+        @classmethod
+        def parse(cls, stream: BinaryStream) -> Self:
+            t: int = stream.read_uint8()
+            assert t == Cmd.TYPE_DICT
+            data: bytes = stream.read_vdata()
+            return cls(data)
