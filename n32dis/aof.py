@@ -109,7 +109,7 @@ class AOF:
             cur_area: int = 1
             store_area: int = 1
             store_offset: int = 0
-            cmd: AOF.BaseCmd | None = None
+            cmd = None  # type: ignore
             module_end_cmd: bool = False
             while (t := stream.peek(1)) and not file_end_cmd and not module_end_cmd:
                 match t[0]:
@@ -160,6 +160,7 @@ class AOF:
                         cmd = AOF.TypeDictCmd.parse(stream)
                     case _:
                         raise ValueError("Unhandled type {!r}".format(t[0]))
+                assert cmd is not None
                 cur_module.append(cmd)
             eof = t == b""
             self.modules.append(cur_module)
@@ -177,6 +178,7 @@ class AOF:
 
     class BaseCmd:
         def write(self, stream: BinaryStream) -> int:
+            _ = self
             _ = stream
             return 0
 
@@ -361,7 +363,7 @@ class AOF:
         def get_no_reloc(self) -> bool:
             return AreaFlag.NO_RELOC in self.flags
 
-        def get_config(self) -> bool:
+        def get_contig(self) -> bool:
             return AreaFlag.CONTIG in self.flags
 
         @override
@@ -841,7 +843,7 @@ class AOF:
             area_tag: int | None = None
             if mode == SBType.AREA:
                 area_tag = stream.read_udisp()
-            offset = stream.read_sdisp()
+            offset: int = stream.read_sdisp()
             module: str | None = None
             symbol: str | None = None
             if mode == SBType.SYMBOL:

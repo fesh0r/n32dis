@@ -4,7 +4,7 @@ N32 binary reader/writer
 
 import struct
 from io import SEEK_END, BytesIO
-from typing import Any
+from typing import Any, cast
 
 _TYPE_FMT: list[str] = ["Q", "q", "I", "i", "H", "h", "B", "b", "f", "d"]
 _DISP_FMT: list[str] = ["B", "H", "I"]
@@ -58,13 +58,13 @@ class BinaryStream(BytesIO):
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
-            value = self._disp["B"].unpack(self.read(1))[0] & 0x7F  # pyright: ignore[reportAny]
+            value = cast(int, self._disp["B"].unpack(self.read(1))[0]) & 0x7F
             value = sign_extend7(value)
         elif t & 0x40 == 0:
-            value = self._disp["H"].unpack(self.read(2))[0] & 0x3FFF  # pyright: ignore[reportAny]
+            value = cast(int, self._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
             value = sign_extend14(value)
         elif t & 0x20 == 0:
-            value = self._disp["I"].unpack(self.read(4))[0] & 0x1FFF_FFFF  # pyright: ignore[reportAny]
+            value = cast(int, self._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
             value = sign_extend29(value)
         elif t & 0x1F == 0:
             _ = self.read_uint8()
@@ -75,11 +75,11 @@ class BinaryStream(BytesIO):
 
     def write_sdisp(self, value: int, full: bool = False) -> int:
         if not full:
-            if -64 <= value <= 63:
+            if -0x40 <= value < 0x40:
                 return self.write(self._disp["B"].pack(value & 0x7F))
-            elif -8192 <= value <= 8191:
+            elif -0x2000 <= value < 0x2000:
                 return self.write(self._disp["H"].pack(value & 0x3FFF | 0x8000))
-            elif -268435456 <= value <= 268435455:
+            elif -0x1000_0000 <= value < 0x1000_0000:
                 return self.write(self._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_int32(value)
@@ -89,11 +89,11 @@ class BinaryStream(BytesIO):
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
-            value = self._disp["B"].unpack(self.read(1))[0] & 0x7F  # pyright: ignore[reportAny]
+            value = cast(int, self._disp["B"].unpack(self.read(1))[0]) & 0x7F
         elif t & 0x40 == 0:
-            value = self._disp["H"].unpack(self.read(2))[0] & 0x3FFF  # pyright: ignore[reportAny]
+            value = cast(int, self._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
         elif t & 0x20 == 0:
-            value = self._disp["I"].unpack(self.read(4))[0] & 0x1FFF_FFFF  # pyright: ignore[reportAny]
+            value = cast(int, self._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
         elif t & 0x1F == 0:
             _ = self.read_uint8()
             value = self.read_uint32()
@@ -101,15 +101,18 @@ class BinaryStream(BytesIO):
             raise ValueError("bad udisp initial byte read: {!r}".format(t))
         return value
 
-    def write_udisp(self, value: int, full: bool = False) -> int:
+    def write_udisp(self, value: int, full: bool = False, half: bool = False) -> int:
         if value < 0:
             raise ValueError("bad udisp write: {!r}".format(value))
+        scale: int = 0
+        if half:
+            scale = 1
         if not full:
-            if value <= 127:
+            if value < 0x80 >> scale:
                 return self.write(self._disp["B"].pack(value & 0x7F))
-            elif value <= 16383:
+            elif value < 0x4000 >> scale:
                 return self.write(self._disp["H"].pack(value & 0x3FFF | 0x8000))
-            elif value <= 536870911:
+            elif value < 0x2000_0000 >> scale:
                 return self.write(self._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_uint32(value)
@@ -174,61 +177,61 @@ class BinaryStream(BytesIO):
         return self._types[fmt].size
 
     def read_int8(self) -> int:
-        return self._types["b"].unpack(self.read(1))[0]  # pyright: ignore[reportAny]
+        return cast(int, self._types["b"].unpack(self.read(1))[0])
 
     def write_int8(self, value: int) -> int:
         return self.write(self._types["b"].pack(value))
 
     def read_uint8(self) -> int:
-        return self._types["B"].unpack(self.read(1))[0]  # pyright: ignore[reportAny]
+        return cast(int, self._types["B"].unpack(self.read(1))[0])
 
     def write_uint8(self, value: int) -> int:
         return self.write(self._types["B"].pack(value))
 
     def read_int16(self) -> int:
-        return self._types["h"].unpack(self.read(2))[0]  # pyright: ignore[reportAny]
+        return cast(int, self._types["h"].unpack(self.read(2))[0])
 
     def write_int16(self, value: int) -> int:
         return self.write(self._types["h"].pack(value))
 
     def read_uint16(self) -> int:
-        return self._types["H"].unpack(self.read(2))[0]  # pyright: ignore[reportAny]
+        return cast(int, self._types["H"].unpack(self.read(2))[0])
 
     def write_uint16(self, value: int) -> int:
         return self.write(self._types["H"].pack(value))
 
     def read_int32(self) -> int:
-        return self._types["i"].unpack(self.read(4))[0]  # pyright: ignore[reportAny]
+        return cast(int, self._types["i"].unpack(self.read(4))[0])
 
     def write_int32(self, value: int) -> int:
         return self.write(self._types["i"].pack(value))
 
     def read_uint32(self) -> int:
-        return self._types["I"].unpack(self.read(4))[0]  # pyright: ignore[reportAny]
+        return cast(int, self._types["I"].unpack(self.read(4))[0])
 
     def write_uint32(self, value: int) -> int:
         return self.write(self._types["I"].pack(value))
 
     def read_int64(self) -> int:
-        return self._types["q"].unpack(self.read(8))[0]  # pyright: ignore[reportAny]
+        return cast(int, self._types["q"].unpack(self.read(8))[0])
 
     def write_int64(self, value: int) -> int:
         return self.write(self._types["q"].pack(value))
 
     def read_uint64(self) -> int:
-        return self._types["Q"].unpack(self.read(8))[0]  # pyright: ignore[reportAny]
+        return cast(int, self._types["Q"].unpack(self.read(8))[0])
 
     def write_uint64(self, value: int) -> int:
         return self.write(self._types["Q"].pack(value))
 
     def read_single(self) -> float:
-        return self._types["f"].unpack(self.read(4))[0]  # pyright: ignore[reportAny]
+        return cast(float, self._types["f"].unpack(self.read(4))[0])
 
     def write_single(self, value: float) -> int:
         return self.write(self._types["f"].pack(value))
 
     def read_double(self) -> float:
-        return self._types["d"].unpack(self.read(8))[0]  # pyright: ignore[reportAny]
+        return cast(float, self._types["d"].unpack(self.read(8))[0])
 
     def write_double(self, value: float) -> int:
         return self.write(self._types["d"].pack(value))
