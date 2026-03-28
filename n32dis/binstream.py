@@ -38,6 +38,9 @@ class BinaryStream(BytesIO):
         self._types: dict[str, struct.Struct] = {k: struct.Struct("<" + k) for k in _TYPE_FMT}
         self._disp: dict[str, struct.Struct] = {k: struct.Struct(">" + k) for k in _DISP_FMT}
 
+    def eof(self)->bool:
+        return self.peek(1) == b""
+
     def peek(self, count: int) -> bytes:
         cur_pos: int = self.tell()
         value: bytes = self.read(count)
