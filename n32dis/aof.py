@@ -109,9 +109,12 @@ class AOF:
         while not eof:
             cur_module: Module = Module()
             eof = cur_module.parse(stream)
-            if cur_module.name in self.modules:
-                raise AOFError("duplicate module name: {!r}".format(cur_module.name))
-            self.modules[cur_module.name] = cur_module
+            name: str = cur_module.name
+            if len(name) == 0 or len(name) > 16:
+                name = "module_{}".format(len(self.modules))
+            if name in self.modules:
+                raise AOFError("duplicate module name: {!r}".format(name))
+            self.modules[name] = cur_module
 
     def write(self, filename: str) -> int:
         stream: BinaryStream = BinaryStream()
