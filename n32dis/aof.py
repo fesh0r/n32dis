@@ -2,6 +2,7 @@
 N32 aof file parser
 """
 
+from dataclasses import dataclass
 import os.path
 from enum import Enum, IntFlag
 from typing import ClassVar, Self, override
@@ -97,11 +98,7 @@ class AOF:
 
     @override
     def __str__(self) -> str:
-        modules: int = len(self.modules)
-        commands: int = 0
-        for m in self.modules:
-            commands += len(m)
-        return "AOF modules:{!r} commands:{!r}".format(modules, commands)
+        return "AOF modules:{!r}".format(len(self.modules))
 
     def parse(self, data: bytes | None = None, filename: str | None = None) -> None:
         stream: BinaryStream = BinaryStream(data=data, filename=filename)
@@ -135,19 +132,16 @@ class AOF:
                 _ = stream.write_file(filename)
 
 
+@dataclass(slots=True, frozen=True)
 class BaseCmd:
     command: ClassVar[Cmd]
 
-    def __init__(self) -> None:
-        self.cls_name: str = self.__class__.__name__
-
-    @override
-    def __repr__(self) -> str:
-        return "{}()".format(self.cls_name)
-
     @override
     def __str__(self) -> str:
-        return "{}".format(self.cls_name)
+        return self.cls_name()
+
+    def cls_name(self) -> str:
+        return self.__class__.__name__
 
     def write(self, stream: BinaryStream) -> int:
         bytes_written: int = stream.write_uint8(self.command)
@@ -160,74 +154,45 @@ class BaseCmd:
         return cls()
 
 
+@dataclass(slots=True, frozen=True)
 class ModuleHeaderCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.MODULE_HEADER
 
-    def __init__(
-        self,
-        type_flags: HeaderFlag,
-        length: int | None,
-        name: str,
-        time: str,
-        source: str | None,
-        info: str,
-        language: int | None,
-    ) -> None:
-        super().__init__()
-        self.type_flags: HeaderFlag = type_flags
-        self.length: int | None = length
-        self.name: str = name
-        self.time: str = time
-        self.source: str | None = source
-        self.info: str = info
-        self.language: int | None = language
-        if self.get_packed() and self.length is None:
+    type_flags: HeaderFlag
+    length: int | None
+    name: str
+    time: str
+    source: str | None
+    info: str
+    language: int | None
+
+    def __post_init__(self) -> None:
+        if HeaderFlag.PACKED in self.type_flags and self.length is None:
             raise AOFError("AOF PACKED flag requires length")
-        if self.get_has_source() and self.source is None:
+        if HeaderFlag.SOURCE in self.type_flags and self.source is None:
             raise AOFError("AOF SOURCE flag requires source")
-        if self.get_has_language() and self.language is None:
+        if HeaderFlag.LANGUAGE in self.type_flags and self.language is None:
             raise AOFError("AOF LANGUAGE flag requires language")
 
     @override
-    def __repr__(self) -> str:
-        return "{}({!r},{!r},{!r},{!r},{!r},{!r},{!r})".format(
-            self.cls_name, self.type_flags, self.length, self.name, self.time, self.source, self.info, self.language
-        )
-
-    @override
     def __str__(self) -> str:
-        return "{} name:{!r}".format(self.cls_name, self.name)
-
-    def get_packed(self) -> bool:
-        return HeaderFlag.PACKED in self.type_flags
-
-    def get_case(self) -> bool:
-        return HeaderFlag.CASE in self.type_flags
-
-    def get_aligned(self) -> bool:
-        return HeaderFlag.ALIGNED in self.type_flags
-
-    def get_has_language(self) -> bool:
-        return HeaderFlag.LANGUAGE in self.type_flags
-
-    def get_has_source(self) -> bool:
-        return HeaderFlag.SOURCE in self.type_flags
+        return "{} name:{!r}".format(self.cls_name(), self.name)
 
     @override
     def write(self, stream: BinaryStream) -> int:
         bytes_written: int = super().write(stream)
         bytes_written += stream.write(AOF_SIG)
         bytes_written += stream.write_uint8(self.type_flags)
-        if self.get_packed():
+        if HeaderFlag.PACKED in self.type_flags:
             assert self.length is not None
             bytes_written += stream.write_udisp(self.length, full=True)
         bytes_written += stream.write_pstr(self.name)
         bytes_written += stream.write_pstr(self.time)
-        if self.get_has_source():
+        if HeaderFlag.SOURCE in self.type_flags:
             assert self.source is not None
             bytes_written += stream.write_pstr(self.source)
         bytes_written += stream.write_pstr(self.info)
-        if self.get_has_language():
+        if HeaderFlag.LANGUAGE in self.type_flags:
             assert self.language is not None
             bytes_written += stream.write_udisp(self.language)
         return bytes_written
@@ -255,66 +220,36 @@ class ModuleHeaderCmd(BaseCmd):
         return cls(type_flags, length, name, time, source, info, language)
 
 
+@dataclass(slots=True, frozen=True)
 class ModuleEndCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.MODULE_END
 
 
+@dataclass(slots=True, frozen=True)
 class FileEndCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.FILE_END
 
 
+@dataclass(slots=True, frozen=True)
 class AreaCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.AREA
 
-    def __init__(self, flags: AreaFlag, align: int, size: int, name: str) -> None:
-        super().__init__()
-        self.flags: AreaFlag = flags
-        self.align: int = align
-        self.size: int = size
-        self.name: str = name
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r},{!r},{!r},{!r})".format(self.cls_name, self.flags, self.align, self.size, self.name)
+    flags: AreaFlag
+    align: int
+    size: int
+    name: str
 
     @override
     def __str__(self) -> str:
-        if self.get_comdef():
+        if AreaFlag.COMDEF in self.flags:
             details = "COMDEF"
-        elif self.get_common():
+        elif AreaFlag.COMMON in self.flags:
             details = "COMMON"
-        elif self.get_code():
+        elif AreaFlag.CODE in self.flags:
             details = "CODE"
         else:
             details = "DATA"
-        return "{} type:{} name:{!r} size:{!r}".format(self.cls_name, details, self.name, self.size)
-
-    def get_readonly(self) -> bool:
-        return AreaFlag.READONLY in self.flags
-
-    def get_pic(self) -> bool:
-        return AreaFlag.PIC in self.flags
-
-    def get_shared(self) -> bool:
-        return AreaFlag.SHARED in self.flags
-
-    def get_code(self) -> bool:
-        return AreaFlag.CODE in self.flags
-
-    def get_common(self) -> bool:
-        return AreaFlag.COMMON in self.flags
-
-    def get_comdef(self) -> bool:
-        return AreaFlag.COMDEF in self.flags
-
-    def get_no_init(self) -> bool:
-        return AreaFlag.NO_INIT in self.flags
-
-    def get_no_reloc(self) -> bool:
-        return AreaFlag.NO_RELOC in self.flags
-
-    def get_contig(self) -> bool:
-        return AreaFlag.CONTIG in self.flags
+        return "{} type:{} name:{!r} size:{!r}".format(self.cls_name(), details, self.name, self.size)
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -337,31 +272,21 @@ class AreaCmd(BaseCmd):
         return cls(flags, align, size, name)
 
 
+@dataclass(slots=True, frozen=True)
 class SymbolCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.SYMBOL
 
-    def __init__(
-        self,
-        sym_type: SymbolType,
-        offset: int,
-        area: int | None,
-        name: str,
-        type_info: bytes | None,
-    ) -> None:
-        super().__init__()
-        self.sym_type: SymbolType = sym_type
-        self.offset: int = offset
-        self.area: int | None = area
-        self.name: str = name
-        self.type_info: bytes | None = type_info
+    sym_type: SymbolType
+    offset: int
+    area: int | None
+    name: str
+    type_info: bytes | None
+
+    def __post_init__(self) -> None:
         if self.sym_type in [SymbolType.DATA, SymbolType.DATA_T] and self.area is None:
             raise AOFError("Symbol type DATA requires area")
         if self.sym_type in [SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T] and self.type_info is None:
             raise AOFError("Symbol TYPE flag requires type_info")
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r},{!r},{!r},{!r})".format(self.cls_name, self.sym_type, self.area, self.name, self.type_info)
 
     @override
     def __str__(self) -> str:
@@ -369,7 +294,7 @@ class SymbolCmd(BaseCmd):
         if self.sym_type in [SymbolType.DATA, SymbolType.DATA_T]:
             details = "{} area:{!r}".format(details, self.area)
         return "{} type:{} name:{!r} offset:{!r}{}".format(
-            self.cls_name, self.sym_type.name, self.name, self.offset, details
+            self.cls_name(), self.sym_type.name, self.name, self.offset, details
         )
 
     @override
@@ -403,21 +328,16 @@ class SymbolCmd(BaseCmd):
         return cls(sym_type, offset, area, name, type_info)
 
 
+@dataclass(slots=True, frozen=True)
 class PosCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.POS
 
-    def __init__(self, area: int, offset: int) -> None:
-        super().__init__()
-        self.area: int = area
-        self.offset: int = offset
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r},{!r})".format(self.cls_name, self.area, self.offset)
+    area: int
+    offset: int
 
     @override
     def __str__(self) -> str:
-        return "{} area:{!r} offset:{!r}".format(self.cls_name, self.area, self.offset)
+        return "{} area:{!r} offset:{!r}".format(self.cls_name(), self.area, self.offset)
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -436,26 +356,15 @@ class PosCmd(BaseCmd):
         return cls(area, offset)
 
 
+@dataclass(slots=True, frozen=True)
 class StoreCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.STORE
 
-    def __init__(self, data: bytes) -> None:
-        super().__init__()
-        self.data: bytes = data
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r})".format(self.cls_name, self.data)
+    data: bytes
 
     @override
     def __str__(self) -> str:
-        return "{} length:{!r}".format(self.cls_name, len(self.data))
-
-    def get_len(self) -> int:
-        return len(self.data)
-
-    def get_data(self) -> bytes:
-        return self.data
+        return "{} length:{!r}".format(self.cls_name(), len(self.data))
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -472,21 +381,16 @@ class StoreCmd(BaseCmd):
         return cls(data)
 
 
+@dataclass(slots=True, frozen=True)
 class RepeatStoreCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.REPEAT_STORE
 
-    def __init__(self, count: int, data: bytes) -> None:
-        super().__init__()
-        self.count: int = count
-        self.data: bytes = data
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r},{!r})".format(self.cls_name, self.count, self.data)
+    count: int
+    data: bytes
 
     @override
     def __str__(self) -> str:
-        return "{} count:{!r} length:{!r}".format(self.cls_name, self.count, len(self.data))
+        return "{} count:{!r} length:{!r}".format(self.cls_name(), self.count, len(self.data))
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -505,37 +409,24 @@ class RepeatStoreCmd(BaseCmd):
         return cls(count, data)
 
 
+@dataclass(slots=True, frozen=True)
 class LinkCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.LINK
 
-    def __init__(
-        self,
-        ext_no: int,
-        mode: LinkType,
-        offset: int | None,
-        area: int | None,
-        module: str | None,
-        symbol: str | None,
-    ) -> None:
-        super().__init__()
-        self.ext_no: int = ext_no
-        self.mode: LinkType = mode
-        self.offset: int | None = offset
-        self.area: int | None = area
-        self.module: str | None = module
-        self.symbol: str | None = symbol
+    ext_no: int
+    mode: LinkType
+    offset: int | None
+    area: int | None
+    module: str | None
+    symbol: str | None
+
+    def __post_init__(self) -> None:
         if self.mode != LinkType.GCODE and self.offset is None:
             raise AOFError("Link type requires offset")
         if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST] and self.area is None:
             raise AOFError("Link type requires area")
         if self.mode in [LinkType.SYMBOL, LinkType.GCODE] and (self.module is None or self.symbol is None):
             raise AOFError("Link type requires module and symbol")
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r},{!r},{!r},{!r},{!r},{!r})".format(
-            self.cls_name, self.ext_no, self.mode, self.offset, self.area, self.module, self.symbol
-        )
 
     @override
     def __str__(self) -> str:
@@ -546,11 +437,11 @@ class LinkCmd(BaseCmd):
             details = "{} module:{!r} symbol:{!r}".format(details, self.module, self.symbol)
         if self.mode != LinkType.GCODE:
             details = "{} offset:{!r}".format(details, self.offset)
-        return "{} ext_no:{!r} type:{}{}".format(self.cls_name, self.ext_no, self.mode.name, details)
+        return "{} ext_no:{!r} type:{}{}".format(self.cls_name(), self.ext_no, self.mode.name, details)
 
     @override
     def write(self, stream: BinaryStream) -> int:
-        bytes_written: int = stream.write_uint8(Cmd.LINK)
+        bytes_written: int = super().write(stream)
         bytes_written += stream.write_sdisp(self.ext_no)
         bytes_written += stream.write_uint8(self.mode)
         if self.mode != LinkType.GCODE:
@@ -587,27 +478,24 @@ class LinkCmd(BaseCmd):
         return cls(ext_no, mode, offset, area, module, symbol)
 
 
+@dataclass(slots=True, frozen=True)
 class CheckCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.CHECK
 
-    def __init__(self, check_type: SymbolType, module: str, symbol: str, type_info: bytes) -> None:
-        super().__init__()
-        self.check_type: SymbolType = check_type
-        self.module: str = module
-        self.symbol: str = symbol
-        self.type_info: bytes = type_info
-
-    @override
-    def __repr__(self) -> str:
-        return "CheckCmd({!r},{!r},{!r},{!r})".format(self.check_type, self.module, self.symbol, self.type_info)
+    check_type: SymbolType
+    module: str
+    symbol: str
+    type_info: bytes
 
     @override
     def __str__(self) -> str:
-        return "CheckCmd type:{} module:{!r} symbol:{!r}".format(self.check_type.name, self.module, self.symbol)
+        return "CheckCmd type:{} module:{!r} symbol:{!r} length:{!r}".format(
+            self.check_type.name, self.module, self.symbol, len(self.type_info)
+        )
 
     @override
     def write(self, stream: BinaryStream) -> int:
-        bytes_written: int = stream.write_uint8(Cmd.CHECK)
+        bytes_written: int = super().write(stream)
         bytes_written += stream.write_uint8(self.check_type)
         bytes_written += stream.write_pstr(self.module)
         bytes_written += stream.write_pstr(self.symbol)
@@ -626,40 +514,23 @@ class CheckCmd(BaseCmd):
         return cls(check_type, module, symbol, type_info)
 
 
+@dataclass(slots=True, frozen=True)
 class RelocCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.RELOC
 
-    def __init__(
-        self,
-        mode: LinkType,
-        offset: int | None,
-        area: int | None,
-        module: str | None,
-        symbol: str | None,
-    ) -> None:
-        super().__init__()
-        self.mode: LinkType = LinkType(mode)
-        self.offset: int | None = offset
-        self.area: int | None = area
-        self.module: str | None = module
-        self.symbol: str | None = symbol
+    mode: LinkType
+    offset: int | None
+    area: int | None
+    module: str | None
+    symbol: str | None
+
+    def __post_init__(self) -> None:
         if self.mode != LinkType.GCODE and self.offset is None:
             raise AOFError("Reloc type requires offset")
         if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST] and self.area is None:
             raise AOFError("Reloc type requires area")
         if self.mode in [LinkType.SYMBOL, LinkType.GCODE] and (self.module is None or self.symbol is None):
             raise AOFError("Reloc type requires module and symbol")
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r},{!r},{!r},{!r},{!r})".format(
-            self.cls_name,
-            self.mode,
-            self.offset,
-            self.area,
-            self.module,
-            self.symbol,
-        )
 
     @override
     def __str__(self) -> str:
@@ -670,7 +541,7 @@ class RelocCmd(BaseCmd):
             details = "{} module:{!r} symbol:{!r}".format(details, self.module, self.symbol)
         if self.mode != LinkType.GCODE:
             details = "{} offset:{!r}".format(details, self.offset)
-        return "{} type:{}{}".format(self.cls_name, self.mode.name, details)
+        return "{} type:{}{}".format(self.cls_name(), self.mode.name, details)
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -709,30 +580,20 @@ class RelocCmd(BaseCmd):
         return cls(mode, offset, area, module, symbol)
 
 
+@dataclass(slots=True, frozen=True)
 class NopCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.NOP
 
 
+@dataclass(slots=True, frozen=True)
 class RepeatNopCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.REPEAT_NOP
 
-    def __init__(self, data: bytes) -> None:
-        super().__init__()
-        self.data: bytes = data
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r})".format(self.cls_name, self.data)
+    data: bytes
 
     @override
     def __str__(self) -> str:
-        return "{} length:{!r}".format(self.cls_name, len(self.data))
-
-    def get_len(self) -> int:
-        return len(self.data)
-
-    def get_data(self) -> bytes:
-        return self.data
+        return "{} length:{!r}".format(self.cls_name(), len(self.data))
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -749,26 +610,15 @@ class RepeatNopCmd(BaseCmd):
         return cls(data)
 
 
+@dataclass(slots=True, frozen=True)
 class CommentCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.COMMENT
 
-    def __init__(self, data: bytes) -> None:
-        super().__init__()
-        self.data: bytes = data
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r})".format(self.cls_name, self.data)
+    data: bytes
 
     @override
     def __str__(self) -> str:
-        return "{} comment:{!r}".format(self.cls_name, self.data)
-
-    def get_len(self) -> int:
-        return len(self.data)
-
-    def get_data(self) -> bytes:
-        return self.data
+        return "{} comment:{!r}".format(self.cls_name(), self.data)
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -785,33 +635,21 @@ class CommentCmd(BaseCmd):
         return cls(data)
 
 
+@dataclass(slots=True, frozen=True)
 class SBCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.SB
 
-    def __init__(
-        self,
-        mode: SBType,
-        area: int | None,
-        offset: int,
-        module: str | None,
-        symbol: str | None,
-    ) -> None:
-        super().__init__()
-        self.mode: SBType = mode
-        self.area: int | None = area
-        self.offset: int = offset
-        self.module: str | None = module
-        self.symbol: str | None = symbol
+    mode: SBType
+    area: int | None
+    offset: int
+    module: str | None
+    symbol: str | None
+
+    def __post_init__(self) -> None:
         if self.mode == SBType.AREA and self.area is None:
             raise AOFError("SB type AREA requires area")
         if self.mode == SBType.SYMBOL and (self.module is None or self.symbol is None):
             raise AOFError("SB type SYMBOL requires module and symbol")
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r},{!r},{!r},{!r},{!r})".format(
-            self.cls_name, self.mode, self.area, self.offset, self.module, self.symbol
-        )
 
     @override
     def __str__(self) -> str:
@@ -821,7 +659,7 @@ class SBCmd(BaseCmd):
         if self.mode == SBType.SYMBOL:
             details = "{} module:{!r} symbol:{!r}".format(details, self.module, self.symbol)
         details = "{} offset:{!r}".format(details, self.offset)
-        return "{} type:{}{}".format(self.cls_name, self.mode.name, details)
+        return "{} type:{}{}".format(self.cls_name(), self.mode.name, details)
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -856,20 +694,15 @@ class SBCmd(BaseCmd):
         return cls(mode, area, offset, module, symbol)
 
 
+@dataclass(slots=True, frozen=True)
 class EntryCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.ENTRY
 
-    def __init__(self, offset: int) -> None:
-        super().__init__()
-        self.offset: int = offset
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r})".format(self.cls_name, self.offset)
+    offset: int
 
     @override
     def __str__(self) -> str:
-        return "{} offset:{!r}".format(self.cls_name, self.offset)
+        return "{} offset:{!r}".format(self.cls_name(), self.offset)
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -886,20 +719,15 @@ class EntryCmd(BaseCmd):
         return cls(offset)
 
 
+@dataclass(slots=True, frozen=True)
 class HandlerCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.HANDLER
 
-    def __init__(self, offset: int) -> None:
-        super().__init__()
-        self.offset: int = offset
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r})".format(self.cls_name, self.offset)
+    offset: int
 
     @override
     def __str__(self) -> str:
-        return "{} offset:{!r}".format(self.cls_name, self.offset)
+        return "{} offset:{!r}".format(self.cls_name(), self.offset)
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -916,20 +744,15 @@ class HandlerCmd(BaseCmd):
         return cls(offset)
 
 
+@dataclass(slots=True, frozen=True)
 class TypeDictCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.TYPE_DICT
 
-    def __init__(self, data: bytes) -> None:
-        super().__init__()
-        self.data: bytes = data
-
-    @override
-    def __repr__(self) -> str:
-        return "{}({!r})".format(self.cls_name, self.data)
+    data: bytes
 
     @override
     def __str__(self) -> str:
-        return "{} length:{!r}".format(self.cls_name, len(self.data))
+        return "{} length:{!r}".format(self.cls_name(), len(self.data))
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -959,9 +782,6 @@ class Module:
     @override
     def __str__(self) -> str:
         return "Module name:{!r} commands:{!r} areas:{!r}".format(self.name, len(self.commands), self.cur_area)
-
-    def __len__(self) -> int:
-        return len(self.commands)
 
     def write(self, stream: BinaryStream) -> int:
         bytes_written: int = 0
