@@ -4,7 +4,7 @@ N32 binary reader/writer
 
 import struct
 from io import SEEK_END, BytesIO
-from typing import Any, cast
+from typing import Any, ClassVar, cast
 
 _TYPE_FMT: list[str] = ["Q", "q", "I", "i", "H", "h", "B", "b", "f", "d"]
 _DISP_FMT: list[str] = ["B", "H", "I"]
@@ -28,6 +28,12 @@ def sign_extend29(value: int) -> int:
 
 
 class BinaryStream(BytesIO):
+    # standard little endian types
+    _types: ClassVar[dict[str, struct.Struct]] = {k: struct.Struct("<" + k) for k in _TYPE_FMT}
+
+    # big endian types used in sdisp and udisp
+    _disp: ClassVar[dict[str, struct.Struct]] = {k: struct.Struct(">" + k) for k in _DISP_FMT}
+
     def __init__(self, data: bytes | None = None, filename: str | None = None) -> None:
         if filename is not None:
             with open(filename, "rb") as file_handle:
@@ -35,10 +41,8 @@ class BinaryStream(BytesIO):
         if data is None:
             data = b""
         BytesIO.__init__(self, data)
-        self._types: dict[str, struct.Struct] = {k: struct.Struct("<" + k) for k in _TYPE_FMT}
-        self._disp: dict[str, struct.Struct] = {k: struct.Struct(">" + k) for k in _DISP_FMT}
 
-    def eof(self)->bool:
+    def eof(self) -> bool:
         return self.peek(1) == b""
 
     def peek(self, count: int) -> bytes:
@@ -61,13 +65,13 @@ class BinaryStream(BytesIO):
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
-            value = cast(int, self._disp["B"].unpack(self.read(1))[0]) & 0x7F
+            value = cast(int, BinaryStream._disp["B"].unpack(self.read(1))[0]) & 0x7F
             value = sign_extend7(value)
         elif t & 0x40 == 0:
-            value = cast(int, self._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
+            value = cast(int, BinaryStream._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
             value = sign_extend14(value)
         elif t & 0x20 == 0:
-            value = cast(int, self._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
+            value = cast(int, BinaryStream._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
             value = sign_extend29(value)
         elif t & 0x1F == 0:
             _ = self.read_uint8()
@@ -79,11 +83,11 @@ class BinaryStream(BytesIO):
     def write_sdisp(self, value: int, full: bool = False) -> int:
         if not full:
             if -0x40 <= value < 0x40:
-                return self.write(self._disp["B"].pack(value & 0x7F))
+                return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
             elif -0x2000 <= value < 0x2000:
-                return self.write(self._disp["H"].pack(value & 0x3FFF | 0x8000))
+                return self.write(BinaryStream._disp["H"].pack(value & 0x3FFF | 0x8000))
             elif -0x1000_0000 <= value < 0x1000_0000:
-                return self.write(self._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
+                return self.write(BinaryStream._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_int32(value)
         return bytes_written
@@ -92,11 +96,11 @@ class BinaryStream(BytesIO):
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
-            value = cast(int, self._disp["B"].unpack(self.read(1))[0]) & 0x7F
+            value = cast(int, BinaryStream._disp["B"].unpack(self.read(1))[0]) & 0x7F
         elif t & 0x40 == 0:
-            value = cast(int, self._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
+            value = cast(int, BinaryStream._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
         elif t & 0x20 == 0:
-            value = cast(int, self._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
+            value = cast(int, BinaryStream._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
         elif t & 0x1F == 0:
             _ = self.read_uint8()
             value = self.read_uint32()
@@ -104,19 +108,16 @@ class BinaryStream(BytesIO):
             raise ValueError("bad udisp initial byte read: {!r}".format(t))
         return value
 
-    def write_udisp(self, value: int, full: bool = False, half: bool = False) -> int:
+    def write_udisp(self, value: int, full: bool = False) -> int:
         if value < 0:
             raise ValueError("bad udisp write: {!r}".format(value))
-        scale: int = 0
-        if half:
-            scale = 1
         if not full:
-            if value < 0x80 >> scale:
-                return self.write(self._disp["B"].pack(value & 0x7F))
-            elif value < 0x4000 >> scale:
-                return self.write(self._disp["H"].pack(value & 0x3FFF | 0x8000))
-            elif value < 0x2000_0000 >> scale:
-                return self.write(self._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
+            if value < 0x80:
+                return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
+            elif value < 0x4000:
+                return self.write(BinaryStream._disp["H"].pack(value & 0x3FFF | 0x8000))
+            elif value < 0x2000_0000:
+                return self.write(BinaryStream._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_uint32(value)
         return bytes_written
@@ -165,76 +166,76 @@ class BinaryStream(BytesIO):
         return bytes_written
 
     def unpack(self, fmt: str) -> tuple[Any, ...]:  # pyright: ignore[reportExplicitAny]
-        if fmt not in self._types:
-            self._types[fmt] = struct.Struct(fmt)
-        return self._types[fmt].unpack(self.read(self._types[fmt].size))
+        if fmt not in BinaryStream._types:
+            BinaryStream._types[fmt] = struct.Struct(fmt)
+        return BinaryStream._types[fmt].unpack(self.read(BinaryStream._types[fmt].size))
 
     def pack(self, fmt: str, *values: tuple[Any, ...]) -> int:  # pyright: ignore[reportExplicitAny]
-        if fmt not in self._types:
-            self._types[fmt] = struct.Struct(fmt)
+        if fmt not in BinaryStream._types:
+            BinaryStream._types[fmt] = struct.Struct(fmt)
         return self.write(self._types[fmt].pack(*values))
 
     def calc_size(self, fmt: str) -> int:
-        if fmt not in self._types:
-            self._types[fmt] = struct.Struct(fmt)
-        return self._types[fmt].size
+        if fmt not in BinaryStream._types:
+            BinaryStream._types[fmt] = struct.Struct(fmt)
+        return BinaryStream._types[fmt].size
 
     def read_int8(self) -> int:
-        return cast(int, self._types["b"].unpack(self.read(1))[0])
+        return cast(int, BinaryStream._types["b"].unpack(self.read(1))[0])
 
     def write_int8(self, value: int) -> int:
-        return self.write(self._types["b"].pack(value))
+        return self.write(BinaryStream._types["b"].pack(value))
 
     def read_uint8(self) -> int:
-        return cast(int, self._types["B"].unpack(self.read(1))[0])
+        return cast(int, BinaryStream._types["B"].unpack(self.read(1))[0])
 
     def write_uint8(self, value: int) -> int:
-        return self.write(self._types["B"].pack(value))
+        return self.write(BinaryStream._types["B"].pack(value))
 
     def read_int16(self) -> int:
-        return cast(int, self._types["h"].unpack(self.read(2))[0])
+        return cast(int, BinaryStream._types["h"].unpack(self.read(2))[0])
 
     def write_int16(self, value: int) -> int:
-        return self.write(self._types["h"].pack(value))
+        return self.write(BinaryStream._types["h"].pack(value))
 
     def read_uint16(self) -> int:
-        return cast(int, self._types["H"].unpack(self.read(2))[0])
+        return cast(int, BinaryStream._types["H"].unpack(self.read(2))[0])
 
     def write_uint16(self, value: int) -> int:
-        return self.write(self._types["H"].pack(value))
+        return self.write(BinaryStream._types["H"].pack(value))
 
     def read_int32(self) -> int:
-        return cast(int, self._types["i"].unpack(self.read(4))[0])
+        return cast(int, BinaryStream._types["i"].unpack(self.read(4))[0])
 
     def write_int32(self, value: int) -> int:
-        return self.write(self._types["i"].pack(value))
+        return self.write(BinaryStream._types["i"].pack(value))
 
     def read_uint32(self) -> int:
-        return cast(int, self._types["I"].unpack(self.read(4))[0])
+        return cast(int, BinaryStream._types["I"].unpack(self.read(4))[0])
 
     def write_uint32(self, value: int) -> int:
-        return self.write(self._types["I"].pack(value))
+        return self.write(BinaryStream._types["I"].pack(value))
 
     def read_int64(self) -> int:
-        return cast(int, self._types["q"].unpack(self.read(8))[0])
+        return cast(int, BinaryStream._types["q"].unpack(self.read(8))[0])
 
     def write_int64(self, value: int) -> int:
-        return self.write(self._types["q"].pack(value))
+        return self.write(BinaryStream._types["q"].pack(value))
 
     def read_uint64(self) -> int:
-        return cast(int, self._types["Q"].unpack(self.read(8))[0])
+        return cast(int, BinaryStream._types["Q"].unpack(self.read(8))[0])
 
     def write_uint64(self, value: int) -> int:
-        return self.write(self._types["Q"].pack(value))
+        return self.write(BinaryStream._types["Q"].pack(value))
 
     def read_single(self) -> float:
-        return cast(float, self._types["f"].unpack(self.read(4))[0])
+        return cast(float, BinaryStream._types["f"].unpack(self.read(4))[0])
 
     def write_single(self, value: float) -> int:
-        return self.write(self._types["f"].pack(value))
+        return self.write(BinaryStream._types["f"].pack(value))
 
     def read_double(self) -> float:
-        return cast(float, self._types["d"].unpack(self.read(8))[0])
+        return cast(float, BinaryStream._types["d"].unpack(self.read(8))[0])
 
     def write_double(self, value: float) -> int:
-        return self.write(self._types["d"].pack(value))
+        return self.write(BinaryStream._types["d"].pack(value))
