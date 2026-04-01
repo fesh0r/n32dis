@@ -3,8 +3,9 @@ N32 aof file parser
 """
 
 from dataclasses import dataclass
+import datetime as dt
 import os.path
-from enum import Enum, IntFlag
+from enum import STRICT, Enum, IntFlag
 from typing import ClassVar, Self, override
 
 from n32dis.binstream import BinaryStream
@@ -35,16 +36,32 @@ class Cmd(int, Enum):
     TYPE_DICT = 18
 
 
-class HeaderFlag(IntFlag):
+class HeaderFlag(IntFlag, boundary=STRICT):
     __str__ = Enum.__str__
     PACKED = 1 << 0
     CASE = 1 << 1
     ALIGNED = 1 << 2
     LANGUAGE = 1 << 3
     SOURCE = 1 << 4
+    DEFERRED = 1 << 5
 
 
-class AreaFlag(IntFlag):
+class LanguageCode(int, Enum):
+    UNKNOWN = 0
+    ALGOL_68C = 1
+    BCPL = 2
+    C_1 = 3
+    C_2 = 4
+    COBOL = 5
+    FORTH = 6
+    FORTRAN_77 = 7
+    IMP = 8
+    LISP = 9
+    MODULA_2 = 10
+    PASCAL = 11
+
+
+class AreaFlag(IntFlag, boundary=STRICT):
     __str__ = Enum.__str__
     READONLY = 1 << 0
     PIC = 1 << 1
@@ -55,6 +72,7 @@ class AreaFlag(IntFlag):
     NO_INIT = 1 << 6
     NO_RELOC = 1 << 7
     CONTIG = 1 << 8
+    PURE = READONLY | PIC | SHARED
 
 
 class SymbolType(int, Enum):
@@ -128,7 +146,7 @@ class AOF:
     def split_modules(self, out_dir: str) -> None:
         out_dir = os.path.normpath(out_dir)
         for m in self.modules.values():
-            if m.cur_area > 0:
+            if len(m.areas) > 0:
                 stream: BinaryStream = BinaryStream()
                 _ = m.write(stream)
                 filename: str = os.path.join(out_dir, m.name + AOF_EXT)
@@ -161,21 +179,23 @@ class BaseCmd:
 class ModuleHeaderCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.MODULE_HEADER
 
-    type_flags: HeaderFlag
+    flags: HeaderFlag
     length: int | None
     name: str
     time: str
     source: str | None
     info: str
-    language: int | None
+    language: LanguageCode | None
 
     def __post_init__(self) -> None:
-        if HeaderFlag.PACKED in self.type_flags and self.length is None:
-            raise AOFError("AOF PACKED flag requires length")
-        if HeaderFlag.SOURCE in self.type_flags and self.source is None:
-            raise AOFError("AOF SOURCE flag requires source")
-        if HeaderFlag.LANGUAGE in self.type_flags and self.language is None:
-            raise AOFError("AOF LANGUAGE flag requires language")
+        if HeaderFlag.PACKED in self.flags and self.length is None:
+            raise AOFError("Header PACKED flag requires length")
+        if HeaderFlag.SOURCE in self.flags and self.source is None:
+            raise AOFError("Header SOURCE flag requires source")
+        if HeaderFlag.LANGUAGE in self.flags and self.language is None:
+            raise AOFError("Header LANGUAGE flag requires language")
+        if HeaderFlag.DEFERRED in self.flags and self.name == "":
+            raise AOFError("Header DEFERRED flag requires name")
 
     @override
     def __str__(self) -> str:
@@ -185,17 +205,17 @@ class ModuleHeaderCmd(BaseCmd):
     def write(self, stream: BinaryStream) -> int:
         bytes_written: int = super().write(stream)
         bytes_written += stream.write(AOF_SIG)
-        bytes_written += stream.write_uint8(self.type_flags)
-        if HeaderFlag.PACKED in self.type_flags:
+        bytes_written += stream.write_uint8(self.flags)
+        if HeaderFlag.PACKED in self.flags:
             assert self.length is not None
             bytes_written += stream.write_udisp(self.length, full=True)
         bytes_written += stream.write_pstr(self.name)
         bytes_written += stream.write_pstr(self.time)
-        if HeaderFlag.SOURCE in self.type_flags:
+        if HeaderFlag.SOURCE in self.flags:
             assert self.source is not None
             bytes_written += stream.write_pstr(self.source)
         bytes_written += stream.write_pstr(self.info)
-        if HeaderFlag.LANGUAGE in self.type_flags:
+        if HeaderFlag.LANGUAGE in self.flags:
             assert self.language is not None
             bytes_written += stream.write_udisp(self.language)
         return bytes_written
@@ -207,20 +227,20 @@ class ModuleHeaderCmd(BaseCmd):
         assert t == cls.command
         sig: bytes = stream.read(4)
         assert sig == AOF_SIG
-        type_flags: HeaderFlag = HeaderFlag(stream.read_uint8())
+        flags: HeaderFlag = HeaderFlag(stream.read_uint8())
         length: int | None = None
-        if HeaderFlag.PACKED in type_flags:
+        if HeaderFlag.PACKED in flags:
             length = stream.read_udisp()
         name: str = stream.read_pstr()
         time: str = stream.read_pstr()
         source: str | None = None
-        if HeaderFlag.SOURCE in type_flags:
+        if HeaderFlag.SOURCE in flags:
             source = stream.read_pstr()
         info: str = stream.read_pstr()
-        language: int | None = None
-        if HeaderFlag.LANGUAGE in type_flags:
-            language = stream.read_udisp()
-        return cls(type_flags, length, name, time, source, info, language)
+        language: LanguageCode | None = None
+        if HeaderFlag.LANGUAGE in flags:
+            language = LanguageCode(stream.read_udisp())
+        return cls(flags, length, name, time, source, info, language)
 
 
 @dataclass(slots=True, frozen=True)
@@ -241,6 +261,25 @@ class AreaCmd(BaseCmd):
     align: int
     size: int
     name: str
+
+    def __post_init__(self):
+        if AreaFlag.COMMON in self.flags:
+            if self.name == "":
+                raise AOFError("Area type COMMON requires name")
+            if AreaFlag.CODE in self.flags:
+                raise AOFError("Area type COMMON has CODE")
+        if AreaFlag.COMDEF in self.flags:
+            if AreaFlag.COMMON not in self.flags:
+                raise AOFError("Area type COMDEF requires COMMON")
+        if AreaFlag.CODE in self.flags:
+            if AreaFlag.SHARED in self.flags:
+                if AreaFlag.READONLY not in self.flags or AreaFlag.PIC not in self.flags:
+                    raise AOFError("Area type CODE with SHARED requires READONLY and PIC")
+            if AreaFlag.NO_INIT in self.flags:
+                raise AOFError("Area type CODE has NO_INIT")
+        if AreaFlag.CONTIG in self.flags:
+            if AreaFlag.PIC not in self.flags or AreaFlag.NO_RELOC not in self.flags:
+                raise AOFError("Area with CONTIG requires PIC and NO_RELOC")
 
     @override
     def __str__(self) -> str:
@@ -435,11 +474,11 @@ class LinkCmd(BaseCmd):
     def __str__(self) -> str:
         details: str = ""
         if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
-            details = "{} area:{!r}".format(details, self.area)
+            details += " area:{!r}".format(self.area)
         if self.mode in [LinkType.SYMBOL, LinkType.GCODE]:
-            details = "{} module:{!r} symbol:{!r}".format(details, self.module, self.symbol)
+            details += " module:{!r} symbol:{!r}".format(self.module, self.symbol)
         if self.mode != LinkType.GCODE:
-            details = "{} offset:{!r}".format(details, self.offset)
+            details += " offset:{!r}".format(self.offset)
         return "{} ext_no:{!r} type:{}{}".format(self.cls_name(), self.ext_no, self.mode.name, details)
 
     @override
@@ -539,11 +578,11 @@ class RelocCmd(BaseCmd):
     def __str__(self) -> str:
         details: str = ""
         if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
-            details = "{} area:{!r}".format(details, self.area)
+            details += " area:{!r}".format(self.area)
         if self.mode in [LinkType.SYMBOL, LinkType.GCODE]:
-            details = "{} module:{!r} symbol:{!r}".format(details, self.module, self.symbol)
+            details += " module:{!r} symbol:{!r}".format(self.module, self.symbol)
         if self.mode != LinkType.GCODE:
-            details = "{} offset:{!r}".format(details, self.offset)
+            details += " offset:{!r}".format(self.offset)
         return "{} type:{}{}".format(self.cls_name(), self.mode.name, details)
 
     @override
@@ -658,10 +697,10 @@ class SBCmd(BaseCmd):
     def __str__(self) -> str:
         details: str = ""
         if self.mode == SBType.AREA:
-            details = "{} area:{!r}".format(details, self.area)
+            details += " area:{!r}".format(self.area)
         if self.mode == SBType.SYMBOL:
-            details = "{} module:{!r} symbol:{!r}".format(details, self.module, self.symbol)
-        details = "{} offset:{!r}".format(details, self.offset)
+            details += " module:{!r} symbol:{!r}".format(self.module, self.symbol)
+        details += " offset:{!r}".format(self.offset)
         return "{} type:{}{}".format(self.cls_name(), self.mode.name, details)
 
     @override
@@ -778,13 +817,20 @@ class Module:
 
     def __init__(self) -> None:
         self.commands: list[BaseCmd] = []
+        self.areas: dict[int, Area] = {}
+        self.code_area: Area | None = None
+        self.case_sensitive: bool = False
+        self.deferred: bool = False
         self.name: str = ""
-        self.cur_area: int = 0
+        self.info: str = ""
+        self.time: dt.datetime = dt.datetime.now()
+        self.source: str | None = None
+        self.language: LanguageCode | None = None
         self.parsed: bool = False
 
     @override
     def __str__(self) -> str:
-        return "Module name:{!r} commands:{!r} areas:{!r}".format(self.name, len(self.commands), self.cur_area)
+        return "Module name:{!r} commands:{!r} areas:{!r}".format(self.name, len(self.commands), len(self.areas))
 
     def write(self, stream: BinaryStream) -> int:
         bytes_written: int = 0
@@ -808,9 +854,71 @@ class Module:
     def parse(self) -> None:
         if self.parsed:
             raise AOFError("Already parsed")
-        for cmd in self.commands:
-            if isinstance(cmd, ModuleHeaderCmd):
-                self.name = cmd.name
-            elif isinstance(cmd, AreaCmd):
-                self.cur_area += 1
+
+        # process header
+        seen_header: bool = False
+        for cmd in filter(lambda c: c.command == Cmd.MODULE_HEADER, self.commands):
+            assert isinstance(cmd, ModuleHeaderCmd)
+            if seen_header:
+                raise AOFError("Multiple module header commands")
+            self.name = cmd.name
+            self.info = cmd.info
+            time: dt.datetime = dt.datetime.fromisoformat(cmd.time)
+            if time.year < 1970:
+                time = time.replace(year=time.year + 100)
+            self.time = time
+            if HeaderFlag.SOURCE in cmd.flags:
+                assert cmd.source is not None
+                self.source = cmd.source
+            if HeaderFlag.LANGUAGE in cmd.flags:
+                assert cmd.language is not None
+                self.language = cmd.language
+            self.case_sensitive = HeaderFlag.CASE in cmd.flags
+            self.deferred = HeaderFlag.DEFERRED in cmd.flags
+            seen_header = True
+
+        # process areas
+        area_tag: int = 0
+        for cmd in filter(lambda c: c.command == Cmd.AREA, self.commands):
+            assert isinstance(cmd, AreaCmd)
+            area_tag += 1
+            flags: AreaFlag = cmd.flags & ~(AreaFlag.NO_INIT | AreaFlag.NO_RELOC | AreaFlag.CONTIG)
+            area: Area
+            if AreaFlag.CODE in flags:
+                if self.code_area is not None:
+                    raise AOFError("Multiple code areas")
+                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                self.code_area = area
+            else:
+                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
+            self.areas[area_tag] = area
+
         self.parsed = True
+
+
+class Area:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+        self.area_tag: int = area_tag
+        self.flags: AreaFlag = flags
+        self.name: str = name
+        self.align: int = 2**align
+        self.data: bytearray = bytearray(size)
+
+    @override
+    def __str__(self) -> str:
+        if AreaFlag.COMDEF in self.flags:
+            details = "COMDEF"
+        elif AreaFlag.COMMON in self.flags:
+            details = "COMMON"
+        elif AreaFlag.CODE in self.flags:
+            details = "CODE"
+        else:
+            details = "DATA"
+        return "Area type:{} tag:{!r} name:{!r} size:{!r}".format(details, self.area_tag, self.name, len(self.data))
+
+
+class CodeArea(Area):
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+        super().__init__(area_tag, flags, name, align, size)
+        self.entry: int | None = None
+        self.handler: int | None = None
