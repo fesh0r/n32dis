@@ -94,13 +94,13 @@ class AOF:
     def __init__(self, data: bytes | None = None, filename: str | None = None) -> None:
         self.modules: dict[str, Module] = {}
         if data is not None or filename is not None:
-            self.parse(data=data, filename=filename)
+            self.read(data=data, filename=filename)
 
     @override
     def __str__(self) -> str:
         return "AOF modules:{!r}".format(len(self.modules))
 
-    def parse(self, data: bytes | None = None, filename: str | None = None) -> None:
+    def read(self, data: bytes | None = None, filename: str | None = None) -> None:
         stream: BinaryStream = BinaryStream(data=data, filename=filename)
         sig: bytes = stream.peek(len(AOF_FULL_SIG))
         if sig != AOF_FULL_SIG:
@@ -108,7 +108,7 @@ class AOF:
         eof: bool = False
         while not eof:
             cur_module: Module = Module()
-            eof = cur_module.parse(stream)
+            eof = cur_module.read(stream)
             name: str = cur_module.name
             if len(name) == 0 or len(name) > 16:
                 name = "module_{}".format(len(self.modules))
@@ -151,7 +151,7 @@ class BaseCmd:
         return bytes_written
 
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         return cls()
@@ -202,7 +202,7 @@ class ModuleHeaderCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         sig: bytes = stream.read(4)
@@ -265,7 +265,7 @@ class AreaCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         flags: AreaFlag = AreaFlag(stream.read_uint32())
@@ -316,7 +316,7 @@ class SymbolCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         sym_type: SymbolType = SymbolType(stream.read_uint8())
@@ -351,7 +351,7 @@ class PosCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         area: int = stream.read_udisp()
@@ -377,7 +377,7 @@ class StoreCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         data: bytes = stream.read_vdata()
@@ -404,7 +404,7 @@ class RepeatStoreCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         count: int = stream.read_udisp()
@@ -462,7 +462,7 @@ class LinkCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         ext_no: int = stream.read_sdisp()
@@ -507,7 +507,7 @@ class CheckCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         check_type: SymbolType = SymbolType(stream.read_uint8())
@@ -565,7 +565,7 @@ class RelocCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         mode: LinkType = LinkType(stream.read_uint8())
@@ -606,7 +606,7 @@ class RepeatNopCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         data: bytes = stream.read_vdata()
@@ -631,7 +631,7 @@ class CommentCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         data: bytes = stream.read_pdata()
@@ -681,7 +681,7 @@ class SBCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         mode: SBType = SBType(stream.read_uint8())
@@ -715,7 +715,7 @@ class EntryCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         offset: int = stream.read_udisp()
@@ -740,7 +740,7 @@ class HandlerCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         offset: int = stream.read_udisp()
@@ -765,7 +765,7 @@ class TypeDictCmd(BaseCmd):
 
     @override
     @classmethod
-    def parse(cls, stream: BinaryStream) -> Self:
+    def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
         data: bytes = stream.read_vdata()
@@ -780,7 +780,7 @@ class Module:
         self.commands: list[BaseCmd] = []
         self.name: str = ""
         self.cur_area: int = 0
-        self.processed: bool = False
+        self.parsed: bool = False
 
     @override
     def __str__(self) -> str:
@@ -792,24 +792,25 @@ class Module:
             bytes_written += c.write(stream)
         return bytes_written
 
-    def parse(self, stream: BinaryStream) -> bool:
-        if self.processed:
-            raise AOFError("Already processed")
+    def read(self, stream: BinaryStream) -> bool:
+        if self.parsed:
+            raise AOFError("Already parsed")
         c: Cmd | None = None
         while t := stream.peek(1):
             c = Cmd(t[0])
-            self.commands.append(Module._cmd_map[c].parse(stream))
+            assert c is not None
+            self.commands.append(Module._cmd_map[c].read(stream))
             if c in [Cmd.MODULE_END, Cmd.FILE_END]:
                 break
-        self.process()
+        self.parse()
         return stream.eof() or c == Cmd.FILE_END
 
-    def process(self) -> None:
-        if self.processed:
-            raise AOFError("Already processed")
+    def parse(self) -> None:
+        if self.parsed:
+            raise AOFError("Already parsed")
         for cmd in self.commands:
             if isinstance(cmd, ModuleHeaderCmd):
                 self.name = cmd.name
             elif isinstance(cmd, AreaCmd):
                 self.cur_area += 1
-        self.processed = True
+        self.parsed = True
