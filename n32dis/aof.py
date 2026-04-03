@@ -1,11 +1,9 @@
-"""
-N32 aof file parser
-"""
+"""N32 aof file parser."""
 
 import datetime as dt
-import os.path
 from dataclasses import dataclass
 from enum import STRICT, Enum, IntFlag
+from pathlib import Path
 from typing import ClassVar, Self, override
 
 from n32dis.binstream import BinaryStream
@@ -109,17 +107,17 @@ class AOFError(Error):
 
 
 class AOF:
-    def __init__(self, data: bytes | None = None, filename: str | None = None) -> None:
+    def __init__(self, data: bytes | None = None, file_path: Path | str | None = None) -> None:
         self.modules: dict[str, Module] = {}
-        if data is not None or filename is not None:
-            self.read(data=data, filename=filename)
+        if data is not None or file_path is not None:
+            self.read(data=data, file_path=file_path)
 
     @override
     def __str__(self) -> str:
         return f"AOF modules:{len(self.modules)}"
 
-    def read(self, data: bytes | None = None, filename: str | None = None) -> None:
-        stream: BinaryStream = BinaryStream(data=data, filename=filename)
+    def read(self, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        stream: BinaryStream = BinaryStream(data=data, file_path=file_path)
         sig: bytes = stream.peek(len(AOF_FULL_SIG))
         if sig != AOF_FULL_SIG:
             msg = f"bad aof sig: {sig!r}"
@@ -136,23 +134,27 @@ class AOF:
                 raise AOFError(msg)
             self.modules[name] = cur_module
 
-    def write(self, filename: str) -> int:
+    def write(self, file_path: Path | str) -> int:
+        if isinstance(file_path, str):
+            file_path = Path(file_path)
+        assert isinstance(file_path, Path)
         stream: BinaryStream = BinaryStream()
         bytes_written: int = 0
         for m in self.modules.values():
             bytes_written += m.write(stream)
-        filename = os.path.normpath(filename)
-        _ = stream.write_file(filename)
+        _ = stream.write_file(file_path)
         return bytes_written
 
-    def split_modules(self, out_dir: str) -> None:
-        out_dir = os.path.normpath(out_dir)
+    def split_modules(self, out_path: Path | str) -> None:
+        if isinstance(out_path, str):
+            out_path = Path(out_path)
+        assert isinstance(out_path, Path)
         for m in self.modules.values():
             if len(m.areas) > 0:
                 stream: BinaryStream = BinaryStream()
                 _ = m.write(stream)
-                filename: str = os.path.join(out_dir, m.name + AOF_EXT)
-                _ = stream.write_file(filename)
+                file_path: Path = out_path / (m.name + AOF_EXT)
+                _ = stream.write_file(file_path)
 
 
 @dataclass(slots=True, frozen=True)
@@ -336,17 +338,17 @@ class SymbolCmd(BaseCmd):
     type_info: bytes | None
 
     def __post_init__(self) -> None:
-        if self.sym_type in [SymbolType.DATA, SymbolType.DATA_T] and self.area is None:
+        if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T} and self.area is None:
             msg = "Symbol type DATA requires area"
             raise AOFError(msg)
-        if self.sym_type in [SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T] and self.type_info is None:
+        if self.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T} and self.type_info is None:
             msg = "Symbol TYPE flag requires type_info"
             raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
         details: str = ""
-        if self.sym_type in [SymbolType.DATA, SymbolType.DATA_T]:
+        if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
             details = f"{details} area:{self.area}"
         return f"{self.cls_name()} type:{self.sym_type.name} name:{self.name!r} offset:{self.offset}{details}"
 
@@ -355,11 +357,11 @@ class SymbolCmd(BaseCmd):
         bytes_written: int = super().write(stream)
         bytes_written += stream.write_uint8(self.sym_type)
         bytes_written += stream.write_sdisp(self.offset)
-        if self.sym_type in [SymbolType.DATA, SymbolType.DATA_T]:
+        if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
             assert self.area is not None
             bytes_written += stream.write_udisp(self.area)
         bytes_written += stream.write_pstr(self.name)
-        if self.sym_type in [SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T]:
+        if self.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
             assert self.type_info is not None
             bytes_written += stream.write_vdata(self.type_info)
         return bytes_written
@@ -372,11 +374,11 @@ class SymbolCmd(BaseCmd):
         sym_type: SymbolType = SymbolType(stream.read_uint8())
         offset: int = stream.read_sdisp()
         area: int | None = None
-        if sym_type in [SymbolType.DATA, SymbolType.DATA_T]:
+        if sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
             area = stream.read_udisp()
         name: str = stream.read_pstr()
         type_info: bytes | None = None
-        if sym_type in [SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T]:
+        if sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
             type_info = stream.read_vdata()
         return cls(sym_type, offset, area, name, type_info)
 
@@ -477,19 +479,19 @@ class LinkCmd(BaseCmd):
         if self.mode != LinkType.GCODE and self.offset is None:
             msg = "Link type requires offset"
             raise AOFError(msg)
-        if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST] and self.area is None:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST} and self.area is None:
             msg = "Link type requires area"
             raise AOFError(msg)
-        if self.mode in [LinkType.SYMBOL, LinkType.GCODE] and (self.module is None or self.symbol is None):
+        if self.mode in {LinkType.SYMBOL, LinkType.GCODE} and (self.module is None or self.symbol is None):
             msg = "Link type requires module and symbol"
             raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
         details: str = ""
-        if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
             details += f" area:{self.area}"
-        if self.mode in [LinkType.SYMBOL, LinkType.GCODE]:
+        if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             details += f" module:{self.module!r} symbol:{self.symbol!r}"
         if self.mode != LinkType.GCODE:
             details += f" offset:{self.offset}"
@@ -503,10 +505,10 @@ class LinkCmd(BaseCmd):
         if self.mode != LinkType.GCODE:
             assert self.offset is not None
             bytes_written += stream.write_sdisp(self.offset)
-        if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
             assert self.area is not None
             bytes_written += stream.write_udisp(self.area)
-        if self.mode in [LinkType.SYMBOL, LinkType.GCODE]:
+        if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             assert self.module is not None
             assert self.symbol is not None
             bytes_written += stream.write_pstr(self.module)
@@ -524,11 +526,11 @@ class LinkCmd(BaseCmd):
         if mode != LinkType.GCODE:
             offset = stream.read_sdisp()
         area: int | None = None
-        if mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+        if mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
             area = stream.read_udisp()
         module: str | None = None
         symbol: str | None = None
-        if mode in [LinkType.SYMBOL, LinkType.GCODE]:
+        if mode in {LinkType.SYMBOL, LinkType.GCODE}:
             module = stream.read_pstr()
             symbol = stream.read_pstr()
         return cls(ext_no, mode, offset, area, module, symbol)
@@ -585,19 +587,19 @@ class RelocCmd(BaseCmd):
         if self.mode != LinkType.GCODE and self.offset is None:
             msg = "Reloc type requires offset"
             raise AOFError(msg)
-        if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST] and self.area is None:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST} and self.area is None:
             msg = "Reloc type requires area"
             raise AOFError(msg)
-        if self.mode in [LinkType.SYMBOL, LinkType.GCODE] and (self.module is None or self.symbol is None):
+        if self.mode in {LinkType.SYMBOL, LinkType.GCODE} and (self.module is None or self.symbol is None):
             msg = "Reloc type requires module and symbol"
             raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
         details: str = ""
-        if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
             details += f" area:{self.area}"
-        if self.mode in [LinkType.SYMBOL, LinkType.GCODE]:
+        if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             details += f" module:{self.module!r} symbol:{self.symbol!r}"
         if self.mode != LinkType.GCODE:
             details += f" offset:{self.offset}"
@@ -610,10 +612,10 @@ class RelocCmd(BaseCmd):
         if self.mode != LinkType.GCODE:
             assert self.offset is not None
             bytes_written += stream.write_sdisp(self.offset)
-        if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
             assert self.area is not None
             bytes_written += stream.write_udisp(self.area)
-        if self.mode in [LinkType.SYMBOL, LinkType.GCODE]:
+        if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             assert self.module is not None
             assert self.symbol is not None
             bytes_written += stream.write_pstr(self.module)
@@ -630,11 +632,11 @@ class RelocCmd(BaseCmd):
         if mode != LinkType.GCODE:
             offset = stream.read_sdisp()
         area: int | None = None
-        if mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST]:
+        if mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
             area = stream.read_udisp()
         module: str | None = None
         symbol: str | None = None
-        if mode in [LinkType.SYMBOL, LinkType.GCODE]:
+        if mode in {LinkType.SYMBOL, LinkType.GCODE}:
             module = stream.read_pstr()
             symbol = stream.read_pstr()
         return cls(mode, offset, area, module, symbol)

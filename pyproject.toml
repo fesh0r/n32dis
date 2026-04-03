@@ -17,5 +17,12 @@ line-length = 120
 line-length = 120
 
 [tool.ruff.lint]
-preview = true
-ignore = ["DTZ005"]
+select = ["ALL"]
+ignore = [
+    "DTZ005",
+    "D",
+    "D107",
+    "S101",
+    "PLR2004",
+    "TC006",
+]

@@ -1,8 +1,7 @@
-"""
-N32 binary reader/writer
-"""
+"""N32 binary reader/writer."""
 
 from io import SEEK_END, BytesIO
+from pathlib import Path
 from struct import Struct
 from typing import Any, ClassVar, cast
 
@@ -34,9 +33,12 @@ class BinaryStream(BytesIO):
     # big endian types used in sdisp and udisp
     _disp: ClassVar[dict[str, Struct]] = {k: Struct(">" + k) for k in _DISP_FMT}
 
-    def __init__(self, data: bytes | None = None, filename: str | None = None) -> None:
-        if filename is not None:
-            with open(filename, "rb") as file_handle:
+    def __init__(self, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        if file_path is not None:
+            if isinstance(file_path, str):
+                file_path = Path(file_path)
+            assert isinstance(file_path, Path)
+            with file_path.open("rb") as file_handle:
                 data = file_handle.read()
         if data is None:
             data = b""
@@ -52,8 +54,11 @@ class BinaryStream(BytesIO):
         _ = self.seek(cur_pos)
         return value
 
-    def write_file(self, filename: str) -> int:
-        with open(filename, "wb") as file_handle:
+    def write_file(self, file_path: Path | str) -> int:
+        if isinstance(file_path, str):
+            file_path = Path(file_path)
+        assert isinstance(file_path, Path)
+        with file_path.open("wb") as file_handle:
             return file_handle.write(self.getvalue())
 
     def length(self) -> int:
@@ -86,9 +91,9 @@ class BinaryStream(BytesIO):
         if not full:
             if -0x40 <= value < 0x40:
                 return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
-            elif -0x2000 <= value < 0x2000:
+            if -0x2000 <= value < 0x2000:
                 return self.write(BinaryStream._disp["H"].pack(value & 0x3FFF | 0x8000))
-            elif -0x1000_0000 <= value < 0x1000_0000:
+            if -0x1000_0000 <= value < 0x1000_0000:
                 return self.write(BinaryStream._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_int32(value)
@@ -118,9 +123,9 @@ class BinaryStream(BytesIO):
         if not full:
             if value < 0x80:
                 return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
-            elif value < 0x4000:
+            if value < 0x4000:
                 return self.write(BinaryStream._disp["H"].pack(value & 0x3FFF | 0x8000))
-            elif value < 0x2000_0000:
+            if value < 0x2000_0000:
                 return self.write(BinaryStream._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_uint32(value)
@@ -140,7 +145,7 @@ class BinaryStream(BytesIO):
     def read_cstr(self) -> str:
         raw_value: bytearray = bytearray()
         cur_byte: bytes = self.read(1)
-        while cur_byte != b"\x00" and cur_byte != b"":
+        while cur_byte not in {b"\x00", b""}:
             raw_value += cur_byte
             cur_byte = self.read(1)
         return raw_value.decode("ascii")
