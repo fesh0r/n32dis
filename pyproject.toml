@@ -15,3 +15,7 @@ line-length = 120
 
 [tool.ruff]
 line-length = 120
+
+[tool.ruff.lint]
+preview = true
+ignore = ["DTZ005"]
