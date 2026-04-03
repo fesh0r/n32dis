@@ -122,7 +122,8 @@ class AOF:
         stream: BinaryStream = BinaryStream(data=data, filename=filename)
         sig: bytes = stream.peek(len(AOF_FULL_SIG))
         if sig != AOF_FULL_SIG:
-            raise ValueError("bad aof sig: {!r}".format(sig))
+            msg = "bad aof sig: {!r}".format(sig)
+            raise ValueError(msg)
         eof: bool = False
         while not eof:
             cur_module: Module = Module()
@@ -131,7 +132,8 @@ class AOF:
             if len(name) == 0 or len(name) > 16:
                 name = "module_{}".format(len(self.modules))
             if name in self.modules:
-                raise AOFError("duplicate module name: {!r}".format(name))
+                msg = "duplicate module name: {!r}".format(name)
+                raise AOFError(msg)
             self.modules[name] = cur_module
 
     def write(self, filename: str) -> int:
@@ -189,13 +191,17 @@ class ModuleHeaderCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         if HeaderFlag.PACKED in self.flags and self.length is None:
-            raise AOFError("Header PACKED flag requires length")
+            msg = "Header PACKED flag requires length"
+            raise AOFError(msg)
         if HeaderFlag.SOURCE in self.flags and self.source is None:
-            raise AOFError("Header SOURCE flag requires source")
+            msg = "Header SOURCE flag requires source"
+            raise AOFError(msg)
         if HeaderFlag.LANGUAGE in self.flags and self.language is None:
-            raise AOFError("Header LANGUAGE flag requires language")
+            msg = "Header LANGUAGE flag requires language"
+            raise AOFError(msg)
         if HeaderFlag.DEFERRED in self.flags and self.name == "":
-            raise AOFError("Header DEFERRED flag requires name")
+            msg = "Header DEFERRED flag requires name"
+            raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
@@ -265,21 +271,27 @@ class AreaCmd(BaseCmd):
     def __post_init__(self):
         if AreaFlag.COMMON in self.flags:
             if self.name == "":
-                raise AOFError("Area type COMMON requires name")
+                msg = "Area type COMMON requires name"
+                raise AOFError(msg)
             if AreaFlag.CODE in self.flags:
-                raise AOFError("Area type COMMON has CODE")
+                msg = "Area type COMMON has CODE"
+                raise AOFError(msg)
         if AreaFlag.COMDEF in self.flags:
             if AreaFlag.COMMON not in self.flags:
-                raise AOFError("Area type COMDEF requires COMMON")
+                msg = "Area type COMDEF requires COMMON"
+                raise AOFError(msg)
         if AreaFlag.CODE in self.flags:
             if AreaFlag.SHARED in self.flags:
                 if AreaFlag.READONLY not in self.flags or AreaFlag.PIC not in self.flags:
-                    raise AOFError("Area type CODE with SHARED requires READONLY and PIC")
+                    msg = "Area type CODE with SHARED requires READONLY and PIC"
+                    raise AOFError(msg)
             if AreaFlag.NO_INIT in self.flags:
-                raise AOFError("Area type CODE has NO_INIT")
+                msg = "Area type CODE has NO_INIT"
+                raise AOFError(msg)
         if AreaFlag.CONTIG in self.flags:
             if AreaFlag.PIC not in self.flags or AreaFlag.NO_RELOC not in self.flags:
-                raise AOFError("Area with CONTIG requires PIC and NO_RELOC")
+                msg = "Area with CONTIG requires PIC and NO_RELOC"
+                raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
@@ -326,9 +338,11 @@ class SymbolCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         if self.sym_type in [SymbolType.DATA, SymbolType.DATA_T] and self.area is None:
-            raise AOFError("Symbol type DATA requires area")
+            msg = "Symbol type DATA requires area"
+            raise AOFError(msg)
         if self.sym_type in [SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T] and self.type_info is None:
-            raise AOFError("Symbol TYPE flag requires type_info")
+            msg = "Symbol TYPE flag requires type_info"
+            raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
@@ -464,11 +478,14 @@ class LinkCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         if self.mode != LinkType.GCODE and self.offset is None:
-            raise AOFError("Link type requires offset")
+            msg = "Link type requires offset"
+            raise AOFError(msg)
         if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST] and self.area is None:
-            raise AOFError("Link type requires area")
+            msg = "Link type requires area"
+            raise AOFError(msg)
         if self.mode in [LinkType.SYMBOL, LinkType.GCODE] and (self.module is None or self.symbol is None):
-            raise AOFError("Link type requires module and symbol")
+            msg = "Link type requires module and symbol"
+            raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
@@ -568,11 +585,14 @@ class RelocCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         if self.mode != LinkType.GCODE and self.offset is None:
-            raise AOFError("Reloc type requires offset")
+            msg = "Reloc type requires offset"
+            raise AOFError(msg)
         if self.mode in [LinkType.AREA, LinkType.LEN, LinkType.LAST] and self.area is None:
-            raise AOFError("Reloc type requires area")
+            msg = "Reloc type requires area"
+            raise AOFError(msg)
         if self.mode in [LinkType.SYMBOL, LinkType.GCODE] and (self.module is None or self.symbol is None):
-            raise AOFError("Reloc type requires module and symbol")
+            msg = "Reloc type requires module and symbol"
+            raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
@@ -689,9 +709,11 @@ class SBCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         if self.mode == SBType.AREA and self.area is None:
-            raise AOFError("SB type AREA requires area")
+            msg = "SB type AREA requires area"
+            raise AOFError(msg)
         if self.mode == SBType.SYMBOL and (self.module is None or self.symbol is None):
-            raise AOFError("SB type SYMBOL requires module and symbol")
+            msg = "SB type SYMBOL requires module and symbol"
+            raise AOFError(msg)
 
     @override
     def __str__(self) -> str:
@@ -840,7 +862,8 @@ class Module:
 
     def read(self, stream: BinaryStream) -> bool:
         if self.parsed:
-            raise AOFError("Already parsed")
+            msg = "Already parsed"
+            raise AOFError(msg)
         c: Cmd | None = None
         while t := stream.peek(1):
             c = Cmd(t[0])
@@ -853,14 +876,16 @@ class Module:
 
     def parse(self) -> None:
         if self.parsed:
-            raise AOFError("Already parsed")
+            msg = "Already parsed"
+            raise AOFError(msg)
 
         # process header
         seen_header: bool = False
         for cmd in filter(lambda c: c.command == Cmd.MODULE_HEADER, self.commands):
             assert isinstance(cmd, ModuleHeaderCmd)
             if seen_header:
-                raise AOFError("Multiple module header commands")
+                msg = "Multiple module header commands"
+                raise AOFError(msg)
             self.name = cmd.name
             self.info = cmd.info
             time: dt.datetime = dt.datetime.fromisoformat(cmd.time)
@@ -886,7 +911,8 @@ class Module:
             area: Area
             if AreaFlag.CODE in flags:
                 if self.code_area is not None:
-                    raise AOFError("Multiple code areas")
+                    msg = "Multiple code areas"
+                    raise AOFError(msg)
                 area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
                 self.code_area = area
             else:

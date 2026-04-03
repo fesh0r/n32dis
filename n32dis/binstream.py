@@ -77,7 +77,8 @@ class BinaryStream(BytesIO):
             _ = self.read_uint8()
             value = self.read_int32()
         else:
-            raise ValueError("bad sdisp initial byte read: {!r}".format(t))
+            msg = "bad sdisp initial byte read: {!r}".format(t)
+            raise ValueError(msg)
         return value
 
     def write_sdisp(self, value: int, full: bool = False) -> int:
@@ -105,12 +106,14 @@ class BinaryStream(BytesIO):
             _ = self.read_uint8()
             value = self.read_uint32()
         else:
-            raise ValueError("bad udisp initial byte read: {!r}".format(t))
+            msg = "bad udisp initial byte read: {!r}".format(t)
+            raise ValueError(msg)
         return value
 
     def write_udisp(self, value: int, full: bool = False) -> int:
         if value < 0:
-            raise ValueError("bad udisp write: {!r}".format(value))
+            msg = "bad udisp write: {!r}".format(value)
+            raise ValueError(msg)
         if not full:
             if value < 0x80:
                 return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
