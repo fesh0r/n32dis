@@ -5,28 +5,54 @@ from pathlib import Path
 from struct import Struct
 from typing import Any, ClassVar, cast
 
+# standard little endian types
 _TYPE_FMT: list[str] = ["Q", "q", "I", "i", "H", "h", "B", "b", "f", "d"]
+
+# big endian types used in sdisp and udisp
 _DISP_FMT: list[str] = ["B", "H", "I"]
 
 
 def sign_extend(value: int, bits: int) -> int:
+    """Return the sign extended value of given bit size.
+
+    :param value: integer value to sign extend.
+    :param bits: size of value in bits.
+    :return: sign extended value.
+    """
     sign_bit: int = 1 << (bits - 1)
     return (value & (sign_bit - 1)) - (value & sign_bit)
 
 
 def sign_extend7(value: int) -> int:
+    """Return sign extended 7 bit value.
+
+    :param value: integer value to sign extend.
+    :return: sign extended value.
+    """
     return (value & 0x3F) - (value & 0x40)
 
 
 def sign_extend14(value: int) -> int:
+    """Return sign extended 14 bit value.
+
+    :param value: integer value to sign extend.
+    :return: sign extended value.
+    """
     return (value & 0x1FFF) - (value & 0x2000)
 
 
 def sign_extend29(value: int) -> int:
+    """Return sign extended 29 bit value.
+
+    :param value: integer value to sign extend.
+    :return: sign extended value.
+    """
     return (value & 0x0FFF_FFFF) - (value & 0x1000_0000)
 
 
 class BinaryStream(BytesIO):
+    """Wrapper for BytesIO allowing reading and writing of integers and other types."""
+
     # standard little endian types
     _types: ClassVar[dict[str, Struct]] = {k: Struct("<" + k) for k in _TYPE_FMT}
 
@@ -34,6 +60,16 @@ class BinaryStream(BytesIO):
     _disp: ClassVar[dict[str, Struct]] = {k: Struct(">" + k) for k in _DISP_FMT}
 
     def __init__(self, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        """Initialise BinaryStream, optionally providing initial data or file to read from.
+
+        Either data or file_path should be provided, not both.
+
+        :param data: optional bytes to use as stream content.
+        :param file_path: optional Path object or filename string to read stream content from.
+        """
+        if data is not None and file_path is not None:
+            msg: str = "data and file_path both provided"
+            raise ValueError(msg)
         if file_path is not None:
             if isinstance(file_path, str):
                 file_path = Path(file_path)
@@ -46,15 +82,29 @@ class BinaryStream(BytesIO):
         super().__init__(initial_bytes=data)
 
     def eof(self) -> bool:
+        """Check if at end of stream.
+
+        :return: True if at end of stream.
+        """
         return self.peek(1) == b""
 
     def peek(self, count: int) -> bytes:
+        """Read bytes from stream without advancing file pointer.
+
+        :param count: bytes to read.
+        :return: bytes read.
+        """
         cur_pos: int = self.tell()
         value: bytes = self.read(count)
         _ = self.seek(cur_pos)
         return value
 
     def write_file(self, file_path: Path | str) -> int:
+        """Write stream contents to file returning bytes written.
+
+        :param file_path: Path object or filename string to write to.
+        :return: bytes written to file.
+        """
         if isinstance(file_path, str):
             file_path = Path(file_path)
         assert isinstance(file_path, Path)
@@ -62,12 +112,22 @@ class BinaryStream(BytesIO):
             return file_handle.write(self.getvalue())
 
     def length(self) -> int:
+        """Return current length of stream.
+
+        :return: current length of stream.
+        """
         cur_pos: int = self.tell()
         cur_len: int = self.seek(0, SEEK_END)
         _ = self.seek(cur_pos)
         return cur_len
 
     def read_sdisp(self) -> int:
+        """Read signed disp from stream.
+
+        Disp format documented on page 2 of "Acorn Object File Format".
+
+        :return: value read.
+        """
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
@@ -88,6 +148,15 @@ class BinaryStream(BytesIO):
         return value
 
     def write_sdisp(self, value: int, *, full: bool = False) -> int:
+        """Write signed disp to stream, optionally writing full 5 bytes.
+
+        Disp format documented on page 2 of "Acorn Object File Format".
+        Ability to force full 5 bytes is used for packed format header length field.
+
+        :param value: signed value to write.
+        :param full: use full 5 byte disp, keyword only.
+        :return: count of bytes written.
+        """
         if not full:
             if -0x40 <= value < 0x40:
                 return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
@@ -100,6 +169,12 @@ class BinaryStream(BytesIO):
         return bytes_written
 
     def read_udisp(self) -> int:
+        """Read unsigned disp from stream.
+
+        Disp format documented on page 2 of "Acorn Object File Format".
+
+        :return: value read.
+        """
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
@@ -117,6 +192,15 @@ class BinaryStream(BytesIO):
         return value
 
     def write_udisp(self, value: int, *, full: bool = False) -> int:
+        """Write unsigned disp to stream, optionally writing full 5 bytes.
+
+        Disp format documented on page 2 of "Acorn Object File Format".
+        Ability to force full 5 bytes is used for packed format header length field.
+
+        :param value: unsigned value to write.
+        :param full: use full 5 byte disp, keyword only.
+        :return: count of bytes written.
+        """
         if value < 0:
             msg = f"bad udisp write: {value}"
             raise ValueError(msg)
@@ -132,17 +216,37 @@ class BinaryStream(BytesIO):
         return bytes_written
 
     def read_pstr(self) -> str:
+        """Read Pascal style string from stream.
+
+        The string consists of an unsigned byte giving the string length, then the bytes of the string itself.
+
+        :return: string read.
+        """
         size: int = self.read_uint8()
         raw_value: bytes = self.read(size)
         return raw_value.decode("ascii")
 
     def write_pstr(self, value: str) -> int:
+        """Write Pascal style string to stream.
+
+        The string consists of an unsigned byte giving the string length, then the bytes of the string itself.
+
+        :param value: string to write.
+        :return: count of bytes written.
+        """
         raw_value: bytes = value.encode("ascii")
         bytes_written: int = self.write_uint8(len(raw_value))
         bytes_written += self.write(raw_value)
         return bytes_written
 
     def read_cstr(self) -> str:
+        """Read C style string from stream.
+
+        The string consists of the bytes of the string itself terminated by a 0 byte or the end of file, with the
+        terminating 0 byte not included in the returned value.
+
+        :return: string read.
+        """
         raw_value: bytearray = bytearray()
         cur_byte: bytes = self.read(1)
         while cur_byte not in {b"\x00", b""}:
@@ -151,101 +255,243 @@ class BinaryStream(BytesIO):
         return raw_value.decode("ascii")
 
     def write_cstr(self, value: str) -> int:
+        """Write C style string to stream.
+
+        The string consists of the bytes of the string itself terminated by a 0 byte, with the 0 byte not included in
+        the provided value.
+
+        :param value: string to write.
+        :return: count of bytes written.
+        """
         raw_value: bytes = value.encode("ascii")
         bytes_written: int = self.write(raw_value)
         bytes_written += self.write_uint8(0)
         return bytes_written
 
     def read_pdata(self) -> bytes:
+        """Read Pascal style data from stream.
+
+        The data consists of an unsigned byte giving the data length, then the bytes of the data itself.
+        This is used for comment commands as they can contain arbitrary bytes that cannot be converted to Unicode.
+
+        :return: data read.
+        """
         size: int = self.read_uint8()
         return self.read(size)
 
     def write_pdata(self, value: bytes) -> int:
+        """Write Pascal style data to stream.
+
+        The data consists of an unsigned byte giving the data length, then the bytes of the data itself.
+        This is used for comment commands as they can contain arbitrary bytes that cannot be converted to Unicode.
+
+        :param value: data to write.
+        :return: count of bytes written.
+        """
         bytes_written: int = self.write_uint8(len(value))
         bytes_written += self.write(value)
         return bytes_written
 
     def read_vdata(self) -> bytes:
+        """Read disp style data from stream.
+
+        The data consists of an unsigned disp giving the data length, then the bytes of the data itself.
+
+        :return: data read.
+        """
         size: int = self.read_udisp()
         return self.read(size)
 
     def write_vdata(self, value: bytes) -> int:
+        """Write disp style data to stream.
+
+        The data consists of an unsigned disp giving the data length, then the bytes of the data itself.
+
+        :param value: data to write.
+        :return: count of bytes written.
+        """
         bytes_written: int = self.write_udisp(len(value))
         bytes_written += self.write(value)
         return bytes_written
 
     def unpack(self, fmt: str) -> tuple[Any, ...]:  # pyright: ignore[reportExplicitAny]
+        """Read struct.Struct format data from stream.
+
+        :param fmt: struct.Struct format string.
+        :return: tuple of data read.
+        """
         if fmt not in BinaryStream._types:
             BinaryStream._types[fmt] = Struct(fmt)
         return BinaryStream._types[fmt].unpack(self.read(BinaryStream._types[fmt].size))
 
     def pack(self, fmt: str, *values: tuple[Any, ...]) -> int:  # pyright: ignore[reportExplicitAny]
+        """Write struct.Struct format data to stream.
+
+        :param fmt: struct.Struct format string.
+        :param values: tuple of data to write.
+        :return: count of bytes written.
+        """
         if fmt not in BinaryStream._types:
             BinaryStream._types[fmt] = Struct(fmt)
         return self.write(self._types[fmt].pack(*values))
 
     @staticmethod
     def calc_size(fmt: str) -> int:
+        """Return size of struct.Struct format.
+
+        :param fmt: struct.Struct format string.
+        :return: size of Struct in bytes.
+        """
         if fmt not in BinaryStream._types:
             BinaryStream._types[fmt] = Struct(fmt)
         return BinaryStream._types[fmt].size
 
     def read_int8(self) -> int:
+        """Read signed 8 bit value from stream.
+
+        :return: value read.
+        """
         return cast(int, BinaryStream._types["b"].unpack(self.read(1))[0])
 
     def write_int8(self, value: int) -> int:
+        """Write signed 8 bit value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["b"].pack(value))
 
     def read_uint8(self) -> int:
+        """Read unsigned 8 bit value from stream.
+
+        :return: value read.
+        """
         return cast(int, BinaryStream._types["B"].unpack(self.read(1))[0])
 
     def write_uint8(self, value: int) -> int:
+        """Write unsigned 8 bit value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["B"].pack(value))
 
     def read_int16(self) -> int:
+        """Read signed 16 bit little-endian value from stream.
+
+        :return: value read.
+        """
         return cast(int, BinaryStream._types["h"].unpack(self.read(2))[0])
 
     def write_int16(self, value: int) -> int:
+        """Write signed 16 bit little-endian value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["h"].pack(value))
 
     def read_uint16(self) -> int:
+        """Read unsigned 16 bit little-endian value from stream.
+
+        :return: value read.
+        """
         return cast(int, BinaryStream._types["H"].unpack(self.read(2))[0])
 
     def write_uint16(self, value: int) -> int:
+        """Write unsigned 16 bit little-endian value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["H"].pack(value))
 
     def read_int32(self) -> int:
+        """Read signed 32 bit little-endian value from stream.
+
+        :return: value read.
+        """
         return cast(int, BinaryStream._types["i"].unpack(self.read(4))[0])
 
     def write_int32(self, value: int) -> int:
+        """Write signed 32 bit little-endian value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["i"].pack(value))
 
     def read_uint32(self) -> int:
+        """Read unsigned 32 bit little-endian value from stream.
+
+        :return: value read.
+        """
         return cast(int, BinaryStream._types["I"].unpack(self.read(4))[0])
 
     def write_uint32(self, value: int) -> int:
+        """Write unsigned 32 bit little-endian value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["I"].pack(value))
 
     def read_int64(self) -> int:
+        """Read signed 64 bit little-endian value from stream.
+
+        :return: value read.
+        """
         return cast(int, BinaryStream._types["q"].unpack(self.read(8))[0])
 
     def write_int64(self, value: int) -> int:
+        """Write signed 64 bit little-endian value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["q"].pack(value))
 
     def read_uint64(self) -> int:
+        """Read unsigned 64 bit little-endian value from stream.
+
+        :return: value read.
+        """
         return cast(int, BinaryStream._types["Q"].unpack(self.read(8))[0])
 
     def write_uint64(self, value: int) -> int:
+        """Write unsigned 64 bit little-endian value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["Q"].pack(value))
 
     def read_single(self) -> float:
+        """Read 32 bit little-endian float value from stream.
+
+        :return: value read.
+        """
         return cast(float, BinaryStream._types["f"].unpack(self.read(4))[0])
 
     def write_single(self, value: float) -> int:
+        """Write 32 bit little-endian float value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["f"].pack(value))
 
     def read_double(self) -> float:
+        """Read 64 bit little-endian float value from stream.
+
+        :return: value read.
+        """
         return cast(float, BinaryStream._types["d"].unpack(self.read(8))[0])
 
     def write_double(self, value: float) -> int:
+        """Write 64 bit little-endian float value to stream.
+
+        :param value: value to write.
+        :return: count of bytes written.
+        """
         return self.write(BinaryStream._types["d"].pack(value))
