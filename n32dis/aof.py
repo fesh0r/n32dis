@@ -9,11 +9,18 @@ from typing import ClassVar, Self, override
 from n32dis.binstream import BinaryStream
 
 AOF_EXT: str = ".aof"
+"""Standard extension for AOF files."""
+
 AOF_SIG: bytes = b"PbE2"
+"""Header bytes for AOF file."""
+
 AOF_FULL_SIG: bytes = b"\x01PbE2"
+"""Header bytes for AOF file including HeaderCmd byte."""
 
 
 class Cmd(int, Enum):
+    """Enum of AOF command byte values."""
+
     MODULE_HEADER = 1
     MODULE_END = 2
     FILE_END = 3
@@ -35,6 +42,8 @@ class Cmd(int, Enum):
 
 
 class HeaderFlag(IntFlag, boundary=STRICT):
+    """Flag bitfield of AOF header flags."""
+
     __str__ = Enum.__str__
     PACKED = 1 << 0
     CASE = 1 << 1
@@ -45,6 +54,8 @@ class HeaderFlag(IntFlag, boundary=STRICT):
 
 
 class LanguageCode(int, Enum):
+    """Enum of AOF header language codes."""
+
     UNKNOWN = 0
     ALGOL_68C = 1
     BCPL = 2
@@ -60,6 +71,8 @@ class LanguageCode(int, Enum):
 
 
 class AreaFlag(IntFlag, boundary=STRICT):
+    """Flag bitfield of AOF Area flags."""
+
     __str__ = Enum.__str__
     READONLY = 1 << 0
     PIC = 1 << 1
@@ -74,6 +87,8 @@ class AreaFlag(IntFlag, boundary=STRICT):
 
 
 class SymbolType(int, Enum):
+    """Enum of AOF Symbol types."""
+
     ABS = 0
     DATA = 1
     CODE = 2
@@ -83,6 +98,8 @@ class SymbolType(int, Enum):
 
 
 class LinkType(int, Enum):
+    """Enum of AOF Link types."""
+
     CONST = 0
     AREA = 1
     SYMBOL = 3
@@ -93,6 +110,8 @@ class LinkType(int, Enum):
 
 
 class SBType(int, Enum):
+    """Enum of AOF SBCmd types."""
+
     CONSTANT = 0
     AREA = 1
     SYMBOL = 3
