@@ -107,8 +107,12 @@ class AOFError(Error):
 
 
 class AOF:
-    def __init__(self, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+    def __init__(
+        self, *, data: bytes | None = None, file_path: Path | str | None = None, force_fortran: bool = False
+    ) -> None:
         self.modules: dict[str, Module] = {}
+        self.fortran_udisp_bug: bool = False
+        self.force_fortran: bool = force_fortran
         if data is not None or file_path is not None:
             self.read(data=data, file_path=file_path)
 
@@ -116,7 +120,7 @@ class AOF:
     def __str__(self) -> str:
         return f"AOF modules:{len(self.modules)}"
 
-    def read(self, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+    def read(self, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
         stream: BinaryStream = BinaryStream(data=data, file_path=file_path)
         sig: bytes = stream.peek(len(AOF_FULL_SIG))
         if sig != AOF_FULL_SIG:
@@ -133,12 +137,16 @@ class AOF:
                 msg = f"duplicate module name: {name!r}"
                 raise AOFError(msg)
             self.modules[name] = cur_module
+        if stream.oversize_disp_found:
+            self.fortran_udisp_bug = True
 
     def write(self, file_path: Path | str) -> int:
         if isinstance(file_path, str):
             file_path = Path(file_path)
         assert isinstance(file_path, Path)
         stream: BinaryStream = BinaryStream()
+        if self.fortran_udisp_bug or self.force_fortran:
+            stream.force_sdisp_write = True
         bytes_written: int = 0
         for m in self.modules.values():
             bytes_written += m.write(stream)
@@ -238,7 +246,7 @@ class ModuleHeaderCmd(BaseCmd):
         flags: HeaderFlag = HeaderFlag(stream.read_uint8())
         length: int | None = None
         if HeaderFlag.PACKED in flags:
-            length = stream.read_udisp()
+            length = stream.read_udisp(allow_full=True)
         name: str = stream.read_pstr()
         time: str = stream.read_pstr()
         source: str | None = None

@@ -80,6 +80,8 @@ class BinaryStream(BytesIO):
             data = b""
         assert data is not None
         super().__init__(initial_bytes=data)
+        self.force_sdisp_write: bool = False
+        self.oversize_disp_found: bool = False
 
     def eof(self) -> bool:
         """Check if at end of stream.
@@ -109,7 +111,7 @@ class BinaryStream(BytesIO):
             file_path = Path(file_path)
         assert isinstance(file_path, Path)
         with file_path.open("wb") as file_handle:
-            return file_handle.write(self.getvalue())
+            return file_handle.write(self.getbuffer())
 
     def length(self) -> int:
         """Return current length of stream.
@@ -121,11 +123,13 @@ class BinaryStream(BytesIO):
         _ = self.seek(cur_pos)
         return cur_len
 
-    def read_sdisp(self) -> int:
+    def read_sdisp(self, *, allow_full: bool = False) -> int:
         """Read signed disp from stream.
 
         Disp format documented on page 2 of "Acorn Object File Format".
+        Sets self.oversize_disp_found if type is larger than required for value.
 
+        :param allow_full: allow oversize 5 byte value without flagging, keyword only.
         :return: value read.
         """
         t: int = self.peek(1)[0]
@@ -136,12 +140,18 @@ class BinaryStream(BytesIO):
         elif t & 0x40 == 0:
             value = cast(int, BinaryStream._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
             value = sign_extend14(value)
+            if -0x40 <= value < 0x40:
+                self.oversize_disp_found = True
         elif t & 0x20 == 0:
             value = cast(int, BinaryStream._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
             value = sign_extend29(value)
+            if -0x2000 <= value < 0x2000:
+                self.oversize_disp_found = True
         elif t & 0x1F == 0:
             _ = self.read_uint8()
             value = self.read_int32()
+            if -0x1000_0000 <= value < 0x1000_0000 and not allow_full:
+                self.oversize_disp_found = True
         else:
             msg = f"bad sdisp initial byte read: {t}"
             raise ValueError(msg)
@@ -168,11 +178,13 @@ class BinaryStream(BytesIO):
         bytes_written += self.write_int32(value)
         return bytes_written
 
-    def read_udisp(self) -> int:
+    def read_udisp(self, *, allow_full: bool = False) -> int:
         """Read unsigned disp from stream.
 
         Disp format documented on page 2 of "Acorn Object File Format".
+        Sets self.oversize_disp_found if type is larger than required for value.
 
+        :param allow_full: allow oversize 5 byte value without flagging, keyword only.
         :return: value read.
         """
         t: int = self.peek(1)[0]
@@ -181,11 +193,17 @@ class BinaryStream(BytesIO):
             value = cast(int, BinaryStream._disp["B"].unpack(self.read(1))[0]) & 0x7F
         elif t & 0x40 == 0:
             value = cast(int, BinaryStream._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
+            if value < 0x80:
+                self.oversize_disp_found = True
         elif t & 0x20 == 0:
             value = cast(int, BinaryStream._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
+            if value < 0x4000:
+                self.oversize_disp_found = True
         elif t & 0x1F == 0:
             _ = self.read_uint8()
             value = self.read_uint32()
+            if value < 0x2000_0000 and not allow_full:
+                self.oversize_disp_found = True
         else:
             msg = f"bad udisp initial byte read: {t}"
             raise ValueError(msg)
@@ -196,6 +214,7 @@ class BinaryStream(BytesIO):
 
         Disp format documented on page 2 of "Acorn Object File Format".
         Ability to force full 5 bytes is used for packed format header length field.
+        If self.force_sdisp_write set then will will write sdisp instead.
 
         :param value: unsigned value to write.
         :param full: use full 5 byte disp, keyword only.
@@ -204,6 +223,8 @@ class BinaryStream(BytesIO):
         if value < 0:
             msg = f"bad udisp write: {value}"
             raise ValueError(msg)
+        if self.force_sdisp_write:
+            return self.write_sdisp(value, full=full)
         if not full:
             if value < 0x80:
                 return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
