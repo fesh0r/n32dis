@@ -24,4 +24,6 @@ ignore = [
     "PLR2004", # mostly used in sdisp/udisp reading/writing
     "TC006", # not needed in supported versions of python
     "COM812", # already handled by formatter, and triggering on long method declarations
+    "W293", # already handled by formatter
+    "W291", # already handled by formatter
 ]

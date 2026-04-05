@@ -7,7 +7,6 @@ from typing import Any, ClassVar, cast
 
 _TYPE_FMT: list[str] = ["Q", "q", "I", "i", "H", "h", "B", "b", "f", "d"]
 """Standard little-endian Struct types."""
-
 _DISP_FMT: list[str] = ["B", "H", "I"]
 """Big-endian Struct types used in sdisp and udisp."""
 
@@ -55,7 +54,6 @@ class BinaryStream(io.BytesIO):
 
     _types: ClassVar[dict[str, Struct]] = {k: Struct("<" + k) for k in _TYPE_FMT}
     """Instances of standard little-endian Struct types."""
-
     _disp: ClassVar[dict[str, Struct]] = {k: Struct(">" + k) for k in _DISP_FMT}
     """Instances of big-endian Struct types used in sdisp and udisp."""
 
