@@ -124,25 +124,28 @@ class AOFError(Error):
 
 
 class AOF:
-    """AOF file reader."""
+    """:class:`AOF` file reader."""
 
     def __init__(
         self, *, data: bytes | None = None, file_path: Path | str | None = None, force_fortran: bool = False
     ) -> None:
-        """Initialise AOF, optionally providing initial data or file to read from.
+        """Initialise :class:`AOF`, optionally providing initial data or file to read from.
 
         Either data or file_path should be provided, not both.
 
-        :param data: optional bytes to use as aof content, keyword only.
-        :param file_path: optional Path object or filename string to read aof content from, keyword only.
-        :param force_fortran: Force Fortran style aof file output, keyword only.
+        :param data: bytes to use as aof content
+        :type data: bytes, optional
+        :param file_path: filename to read aof content from
+        :type file_path: Path | str, optional
+        :param force_fortran: Force Fortran style aof file output
+        :type force_fortran: bool, optional
         """
         self.modules: dict[str, Module] = {}
         """Dict of all modules in aof file, keyed by module name."""
         self.fortran_udisp_bug: bool = False
         """When True Fortran udisp bug has been found in aof file."""
         self.force_fortran: bool = force_fortran
-        """Force Fortran style aof file output if True."""
+        """If True force Fortran style aof file output."""
         if data is not None or file_path is not None:
             self.read(data=data, file_path=file_path)
 
@@ -153,10 +156,12 @@ class AOF:
     def write(self, file_path: Path | str) -> int:
         """Write all modules to single aof file.
 
-        Will write in Fortran format if Fortran bug found in aof file, or if force_fortran is True.
+        Will write Fortran format if Fortran bug found in aof file, or if force_fortran is True.
 
-        :param file_path: Path object or filename string to write aof content to.
-        :return: count of bytes written.
+        :param file_path: filename to write aof content to
+        :type file_path: Path | str
+        :return: count of bytes written
+        :rtype: int
         """
         if isinstance(file_path, str):
             file_path = Path(file_path)
@@ -175,7 +180,8 @@ class AOF:
 
         Only modules with at least 1 module will be output. This will skip the header found in Fortran lib files.
 
-        :param out_path: Path object or directory string to write individual aof files to.
+        :param out_path: directory to write individual aof files to
+        :type out_path: Path | str
         """
         if isinstance(out_path, str):
             out_path = Path(out_path)
@@ -193,8 +199,10 @@ class AOF:
         Either data or file_path should be provided, not both.
         Will set fortran_udisp_bug if Fortran udisp bug found in aof file.
 
-        :param data: optional bytes to use as aof content, keyword only.
-        :param file_path: optional Path object or filename string to read aof content from, keyword only.
+        :param data: bytes to use as aof content
+        :type data: bytes, optional
+        :param file_path: filename to read aof content from
+        :type file_path: Path | str, optional
         """
         stream: BinaryStream = BinaryStream(data=data, file_path=file_path)
         sig: bytes = stream.peek(len(AOF_FULL_SIG))
@@ -223,7 +231,7 @@ class AOF:
 
 @dataclass(slots=True, frozen=True)
 class BaseCmd:
-    """Base dataclass of module Commands."""
+    """Base dataclass of module commands."""
 
     command: ClassVar[Cmd]
     """Command byte for class."""
@@ -233,27 +241,32 @@ class BaseCmd:
         return self.cls_name()
 
     def cls_name(self) -> str:
-        """Return Command class name.
+        """Return command class name.
 
-        :return: String of Command class name.
+        :return: class name
+        :rtype: str
         """
         return self.__class__.__name__
 
     def write(self, stream: BinaryStream) -> int:
-        """Write Command data to stream.
+        """Write command data to stream.
 
-        :param stream: BinaryStream stream to write to.
-        :return: count of bytes written.
+        :param stream: stream to write to
+        :type stream: BinaryStream
+        :return: count of bytes written
+        :rtype: int
         """
         bytes_written: int = stream.write_uint8(self.command)
         return bytes_written
 
     @classmethod
     def read(cls, stream: BinaryStream) -> Self:
-        """Read Command data from stream, returning new Command instance.
+        """Read command data from stream, returning new Cmd instance.
 
-        :param stream: BinaryStream stream to read from.
-        :return: New Command instance representing read data.
+        :param stream: stream to read from
+        :type stream: BinaryStream
+        :return: New Command instance representing read data
+        :rtype: Self
         """
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -262,7 +275,7 @@ class BaseCmd:
 
 @dataclass(slots=True, frozen=True)
 class ModuleHeaderCmd(BaseCmd):
-    """Dataclass for module header Command."""
+    """Dataclass for module header command."""
 
     command: ClassVar[Cmd] = Cmd.MODULE_HEADER
     """Command byte for class."""
@@ -338,7 +351,7 @@ class ModuleHeaderCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class ModuleEndCmd(BaseCmd):
-    """Dataclass for module end Command."""
+    """Dataclass for module end command."""
 
     command: ClassVar[Cmd] = Cmd.MODULE_END
     """Command byte for class."""
@@ -346,7 +359,7 @@ class ModuleEndCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class FileEndCmd(BaseCmd):
-    """Dataclass for file end Command."""
+    """Dataclass for file end command."""
 
     command: ClassVar[Cmd] = Cmd.FILE_END
     """Command byte for class."""
@@ -354,7 +367,7 @@ class FileEndCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class AreaCmd(BaseCmd):
-    """Dataclass for declare area Command."""
+    """Dataclass for declare area command."""
 
     command: ClassVar[Cmd] = Cmd.AREA
     """Command byte for class."""
@@ -424,7 +437,7 @@ class AreaCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class SymbolCmd(BaseCmd):
-    """Dataclass for define global symbol Command."""
+    """Dataclass for define global symbol command."""
 
     command: ClassVar[Cmd] = Cmd.SYMBOL
     """Command byte for class."""
@@ -484,7 +497,7 @@ class SymbolCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class PosCmd(BaseCmd):
-    """Dataclass for set position Command."""
+    """Dataclass for set position command."""
 
     command: ClassVar[Cmd] = Cmd.POS
     """Command byte for class."""
@@ -515,7 +528,7 @@ class PosCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class StoreCmd(BaseCmd):
-    """Dataclass for store block Command."""
+    """Dataclass for store block command."""
 
     command: ClassVar[Cmd] = Cmd.STORE
     """Command byte for class."""
@@ -543,7 +556,7 @@ class StoreCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class RepeatStoreCmd(BaseCmd):
-    """Dataclass for repeat store Command."""
+    """Dataclass for repeat store command."""
 
     command: ClassVar[Cmd] = Cmd.REPEAT_STORE
     """Command byte for class."""
@@ -574,7 +587,7 @@ class RepeatStoreCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class LinkCmd(BaseCmd):
-    """Dataclass for initialise link Command."""
+    """Dataclass for initialise link command."""
 
     command: ClassVar[Cmd] = Cmd.LINK
     """Command byte for class."""
@@ -650,7 +663,7 @@ class LinkCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class CheckCmd(BaseCmd):
-    """Dataclass for check use Command."""
+    """Dataclass for check use command."""
 
     command: ClassVar[Cmd] = Cmd.CHECK
     """Command byte for class."""
@@ -690,7 +703,7 @@ class CheckCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class RelocCmd(BaseCmd):
-    """Dataclass for relocate doubleword Command."""
+    """Dataclass for relocate doubleword command."""
 
     command: ClassVar[Cmd] = Cmd.RELOC
     """Command byte for class."""
@@ -763,7 +776,7 @@ class RelocCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class NopCmd(BaseCmd):
-    """Dataclass for nop Command."""
+    """Dataclass for nop command."""
 
     command: ClassVar[Cmd] = Cmd.NOP
     """Command byte for class."""
@@ -771,7 +784,7 @@ class NopCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class RepeatNopCmd(BaseCmd):
-    """Dataclass for repeat nop Command."""
+    """Dataclass for repeat nop command."""
 
     command: ClassVar[Cmd] = Cmd.REPEAT_NOP
     """Command byte for class."""
@@ -799,7 +812,7 @@ class RepeatNopCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class CommentCmd(BaseCmd):
-    """Dataclass for comment Command."""
+    """Dataclass for comment command."""
 
     command: ClassVar[Cmd] = Cmd.COMMENT
     """Command byte for class."""
@@ -827,7 +840,7 @@ class CommentCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class SBCmd(BaseCmd):
-    """Dataclass for define SB Command."""
+    """Dataclass for define SB command."""
 
     command: ClassVar[Cmd] = Cmd.SB
     """Command byte for class."""
@@ -892,7 +905,7 @@ class SBCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class EntryCmd(BaseCmd):
-    """Dataclass for define entry Command."""
+    """Dataclass for define entry command."""
 
     command: ClassVar[Cmd] = Cmd.ENTRY
     """Command byte for class."""
@@ -920,7 +933,7 @@ class EntryCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class HandlerCmd(BaseCmd):
-    """Dataclass for define handler Command."""
+    """Dataclass for define handler command."""
 
     command: ClassVar[Cmd] = Cmd.HANDLER
     """Command byte for class."""
@@ -948,7 +961,7 @@ class HandlerCmd(BaseCmd):
 
 @dataclass(slots=True, frozen=True)
 class TypeDictCmd(BaseCmd):
-    """Dataclass for define type dictionary Command."""
+    """Dataclass for define type dictionary command."""
 
     command: ClassVar[Cmd] = Cmd.TYPE_DICT
     """Command byte for class."""
@@ -975,26 +988,26 @@ class TypeDictCmd(BaseCmd):
 
 
 class Module:
-    """Class implementing single module of aof file."""
+    """Class implementing single :class:`Module` of aof file."""
 
     # build mapping of command byte to class
     # noinspection PyClassVar
     _cmd_map: ClassVar[dict[Cmd, type[BaseCmd]]] = {c.command: c for c in BaseCmd.__subclasses__()}
 
     def __init__(self) -> None:
-        """Initialise new Module."""
+        """Initialise new :class:`Module`."""
         self.commands: list[BaseCmd] = []
         """List of all commands in module."""
         self.areas: dict[int, Area] = {}
-        """Dict of Areas in module, keyed by area tag."""
+        """Dict of areas in module, keyed by area tag."""
         self.code_area: CodeArea | None = None
-        """Code Area of module."""
+        """Code area of module."""
         self.common_areas: dict[str, CommonArea] = {}
-        """Dict of common Areas in module, keyed by area name."""
+        """Dict of common areas in module, keyed by area name."""
         self.case_sensitive: bool = False
         """If True symbol names are case-sensitive."""
         self.deferred: bool = False
-        """True if symbol resolution will be deferred to rif loader."""
+        """If True symbol resolution will be deferred to rif loader."""
         self.name: str = ""
         """Unique name string for module.
         
@@ -1007,19 +1020,21 @@ class Module:
         self.source: str | None = None
         """Source filename string of module."""
         self.language: LanguageCode | None = None
-        """LanguageCode field giving source language of module."""
+        """:class:`LanguageCode` field giving source language of module."""
         self.parsed: bool = False
-        """If True command list of module has already been parsed."""
+        """When True command list of module has already been parsed."""
 
     @override
     def __str__(self) -> str:
         return f"Module name:{self.name!r} commands:{len(self.commands)} areas:{len(self.areas)}"
 
     def write(self, stream: BinaryStream) -> int:
-        """Write all Commands in Module to given stream.
+        """Write all commands in module to given stream.
 
-        :param stream: BinaryStream to write Commands to.
-        :return: count of bytes written.
+        :param stream: stream to write commands to
+        :type stream: BinaryStream
+        :return: count of bytes written
+        :rtype: int
         """
         bytes_written: int = 0
         for c in self.commands:
@@ -1027,12 +1042,14 @@ class Module:
         return bytes_written
 
     def read(self, stream: BinaryStream) -> bool:
-        """Identify Commands in stream, add to Commands list, and parse Commands list.
+        """Identify commands in stream, add to commands list, and parse commands list.
 
         Will throw an exception if module already parsed.
 
-        :param stream: BinaryStream containing file content.
-        :return: True if at end of stream or file end command seen.
+        :param stream: stream containing file content
+        :type stream: BinaryStream
+        :return: True if at end of stream or file end command seen
+        :rtype: bool
         """
         if self.parsed:
             msg = "Already parsed"
@@ -1049,9 +1066,9 @@ class Module:
         return stream.eof() or c == Cmd.FILE_END
 
     def parse(self) -> None:
-        """Parse all Commands from Command list in module.
+        """Parse all commands from command list in module.
 
-        Will throw an exception if module already parsed.
+        Will throw an exception if Module already parsed.
         """
         if self.parsed:
             msg = "Already parsed"
@@ -1106,33 +1123,38 @@ class Module:
 
 
 class Area:
-    """Class implementing Area in aof Module."""
+    """Class implementing :class:`Area` in aof module."""
 
     def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
-        """Initialise new Area.
+        """Initialise new :class:`Area`.
 
-        :param area_tag: Integer tag of Area.
-        :param flags: AreaFlag bitfield of flags.
-        :param name: String name of area. Normally only set for COMMON Areas.
-        :param align: Alignment of area content.
-        :param size: Integer total size of Area.
+        :param area_tag: tag for area
+        :type area_tag: int
+        :param flags: :class:`AreaFlag` bitfield of flags
+        :type flags: AreaFlag
+        :param name: name of area. Normally only set for COMMON areas
+        :type name: str
+        :param align: alignment of area content
+        :type align: int
+        :param size: total size of area
+        :type size: int
         """
         self.area_tag: int = area_tag
-        """Integer tag of Area."""
+        """Tag of area."""
         self.flags: AreaFlag = flags
         """AreaFlag bitfield of flags.
         
         Optimisation flags NO_RELOC or CONTIG should not be set.
         """
         self.name: str = name
-        """String name of area.
+        """Name of area.
         
         Normally only set for COMMON Areas.
         """
         self.align: int = 2**align
         """Alignment of area content."""
         self.data: bytearray = bytearray(size)
-        """bytearray of Area data."""
+        """Area data."""
 
     @override
     def __str__(self) -> str:
@@ -1148,38 +1170,48 @@ class Area:
 
 
 class CodeArea(Area):
-    """Class implementing code Area in aof Module."""
+    """Class implementing :class:`CodeArea` in aof module."""
 
     def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
-        """Initialise new CodeArea.
+        """Initialise new :class:`CodeArea`.
 
-        :param area_tag: Integer tag of CodeArea.
-        :param flags: AreaFlag bitfield of flags.
-        :param name: String name of area. Normally only set for COMMON Areas.
-        :param align: Alignment of area content.
-        :param size: Integer total size of Area.
+        :param area_tag: tag for area
+        :type area_tag: int
+        :param flags: :class:`AreaFlag` bitfield of flags
+        :type flags: AreaFlag
+        :param name: name of area. Normally only set for COMMON areas
+        :type name: str
+        :param align: alignment of area content
+        :type align: int
+        :param size: total size of area
+        :type size: int
         """
         super().__init__(area_tag, flags, name, align, size)
         self.entry: int | None = None
-        """Offset of code entry if present in CodeArea."""
+        """Offset of code entry if present in area."""
         self.handler: int | None = None
-        """Offset of handler entry if present in CodeArea."""
+        """Offset of handler entry if present in area."""
         if AreaFlag.CODE not in self.flags:
             msg: str = "CodeArea without CODE flag"
             raise AOFError(msg)
 
 
 class CommonArea(Area):
-    """Class implementing common Areas in aof Module."""
+    """Class implementing :class:`CommonArea` in aof module."""
 
     def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
-        """Initialise new ComonArea.
+        """Initialise new :class:`ComonArea`.
 
-        :param area_tag: Integer tag of CommonArea.
-        :param flags: AreaFlag bitfield of flags.
-        :param name: String name of area. Normally only set for COMMON Areas.
-        :param align: Alignment of area content.
-        :param size: Integer total size of Area.
+        :param area_tag: tag for area
+        :type area_tag: int
+        :param flags: :class:`AreaFlag` bitfield of flags
+        :type flags: AreaFlag
+        :param name: name of area. Normally only set for COMMON areas
+        :type name: str
+        :param align: alignment of area content
+        :type align: int
+        :param size: total size of area
+        :type size: int
         """
         super().__init__(area_tag, flags, name, align, size)
         if AreaFlag.COMMON not in self.flags:

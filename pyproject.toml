@@ -29,3 +29,6 @@ ignore = [
     "W292", # already handled by formatter
     "C901", # not overly useful
 ]
+
+[tool.ruff.lint.pydocstyle]
+convention = "pep257"
