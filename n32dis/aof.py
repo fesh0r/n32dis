@@ -1,8 +1,9 @@
 """N32 aof file parser."""
 
 import datetime as dt
+import enum
 from dataclasses import dataclass
-from enum import STRICT, Enum, IntFlag
+from enum import IntEnum, IntFlag
 from pathlib import Path
 from typing import ClassVar, Self, override
 
@@ -16,7 +17,7 @@ AOF_FULL_SIG: bytes = b"\x01PbE2"
 """Header bytes for AOF file including HeaderCmd byte."""
 
 
-class Cmd(int, Enum):
+class Cmd(IntEnum):
     """Enum of AOF command byte values."""
 
     MODULE_HEADER = 1
@@ -39,10 +40,9 @@ class Cmd(int, Enum):
     TYPE_DICT = 18
 
 
-class HeaderFlag(IntFlag, boundary=STRICT):
+class HeaderFlag(IntFlag, boundary=enum.STRICT):
     """Flag bitfield of AOF header flags."""
 
-    __str__ = Enum.__str__
     PACKED = 1 << 0
     CASE = 1 << 1
     ALIGNED = 1 << 2
@@ -51,7 +51,7 @@ class HeaderFlag(IntFlag, boundary=STRICT):
     DEFERRED = 1 << 5
 
 
-class LanguageCode(int, Enum):
+class LanguageCode(IntEnum):
     """Enum of AOF header language codes."""
 
     UNKNOWN = 0
@@ -68,10 +68,9 @@ class LanguageCode(int, Enum):
     PASCAL = 11
 
 
-class AreaFlag(IntFlag, boundary=STRICT):
+class AreaFlag(IntFlag, boundary=enum.STRICT):
     """Flag bitfield of AOF Area flags."""
 
-    __str__ = Enum.__str__
     READONLY = 1 << 0
     PIC = 1 << 1
     SHARED = 1 << 2
@@ -82,9 +81,10 @@ class AreaFlag(IntFlag, boundary=STRICT):
     NO_RELOC = 1 << 7
     CONTIG = 1 << 8
     PURE = READONLY | PIC | SHARED
+    OPT_ONLY = NO_INIT | NO_RELOC | CONTIG
 
 
-class SymbolType(int, Enum):
+class SymbolType(IntEnum):
     """Enum of AOF Symbol types."""
 
     ABS = 0
@@ -95,7 +95,7 @@ class SymbolType(int, Enum):
     CODE_T = 130
 
 
-class LinkType(int, Enum):
+class LinkType(IntEnum):
     """Enum of AOF Link types."""
 
     CONST = 0
@@ -107,7 +107,7 @@ class LinkType(int, Enum):
     LAST = 7
 
 
-class SBType(int, Enum):
+class SBType(IntEnum):
     """Enum of AOF SBCmd types."""
 
     CONSTANT = 0
@@ -463,7 +463,7 @@ class SymbolCmd(BaseCmd):
     """:class:`SymbolType` type of symbol."""
     offset: int
     """Symbol offset."""
-    area: int | None
+    area_tag: int | None
     """Area for symbol.
     
     Only set for :attr:`SymbolType.DATA` type symbols.
@@ -478,8 +478,8 @@ class SymbolCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
-        if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T} and self.area is None:
-            msg = "Symbol type DATA requires area"
+        if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T} and self.area_tag is None:
+            msg = "Symbol type DATA requires area_tag"
             raise AOFError(msg)
         if self.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T} and self.type_info is None:
             msg = "Symbol TYPE flag requires type_info"
@@ -489,7 +489,7 @@ class SymbolCmd(BaseCmd):
     def __str__(self) -> str:
         details: str = ""
         if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
-            details += f" area:{self.area}"
+            details += f" area:{self.area_tag}"
         return f"{self.cls_name()} type:{self.sym_type.name} name:{self.name!r} offset:{self.offset}{details}"
 
     @override
@@ -498,8 +498,8 @@ class SymbolCmd(BaseCmd):
         bytes_written += stream.write_uint8(self.sym_type)
         bytes_written += stream.write_sdisp(self.offset)
         if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
-            assert self.area is not None
-            bytes_written += stream.write_udisp(self.area)
+            assert self.area_tag is not None
+            bytes_written += stream.write_udisp(self.area_tag)
         bytes_written += stream.write_pstr(self.name)
         if self.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
             assert self.type_info is not None
@@ -513,14 +513,14 @@ class SymbolCmd(BaseCmd):
         assert t == cls.command
         sym_type: SymbolType = SymbolType(stream.read_uint8())
         offset: int = stream.read_sdisp()
-        area: int | None = None
+        area_tag: int | None = None
         if sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
-            area = stream.read_udisp()
+            area_tag = stream.read_udisp()
         name: str = stream.read_pstr()
         type_info: bytes | None = None
         if sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
             type_info = stream.read_vdata()
-        return cls(sym_type, offset, area, name, type_info)
+        return cls(sym_type, offset, area_tag, name, type_info)
 
 
 @dataclass(slots=True, frozen=True)
@@ -530,19 +530,19 @@ class PosCmd(BaseCmd):
     command: ClassVar[Cmd] = Cmd.POS
     """Command byte for class."""
 
-    area: int
+    area_tag: int
     """Position area."""
     offset: int
     """Position offset."""
 
     @override
     def __str__(self) -> str:
-        return f"{self.cls_name()} area:{self.area} offset:{self.offset}"
+        return f"{self.cls_name()} area:{self.area_tag} offset:{self.offset}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
         bytes_written: int = super().write(stream)
-        bytes_written += stream.write_udisp(self.area)
+        bytes_written += stream.write_udisp(self.area_tag)
         bytes_written += stream.write_udisp(self.offset)
         return bytes_written
 
@@ -551,9 +551,9 @@ class PosCmd(BaseCmd):
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
-        area: int = stream.read_udisp()
+        area_tag: int = stream.read_udisp()
         offset: int = stream.read_udisp()
-        return cls(area, offset)
+        return cls(area_tag, offset)
 
 
 @dataclass(slots=True, frozen=True)
@@ -634,7 +634,7 @@ class LinkCmd(BaseCmd):
     
     Required for all link entry types except :attr:`LinkType.GCODE`.
     """
-    area: int | None
+    area_tag: int | None
     """Area for link entry.
     
     Required for link entry types :attr:`LinkType.AREA`, :attr:`LinkType.LEN` and :attr:`LinkType.LAST`.
@@ -655,8 +655,8 @@ class LinkCmd(BaseCmd):
         if self.mode != LinkType.GCODE and self.offset is None:
             msg = "Link type requires offset"
             raise AOFError(msg)
-        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST} and self.area is None:
-            msg = "Link type requires area"
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST} and self.area_tag is None:
+            msg = "Link type requires area_tag"
             raise AOFError(msg)
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE} and (self.module is None or self.symbol is None):
             msg = "Link type requires module and symbol"
@@ -666,7 +666,7 @@ class LinkCmd(BaseCmd):
     def __str__(self) -> str:
         details: str = ""
         if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
-            details += f" area:{self.area}"
+            details += f" area:{self.area_tag}"
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             details += f" module:{self.module!r} symbol:{self.symbol!r}"
         if self.mode != LinkType.GCODE:
@@ -682,8 +682,8 @@ class LinkCmd(BaseCmd):
             assert self.offset is not None
             bytes_written += stream.write_sdisp(self.offset)
         if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
-            assert self.area is not None
-            bytes_written += stream.write_udisp(self.area)
+            assert self.area_tag is not None
+            bytes_written += stream.write_udisp(self.area_tag)
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             assert self.module is not None
             assert self.symbol is not None
@@ -701,15 +701,15 @@ class LinkCmd(BaseCmd):
         offset: int | None = None
         if mode != LinkType.GCODE:
             offset = stream.read_sdisp()
-        area: int | None = None
+        area_tag: int | None = None
         if mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
-            area = stream.read_udisp()
+            area_tag = stream.read_udisp()
         module: str | None = None
         symbol: str | None = None
         if mode in {LinkType.SYMBOL, LinkType.GCODE}:
             module = stream.read_pstr()
             symbol = stream.read_pstr()
-        return cls(ext_no, mode, offset, area, module, symbol)
+        return cls(ext_no, mode, offset, area_tag, module, symbol)
 
 
 @dataclass(slots=True, frozen=True)
@@ -770,7 +770,7 @@ class RelocCmd(BaseCmd):
     
     Required for all relocation types except :attr:`LinkType.GCODE`.
     """
-    area: int | None
+    area_tag: int | None
     """Area for relocation.
     
     Required for relocation types :attr:`LinkType.AREA`, :attr:`LinkType.LEN` and :attr:`LinkType.LAST`.
@@ -791,8 +791,8 @@ class RelocCmd(BaseCmd):
         if self.mode != LinkType.GCODE and self.offset is None:
             msg = "Reloc type requires offset"
             raise AOFError(msg)
-        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST} and self.area is None:
-            msg = "Reloc type requires area"
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST} and self.area_tag is None:
+            msg = "Reloc type requires area_tag"
             raise AOFError(msg)
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE} and (self.module is None or self.symbol is None):
             msg = "Reloc type requires module and symbol"
@@ -802,7 +802,7 @@ class RelocCmd(BaseCmd):
     def __str__(self) -> str:
         details: str = ""
         if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
-            details += f" area:{self.area}"
+            details += f" area:{self.area_tag}"
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             details += f" module:{self.module!r} symbol:{self.symbol!r}"
         if self.mode != LinkType.GCODE:
@@ -817,8 +817,8 @@ class RelocCmd(BaseCmd):
             assert self.offset is not None
             bytes_written += stream.write_sdisp(self.offset)
         if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
-            assert self.area is not None
-            bytes_written += stream.write_udisp(self.area)
+            assert self.area_tag is not None
+            bytes_written += stream.write_udisp(self.area_tag)
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             assert self.module is not None
             assert self.symbol is not None
@@ -835,15 +835,15 @@ class RelocCmd(BaseCmd):
         offset: int | None = None
         if mode != LinkType.GCODE:
             offset = stream.read_sdisp()
-        area: int | None = None
+        area_tag: int | None = None
         if mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
-            area = stream.read_udisp()
+            area_tag = stream.read_udisp()
         module: str | None = None
         symbol: str | None = None
         if mode in {LinkType.SYMBOL, LinkType.GCODE}:
             module = stream.read_pstr()
             symbol = stream.read_pstr()
-        return cls(mode, offset, area, module, symbol)
+        return cls(mode, offset, area_tag, module, symbol)
 
 
 @dataclass(slots=True, frozen=True)
@@ -921,7 +921,7 @@ class SBCmd(BaseCmd):
 
     mode: SBType
     """:class:`SBType` type of SB definition."""
-    area: int | None
+    area_tag: int | None
     """Area for SB definition.
     
     Required for SB definition type :attr:`SBType.AREA`.
@@ -941,7 +941,7 @@ class SBCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
-        if self.mode == SBType.AREA and self.area is None:
+        if self.mode == SBType.AREA and self.area_tag is None:
             msg = "SB type AREA requires area"
             raise AOFError(msg)
         if self.mode == SBType.SYMBOL and (self.module is None or self.symbol is None):
@@ -952,7 +952,7 @@ class SBCmd(BaseCmd):
     def __str__(self) -> str:
         details: str = ""
         if self.mode == SBType.AREA:
-            details += f" area:{self.area}"
+            details += f" area:{self.area_tag}"
         if self.mode == SBType.SYMBOL:
             details += f" module:{self.module!r} symbol:{self.symbol!r}"
         details += f" offset:{self.offset}"
@@ -963,8 +963,8 @@ class SBCmd(BaseCmd):
         bytes_written: int = super().write(stream)
         bytes_written += stream.write_uint8(self.mode)
         if self.mode == SBType.AREA:
-            assert self.area is not None
-            bytes_written += stream.write_udisp(self.area)
+            assert self.area_tag is not None
+            bytes_written += stream.write_udisp(self.area_tag)
         bytes_written += stream.write_sdisp(self.offset)
         if self.mode == SBType.SYMBOL:
             assert self.module is not None
@@ -979,16 +979,16 @@ class SBCmd(BaseCmd):
         t: int = stream.read_uint8()
         assert t == cls.command
         mode: SBType = SBType(stream.read_uint8())
-        area: int | None = None
+        area_tag: int | None = None
         if mode == SBType.AREA:
-            area = stream.read_udisp()
+            area_tag = stream.read_udisp()
         offset: int = stream.read_sdisp()
         module: str | None = None
         symbol: str | None = None
         if mode == SBType.SYMBOL:
             module = stream.read_pstr()
             symbol = stream.read_pstr()
-        return cls(mode, area, offset, module, symbol)
+        return cls(mode, area_tag, offset, module, symbol)
 
 
 @dataclass(slots=True, frozen=True)
@@ -1161,11 +1161,18 @@ class Module:
 
         Will throw an exception if module already parsed.
         """
+        msg: str
         if self.parsed:
             msg = "Already parsed"
             raise AOFError(msg)
+        self._process_header()
+        self._process_areas()
+        self._process_data()
+        self._process_other()
+        self.parsed = True
 
-        # process header
+    def _process_header(self) -> None:
+        msg: str
         seen_header: bool = False
         for cmd in filter(lambda c: c.command == Cmd.MODULE_HEADER, self.commands):
             assert isinstance(cmd, ModuleHeaderCmd)
@@ -1188,12 +1195,11 @@ class Module:
             self.deferred = HeaderFlag.DEFERRED in cmd.flags
             seen_header = True
 
-        # process areas
-        area_tag: int = 0
-        for cmd in filter(lambda c: c.command == Cmd.AREA, self.commands):
+    def _process_areas(self) -> None:
+        msg: str
+        for area_tag, cmd in enumerate(filter(lambda c: c.command == Cmd.AREA, self.commands), start=1):
             assert isinstance(cmd, AreaCmd)
-            area_tag += 1  # noqa: SIM113
-            flags: AreaFlag = cmd.flags & ~(AreaFlag.NO_INIT | AreaFlag.NO_RELOC | AreaFlag.CONTIG)
+            flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
             area: Area
             if AreaFlag.CODE in flags:
                 if self.code_area is not None:
@@ -1210,7 +1216,49 @@ class Module:
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
             self.areas[area_tag] = area
 
-        self.parsed = True
+    def _process_data(self) -> None:
+        msg: str
+        cur_area: Area | None = self.areas.get(1)
+        cur_offset: int = 0
+        for cmd in filter(lambda c: c.command in {Cmd.POS, Cmd.STORE, Cmd.REPEAT_STORE, Cmd.RELOC}, self.commands):
+            if isinstance(cmd, PosCmd):
+                cur_area = self.areas.get(cmd.area_tag)
+                cur_offset = cmd.offset
+                if cur_area is None:
+                    msg = "PosCmd found with invalid area_tag"
+                    raise AOFError(msg)
+            elif isinstance(cmd, StoreCmd):
+                if cur_area is None:
+                    msg = "StoreCmd found with no valid area"
+                    raise AOFError(msg)
+                cur_area.store(cmd.data, cur_offset)
+                cur_offset += len(cmd.data)
+            elif isinstance(cmd, RepeatStoreCmd):
+                if cur_area is None:
+                    msg = "RepeatStoreCmd found with no valid area"
+                    raise AOFError(msg)
+                cur_area.store(cmd.data * cmd.count, cur_offset)
+                cur_offset += len(cmd.data) * cmd.count
+            elif isinstance(cmd, RelocCmd):
+                if cur_area is None:
+                    msg = "RelocCmd found with no valid area"
+                    raise AOFError(msg)
+                cur_area.store(b"\xff\xff\xff\xff", cur_offset)
+                cur_offset += 4
+
+    def _process_other(self) -> None:
+        msg: str
+        for cmd in filter(lambda c: c.command in {Cmd.ENTRY, Cmd.HANDLER}, self.commands):
+            if isinstance(cmd, EntryCmd):
+                if self.code_area is None:
+                    msg = "EntryCmd found with no code area"
+                    raise AOFError(msg)
+                self.code_area.set_entry(cmd.offset)
+            elif isinstance(cmd, HandlerCmd):
+                if self.code_area is None:
+                    msg = "HandlerCmd found with no code area"
+                    raise AOFError(msg)
+                self.code_area.set_handler(cmd.offset)
 
 
 class Area:
@@ -1246,6 +1294,8 @@ class Area:
         """Alignment of area content."""
         self.data: bytearray = bytearray(size)
         """Area data."""
+        self.set_data: bytearray = bytearray(size)
+        """Array of area data that has been set by store command."""
 
     @override
     def __str__(self) -> str:
@@ -1257,7 +1307,21 @@ class Area:
             details = "CODE"
         else:
             details = "DATA"
-        return f"Area type:{details} tag:{self.area_tag} name:{self.name!r} size:{len(self.data)}"
+        return f"{self.__class__.__name__} type:{details} tag:{self.area_tag} name:{self.name!r} size:{len(self.data)}"
+
+    def store(self, data: bytes, offset: int) -> None:
+        """Store data in :class:`Area`.
+
+        :param data: data to store
+        :type data: bytes
+        :param offset: offset to store data
+        :type offset: int
+        """
+        if len(data) + offset > len(self.data):
+            msg: str = "store past end of area"
+            raise AOFError(msg)
+        self.data[offset : offset + len(data)] = data
+        self.set_data[offset : offset + len(data)] = b"\xff" * len(data)
 
 
 class CodeArea(Area):
@@ -1285,6 +1349,28 @@ class CodeArea(Area):
         if AreaFlag.CODE not in self.flags:
             msg: str = "CodeArea without CODE flag"
             raise AOFError(msg)
+
+    def set_entry(self, offset: int) -> None:
+        """Set entry offset for :class:`CodeArea`.
+
+        :param offset: entry offset
+        :type offset: int
+        """
+        if offset >= len(self.data):
+            msg: str = "Entry outside code area"
+            raise AOFError(msg)
+        self.entry = offset
+
+    def set_handler(self, offset: int) -> None:
+        """Set handler offset for :class:`CodeArea`.
+
+        :param offset: handler offset
+        :type offset: int
+        """
+        if offset >= len(self.data):
+            msg: str = "Handler outside code area"
+            raise AOFError(msg)
+        self.handler = offset
 
 
 class CommonArea(Area):
