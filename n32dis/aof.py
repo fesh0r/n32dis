@@ -281,12 +281,22 @@ class ModuleHeaderCmd(BaseCmd):
     """Command byte for class."""
 
     flags: HeaderFlag
+    """:class:`HeaderFlag` bitfield of flags for header."""
     length: int | None
+    """Length of module.
+    
+    Only set for :attr:`HeaderFlag.PACKED` modules.
+    """
     name: str
+    """Name of module."""
     time: str
+    """Generation time."""
     source: str | None
+    """Source file of modules."""
     info: str
+    """General information."""
     language: LanguageCode | None
+    """:class:`LanguageCode` language of module."""
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
@@ -373,9 +383,16 @@ class AreaCmd(BaseCmd):
     """Command byte for class."""
 
     flags: AreaFlag
+    """:class:`AreaFlag` bitfield of flags for area."""
     align: int
+    """Alignment for area."""
     size: int
+    """Size of area."""
     name: str
+    """Name of area.
+    
+    Normally only set for :attr:`AreaFlag.COMMON` areas.
+    """
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
@@ -443,10 +460,21 @@ class SymbolCmd(BaseCmd):
     """Command byte for class."""
 
     sym_type: SymbolType
+    """:class:`SymbolType` type of symbol."""
     offset: int
+    """Symbol offset."""
     area: int | None
+    """Area for symbol.
+    
+    Only set for :attr:`SymbolType.DATA` type symbols.
+    """
     name: str
+    """Symbol name."""
     type_info: bytes | None
+    """Symbol type information.
+    
+    Only set for symbol types :attr:`SymbolType.ABS_T`, :attr:`SymbolType.DATA_T`, or :attr:`SymbolType.CODE_T`.
+    """
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
@@ -503,7 +531,9 @@ class PosCmd(BaseCmd):
     """Command byte for class."""
 
     area: int
+    """Position area."""
     offset: int
+    """Position offset."""
 
     @override
     def __str__(self) -> str:
@@ -534,6 +564,7 @@ class StoreCmd(BaseCmd):
     """Command byte for class."""
 
     data: bytes
+    """Data block."""
 
     @override
     def __str__(self) -> str:
@@ -562,7 +593,9 @@ class RepeatStoreCmd(BaseCmd):
     """Command byte for class."""
 
     count: int
+    """Repeat count of data block."""
     data: bytes
+    """Data block."""
 
     @override
     def __str__(self) -> str:
@@ -593,11 +626,29 @@ class LinkCmd(BaseCmd):
     """Command byte for class."""
 
     ext_no: int
+    """External number for link entry."""
     mode: LinkType
+    """:class:`LinkType` type of link entry."""
     offset: int | None
+    """Offset for link entry.
+    
+    Required for all link entry types except :attr:`LinkType.GCODE`.
+    """
     area: int | None
+    """Area for link entry.
+    
+    Required for link entry types :attr:`LinkType.AREA`, :attr:`LinkType.LEN` and :attr:`LinkType.LAST`.
+    """
     module: str | None
+    """Module name for link entry.
+    
+    Required for link entry types :attr:`LinkType.SYMBOL` and :attr:`LinkType.GCODE`.
+    """
     symbol: str | None
+    """Symbol name for link entry.
+    
+    Required for link entry types :attr:`LinkType.SYMBOL` and :attr:`LinkType.GCODE`.
+    """
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
@@ -669,9 +720,13 @@ class CheckCmd(BaseCmd):
     """Command byte for class."""
 
     check_type: SymbolType
+    """:class:`SymbolType` type of symbol check."""
     module: str
+    """Module of symbol to check."""
     symbol: str
+    """name of symbol to check."""
     type_info: bytes
+    """Symbol type information."""
 
     @override
     def __str__(self) -> str:
@@ -709,10 +764,27 @@ class RelocCmd(BaseCmd):
     """Command byte for class."""
 
     mode: LinkType
+    """:class:`LinkType` type of relocation."""
     offset: int | None
+    """Offset for relocation.
+    
+    Required for all relocation types except :attr:`LinkType.GCODE`.
+    """
     area: int | None
+    """Area for relocation.
+    
+    Required for relocation types :attr:`LinkType.AREA`, :attr:`LinkType.LEN` and :attr:`LinkType.LAST`.
+    """
     module: str | None
+    """Module name for relocation.
+    
+    Required for relocation types :attr:`LinkType.SYMBOL` and :attr:`LinkType.GCODE`.
+    """
     symbol: str | None
+    """Symbol name for relocation.
+    
+    Required for relocation types :attr:`LinkType.SYMBOL` and :attr:`LinkType.GCODE`.
+    """
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
@@ -790,6 +862,7 @@ class RepeatNopCmd(BaseCmd):
     """Command byte for class."""
 
     data: bytes
+    """Ignored data."""
 
     @override
     def __str__(self) -> str:
@@ -818,6 +891,7 @@ class CommentCmd(BaseCmd):
     """Command byte for class."""
 
     data: bytes
+    """Comment data."""
 
     @override
     def __str__(self) -> str:
@@ -846,10 +920,24 @@ class SBCmd(BaseCmd):
     """Command byte for class."""
 
     mode: SBType
+    """:class:`SBType` type of SB definition."""
     area: int | None
+    """Area for SB definition.
+    
+    Required for SB definition type :attr:`SBType.AREA`.
+    """
     offset: int
+    """Offset for SB definition."""
     module: str | None
+    """Module name for SB definition.
+    
+    Required for SB definition type :attr:`SBType.SYMBOL`.
+    """
     symbol: str | None
+    """Symbol name for SB definition.
+    
+    Required for SB definition type :attr:`SBType.SYMBOL`.
+    """
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
@@ -911,6 +999,7 @@ class EntryCmd(BaseCmd):
     """Command byte for class."""
 
     offset: int
+    """Offset of program entry."""
 
     @override
     def __str__(self) -> str:
@@ -939,6 +1028,7 @@ class HandlerCmd(BaseCmd):
     """Command byte for class."""
 
     offset: int
+    """Offset of handler routine."""
 
     @override
     def __str__(self) -> str:
@@ -967,6 +1057,7 @@ class TypeDictCmd(BaseCmd):
     """Command byte for class."""
 
     data: bytes
+    """Type information data."""
 
     @override
     def __str__(self) -> str:
@@ -1068,7 +1159,7 @@ class Module:
     def parse(self) -> None:
         """Parse all commands from command list in module.
 
-        Will throw an exception if Module already parsed.
+        Will throw an exception if module already parsed.
         """
         if self.parsed:
             msg = "Already parsed"
@@ -1132,7 +1223,7 @@ class Area:
         :type area_tag: int
         :param flags: :class:`AreaFlag` bitfield of flags
         :type flags: AreaFlag
-        :param name: name of area. Normally only set for COMMON areas
+        :param name: name of area. Normally only set for :attr:`AreaFlag.COMMON` areas
         :type name: str
         :param align: alignment of area content
         :type align: int
@@ -1144,12 +1235,12 @@ class Area:
         self.flags: AreaFlag = flags
         """AreaFlag bitfield of flags.
         
-        Optimisation flags NO_RELOC or CONTIG should not be set.
+        Flags :attr:`AreaFlag.NO_INIT`, :attr:`AreaFlag.NO_RELOC` or :attr:`AreaFlag.CONTIG` should not be set.
         """
         self.name: str = name
         """Name of area.
         
-        Normally only set for COMMON Areas.
+        Normally only set for :attr:`AreaFlag.COMMON` areas.
         """
         self.align: int = 2**align
         """Alignment of area content."""
@@ -1179,7 +1270,7 @@ class CodeArea(Area):
         :type area_tag: int
         :param flags: :class:`AreaFlag` bitfield of flags
         :type flags: AreaFlag
-        :param name: name of area. Normally only set for COMMON areas
+        :param name: name of area. Normally only set for :attr:`AreaFlag.COMMON` areas
         :type name: str
         :param align: alignment of area content
         :type align: int
@@ -1206,7 +1297,7 @@ class CommonArea(Area):
         :type area_tag: int
         :param flags: :class:`AreaFlag` bitfield of flags
         :type flags: AreaFlag
-        :param name: name of area. Normally only set for COMMON areas
+        :param name: name of area. Normally only set for :attr:`AreaFlag.COMMON` areas
         :type name: str
         :param align: alignment of area content
         :type align: int

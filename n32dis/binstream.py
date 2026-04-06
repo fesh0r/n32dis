@@ -151,7 +151,7 @@ class BinaryStream(io.BytesIO):
         """Read signed disp from stream.
 
         Disp format documented on page 2 of "Acorn Object File Format".
-        Sets self.oversize_disp_found if type is larger than required for value.
+        Sets :attr:`BinaryStream.oversize_disp_found` if type is larger than required for value.
         This occurs in Fortran object files, which seem to always use sdisp values, instead of udisp values.
 
         :param allow_full: allow oversize 5 byte value without flagging
@@ -212,7 +212,7 @@ class BinaryStream(io.BytesIO):
         """Read unsigned disp from stream.
 
         Disp format documented on page 2 of "Acorn Object File Format".
-        Sets self.oversize_disp_found if type is larger than required for value.
+        Sets :attr:`BinaryStream.oversize_disp_found` if type is larger than required for value.
         This occurs in Fortran object files, which seem to always use sdisp values, instead of udisp values.
 
         :param allow_full: allow oversize 5 byte value without flagging
@@ -247,8 +247,8 @@ class BinaryStream(io.BytesIO):
 
         Disp format documented on page 2 of "Acorn Object File Format".
         Ability to force full 5 bytes is used for packed format header length field.
-        If self.force_sdisp_write set then will write sdisp instead. This is used to allow round-tripping of Fortran
-        object files, which seem to always use sdisp values, instead of udisp values.
+        If :attr:`BinaryStream.force_sdisp_write` is set then will write sdisp instead. This is used to allow
+        round-tripping of Fortran object files, which seem to always use sdisp values, instead of udisp values.
 
         :param value: unsigned value to write
         :type value: int
