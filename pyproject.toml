@@ -26,4 +26,6 @@ ignore = [
     "COM812", # already handled by formatter, and triggering on long method declarations
     "W293", # already handled by formatter
     "W291", # already handled by formatter
+    "W292", # already handled by formatter
+    "C901", # not overly useful
 ]

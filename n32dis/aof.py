@@ -448,7 +448,7 @@ class SymbolCmd(BaseCmd):
     def __str__(self) -> str:
         details: str = ""
         if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
-            details = f"{details} area:{self.area}"
+            details += f" area:{self.area}"
         return f"{self.cls_name()} type:{self.sym_type.name} name:{self.name!r} offset:{self.offset}{details}"
 
     @override
@@ -663,8 +663,8 @@ class CheckCmd(BaseCmd):
     @override
     def __str__(self) -> str:
         return (
-            f"CheckCmd type:{self.check_type.name}"
-            f" module:{self.module!r} symbol:{self.symbol!r} length:{len(self.type_info)}"
+            f"{self.cls_name()} type:{self.check_type.name} module:{self.module!r} symbol:{self.symbol!r}"
+            f" length:{len(self.type_info)}"
         )
 
     @override
@@ -987,8 +987,10 @@ class Module:
         """List of all commands in module."""
         self.areas: dict[int, Area] = {}
         """Dict of Areas in module, keyed by area tag."""
-        self.code_area: Area | None = None
+        self.code_area: CodeArea | None = None
         """Code Area of module."""
+        self.common_areas: dict[str, CommonArea] = {}
+        """Dict of common Areas in module, keyed by area name."""
         self.case_sensitive: bool = False
         """If True symbol names are case-sensitive."""
         self.deferred: bool = False
@@ -1090,7 +1092,12 @@ class Module:
                     msg = "Multiple code areas"
                     raise AOFError(msg)
                 area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                assert isinstance(area, CodeArea)
                 self.code_area = area
+            elif AreaFlag.COMMON in flags:
+                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                assert isinstance(area, CommonArea)
+                self.common_areas[area.name] = area
             else:
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
             self.areas[area_tag] = area
@@ -1157,3 +1164,24 @@ class CodeArea(Area):
         """Offset of code entry if present in CodeArea."""
         self.handler: int | None = None
         """Offset of handler entry if present in CodeArea."""
+        if AreaFlag.CODE not in self.flags:
+            msg: str = "CodeArea without CODE flag"
+            raise AOFError(msg)
+
+
+class CommonArea(Area):
+    """Class implementing common Areas in aof Module."""
+
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+        """Initialise new ComonArea.
+
+        :param area_tag: Integer tag of CommonArea.
+        :param flags: AreaFlag bitfield of flags.
+        :param name: String name of area. Normally only set for COMMON Areas.
+        :param align: Alignment of area content.
+        :param size: Integer total size of Area.
+        """
+        super().__init__(area_tag, flags, name, align, size)
+        if AreaFlag.COMMON not in self.flags:
+            msg: str = "CommonArea without COMMON flag"
+            raise AOFError(msg)
