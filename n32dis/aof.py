@@ -15,6 +15,8 @@ AOF_SIG: bytes = b"PbE2"
 """Header bytes for AOF file."""
 AOF_FULL_SIG: bytes = b"\x01PbE2"
 """Header bytes for AOF file including HeaderCmd byte."""
+RELOC_DATA: bytes = b"\xef\xbe\xad\xde"
+"""Reloc placeholder bytes."""
 
 
 class Cmd(IntEnum):
@@ -1114,6 +1116,8 @@ class Module:
         """:class:`LanguageCode` field giving source language of module."""
         self.parsed: bool = False
         """When True command list of module has already been parsed."""
+        self.symbols: dict[str, BaseSymbol] = {}
+        """Dict of symbols in module, keyed by symbol name."""
 
     @override
     def __str__(self) -> str:
@@ -1143,9 +1147,8 @@ class Module:
         :rtype: bool
         """
         if self.parsed:
-            msg = "Already parsed"
+            msg: str = "Already parsed"
             raise AOFError(msg)
-
         c: Cmd | None = None
         while t := stream.peek(1):
             c = Cmd(t[0])
@@ -1161,23 +1164,22 @@ class Module:
 
         Will throw an exception if module already parsed.
         """
-        msg: str
         if self.parsed:
-            msg = "Already parsed"
+            msg: str = "Already parsed"
             raise AOFError(msg)
         self._process_header()
         self._process_areas()
+        self._process_symbols()
         self._process_data()
         self._process_other()
         self.parsed = True
 
     def _process_header(self) -> None:
-        msg: str
         seen_header: bool = False
         for cmd in filter(lambda c: c.command == Cmd.MODULE_HEADER, self.commands):
             assert isinstance(cmd, ModuleHeaderCmd)
             if seen_header:
-                msg = "Multiple module header commands"
+                msg: str = "Multiple module header commands"
                 raise AOFError(msg)
             self.name = cmd.name
             self.info = cmd.info
@@ -1196,14 +1198,13 @@ class Module:
             seen_header = True
 
     def _process_areas(self) -> None:
-        msg: str
         for area_tag, cmd in enumerate(filter(lambda c: c.command == Cmd.AREA, self.commands), start=1):
             assert isinstance(cmd, AreaCmd)
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
             area: Area
             if AreaFlag.CODE in flags:
                 if self.code_area is not None:
-                    msg = "Multiple code areas"
+                    msg: str = "Multiple code areas"
                     raise AOFError(msg)
                 area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
                 assert isinstance(area, CodeArea)
@@ -1215,6 +1216,38 @@ class Module:
             else:
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
             self.areas[area_tag] = area
+
+    def _process_symbols(self) -> None:
+        msg: str
+        for cmd in filter(lambda c: c.command == Cmd.SYMBOL, self.commands):
+            assert isinstance(cmd, SymbolCmd)
+            symbol: BaseSymbol
+            area: Area | None
+            type_info: bytes | None = None
+            if cmd.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
+                type_info = cmd.type_info
+            if cmd.sym_type in {SymbolType.CODE, SymbolType.CODE_T}:
+                area = self.code_area
+                if area is None:
+                    msg = "Code symbol with no code area"
+                    raise AOFError(msg)
+                assert isinstance(area, CodeArea)
+                symbol = CodeSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
+                area.add_symbol(symbol)
+            elif cmd.sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
+                assert cmd.area_tag is not None
+                area = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Data symbol with missing area"
+                    raise AOFError(msg)
+                symbol = DataSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
+                area.add_symbol(symbol)
+            else:
+                symbol = AbsoluteSymbol(cmd.offset, cmd.name, type_info=type_info)
+            if symbol.name in self.symbols:
+                msg = "Duplicate symbol name"
+                raise AOFError(msg)
+            self.symbols[symbol.name] = symbol
 
     def _process_data(self) -> None:
         msg: str
@@ -1243,7 +1276,7 @@ class Module:
                 if cur_area is None:
                     msg = "RelocCmd found with no valid area"
                     raise AOFError(msg)
-                cur_area.store(b"\xff\xff\xff\xff", cur_offset)
+                cur_area.store(RELOC_DATA, cur_offset)
                 cur_offset += 4
 
     def _process_other(self) -> None:
@@ -1296,6 +1329,8 @@ class Area:
         """Area data."""
         self.set_data: bytearray = bytearray(size)
         """Array of area data that has been set by store command."""
+        self.symbols: dict[str, BaseSymbol] = {}
+        """Dict of symbols in area, keyed by symbol name."""
 
     @override
     def __str__(self) -> str:
@@ -1322,6 +1357,17 @@ class Area:
             raise AOFError(msg)
         self.data[offset : offset + len(data)] = data
         self.set_data[offset : offset + len(data)] = b"\xff" * len(data)
+
+    def add_symbol(self, symbol: "BaseSymbol") -> None:
+        """Add symbol to area.
+
+        :param symbol: :class:`BaseSymbol` to add
+        :type symbol: BaseSymbol
+        """
+        if symbol.offset >= len(self.data):
+            msg: str = "Symbol outside area"
+            raise AOFError(msg)
+        self.symbols[symbol.name] = symbol
 
 
 class CodeArea(Area):
@@ -1394,3 +1440,400 @@ class CommonArea(Area):
         if AreaFlag.COMMON not in self.flags:
             msg: str = "CommonArea without COMMON flag"
             raise AOFError(msg)
+
+
+class BaseSymbol:
+    """Base class of symbol."""
+
+    def __init__(self, offset: int, name: str, *, type_info: bytes | None = None) -> None:
+        """Initialise new :class:`BaseSymbol`.
+
+        :param offset: symbol offset
+        :type offset: int
+        :param name: symbol name
+        :type name: str
+        :param type_info: type description
+        :type type_info: bytes, optional
+        """
+        self.offset: int = offset
+        """Symbol offset."""
+        self.name: str = name
+        """Symbol name."""
+        self.type_info: bytes | None = type_info
+        """Type description."""
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.__class__.__name__} name:{self.name!r} offset:{self.offset}"
+
+
+class AbsoluteSymbol(BaseSymbol):
+    """Class implementing :class:`AbsoluteSymbol`."""
+
+
+class DataSymbol(BaseSymbol):
+    """Class implementing :class:`DataSymbol`."""
+
+    def __init__(self, offset: int, name: str, *, area: Area, type_info: bytes | None = None) -> None:
+        """Initialise new :class:`DataSymbol`.
+
+        :param offset: symbol offset
+        :type offset: int
+        :param name: symbol name
+        :type name: str
+        :param area: symbol area
+        :type area: Area
+        :param type_info: type description
+        :type type_info: bytes, optional
+        """
+        super().__init__(offset, name, type_info=type_info)
+        self.area: Area = area
+        """Symbol :class:`Area`."""
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.__class__.__name__} name:{self.name!r} offset:{self.offset} area:{self.area.area_tag}"
+
+
+class CodeSymbol(BaseSymbol):
+    """Class implementing :class:`CodeSymbol`."""
+
+    def __init__(self, offset: int, name: str, *, area: CodeArea, type_info: bytes | None = None) -> None:
+        """Initialise new :class:`CodeSymbol`.
+
+        :param offset: symbol offset
+        :type offset: int
+        :param name: symbol name
+        :type name: str
+        :param area: symbol area
+        :type area: CodeArea
+        :param type_info: type description
+        :type type_info: bytes, optional
+        """
+        super().__init__(offset, name, type_info=type_info)
+        self.area: CodeArea = area
+        """Symbol :class:`CodeArea`."""
+
+
+class BaseLink:
+    """Base class of link."""
+
+    def __init__(self, *, ext_no: int) -> None:
+        """Initialise new :class:`BaseLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        """
+        self.ext_no: int = ext_no
+        """Link index."""
+
+
+class ConstLink(BaseLink):
+    """Class implementing :class:`ConstLink`."""
+
+    def __init__(self, *, ext_no: int, offset: int) -> None:
+        """Initialise new :class:`ConstLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        """
+        super().__init__(ext_no=ext_no)
+        self.offset: int = offset
+        """Entry offset."""
+
+
+class AreaLink(BaseLink):
+    """Class implementing :class:`AreaLink`."""
+
+    def __init__(self, *, ext_no: int, area: Area, offset: int) -> None:
+        """Initialise new :class:`AreaLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param area: entry area
+        :type area: Area
+        :param offset: entry offset
+        :type offset: int
+        """
+        super().__init__(ext_no=ext_no)
+        self.area: Area = area
+        """Entry :class:`Area`."""
+        self.offset: int = offset
+        """Entry offset."""
+
+
+class SymbolLink(BaseLink):
+    """Class implementing :class:`SymbolLink`."""
+
+    def __init__(self, *, ext_no: int, module: str, name: str, offset: int = 0) -> None:
+        """Initialise new :class:`SymbolLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param module: symbol module
+        :type module: str
+        :param name: symbol name
+        :type name: str
+        :param offset: symbol offset
+        :type offset: int, optional
+        """
+        super().__init__(ext_no=ext_no)
+        self.module: str = module
+        """Symbol module."""
+        self.name: str = name
+        """Symbol name."""
+        self.offset: int = offset
+        """Symbol offset."""
+
+
+class GlobalCodeLink(BaseLink):
+    """Class implementing :class:`GlobalCodeLink`."""
+
+    def __init__(self, *, ext_no: int, module: str, name: str) -> None:
+        """Initialise new :class:`GlobalCodeLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param module: symbol module
+        :type module: str
+        :param name: symbol name
+        :type name: str
+        """
+        super().__init__(ext_no=ext_no)
+        self.module: str = module
+        """Symbol module."""
+        self.name: str = name
+        """Symbol name."""
+
+
+class LocalCodeLink(BaseLink):
+    """Class implementing :class:`LocalCodeLink`."""
+
+    def __init__(self, *, ext_no: int, area: CodeArea, offset: int) -> None:
+        """Initialise new :class:`LocalCodeLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param area: link area
+        :type area: CodeArea
+        :param offset: link offset
+        :type offset: int
+        """
+        super().__init__(ext_no=ext_no)
+        self.area: CodeArea = area
+        """Link :class:`CodeArea`."""
+        self.offset: int = offset
+        """Link offset."""
+
+
+class AreaLenLink(BaseLink):
+    """Class implementing :class:`AreaLenLink`."""
+
+    def __init__(self, *, ext_no: int, area: Area, offset: int) -> None:
+        """Initialise new :class:`AreaLenLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param area: link area
+        :type area: Area
+        :param offset: link offset
+        :type offset: int
+        """
+        super().__init__(ext_no=ext_no)
+        self.area: Area = area
+        """Link :class:`Area`."""
+        self.offset: int = offset
+        """Link offset."""
+
+
+class AreaLastLink(BaseLink):
+    """Class implementing :class:`AreaLastLink`."""
+
+    def __init__(self, *, ext_no: int, area: Area, offset: int) -> None:
+        """Initialise new :class:`AreaLastLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param area: link area
+        :type area: Area
+        :param offset: link offset
+        :type offset: int
+        """
+        super().__init__(ext_no=ext_no)
+        self.area: Area = area
+        """Link :class:`Area`."""
+        self.offset: int = offset
+        """Link offset."""
+
+
+class BaseReloc:
+    """Base class of reloc."""
+
+    def __init__(self, *, reloc_area: Area, reloc_offset: int) -> None:
+        """Initialise new :class:`BaseReloc`.
+
+        :param reloc_area: :class:`Area` containing reloc
+        :type reloc_area: Area
+        :param reloc_offset: offset of reloc within area
+        :type reloc_offset: int
+        """
+        self.reloc_area: Area = reloc_area
+        """:class:`Area` containing reloc."""
+        self.reloc_offset: int = reloc_offset
+        """offset of reloc within area."""
+
+
+class ConstReloc(BaseReloc):
+    """Class implementing :class:`ConstReloc`."""
+
+    def __init__(self, *, reloc_area: Area, reloc_offset: int, offset: int) -> None:
+        """Initialise new :class:`ConstReloc`.
+
+        :param reloc_area: :class:`Area` containing reloc
+        :type reloc_area: Area
+        :param reloc_offset: offset of reloc within area
+        :type reloc_offset: int
+        :param offset: entry offset
+        :type offset: int
+        """
+        super().__init__(reloc_area=reloc_area, reloc_offset=reloc_offset)
+        self.offset: int = offset
+        """Entry offset."""
+
+
+class AreaReloc(BaseReloc):
+    """Class implementing :class:`AreaReloc`."""
+
+    def __init__(self, *, reloc_area: Area, reloc_offset: int, area: Area, offset: int) -> None:
+        """Initialise new :class:`AreaReloc`.
+
+        :param reloc_area: :class:`Area` containing reloc
+        :type reloc_area: Area
+        :param reloc_offset: offset of reloc within area
+        :type reloc_offset: int
+        :param area: entry area
+        :type area: Area
+        :param offset: entry offset
+        :type offset: int
+        """
+        super().__init__(reloc_area=reloc_area, reloc_offset=reloc_offset)
+        self.area: Area = area
+        """Entry :class:`Area`."""
+        self.offset: int = offset
+        """Entry offset."""
+
+
+class SymbolReloc(BaseReloc):
+    """Class implementing :class:`SymbolReloc`."""
+
+    def __init__(self, *, reloc_area: Area, reloc_offset: int, module: str, name: str, offset: int = 0) -> None:
+        """Initialise new :class:`SymbolReloc`.
+
+        :param reloc_area: :class:`Area` containing reloc
+        :type reloc_area: Area
+        :param reloc_offset: offset of reloc within area
+        :type reloc_offset: int
+        :param module: symbol module
+        :type module: str
+        :param name: symbol name
+        :type name: str
+        :param offset: symbol offset
+        :type offset: int, optional
+        """
+        super().__init__(reloc_area=reloc_area, reloc_offset=reloc_offset)
+        self.module: str = module
+        """Symbol module."""
+        self.name: str = name
+        """Symbol name."""
+        self.offset: int = offset
+        """Symbol offset."""
+
+
+class GlobalCodeReloc(BaseReloc):
+    """Class implementing :class:`GlobalCodeReloc`."""
+
+    def __init__(self, *, reloc_area: Area, reloc_offset: int, module: str, name: str) -> None:
+        """Initialise new :class:`GlobalCodeReloc`.
+
+        :param reloc_area: :class:`Area` containing reloc
+        :type reloc_area: Area
+        :param reloc_offset: offset of reloc within area
+        :type reloc_offset: int
+        :param module: symbol module
+        :type module: str
+        :param name: symbol name
+        :type name: str
+        """
+        super().__init__(reloc_area=reloc_area, reloc_offset=reloc_offset)
+        self.module: str = module
+        """Symbol module."""
+        self.name: str = name
+        """Symbol name."""
+
+
+class LocalCodeReloc(BaseReloc):
+    """Class implementing :class:`LocalCodeReloc`."""
+
+    def __init__(self, *, reloc_area: Area, reloc_offset: int, area: CodeArea, offset: int) -> None:
+        """Initialise new :class:`LocalCodeReloc`.
+
+        :param reloc_area: :class:`Area` containing reloc
+        :type reloc_area: Area
+        :param reloc_offset: offset of reloc within area
+        :type reloc_offset: int
+        :param area: link area
+        :type area: CodeArea
+        :param offset: link offset
+        :type offset: int
+        """
+        super().__init__(reloc_area=reloc_area, reloc_offset=reloc_offset)
+        self.area: CodeArea = area
+        """Link :class:`CodeArea`."""
+        self.offset: int = offset
+        """Link offset."""
+
+
+class AreaLenReloc(BaseReloc):
+    """Class implementing :class:`AreaLenReloc`."""
+
+    def __init__(self, *, reloc_area: Area, reloc_offset: int, area: Area, offset: int) -> None:
+        """Initialise new :class:`AreaLenReloc`.
+
+        :param reloc_area: :class:`Area` containing reloc
+        :type reloc_area: Area
+        :param reloc_offset: offset of reloc within area
+        :type reloc_offset: int
+        :param area: link area
+        :type area: Area
+        :param offset: link offset
+        :type offset: int
+        """
+        super().__init__(reloc_area=reloc_area, reloc_offset=reloc_offset)
+        self.area: Area = area
+        """Link :class:`Area`."""
+        self.offset: int = offset
+        """Link offset."""
+
+
+class AreaLastReloc(BaseReloc):
+    """Class implementing :class:`AreaLastReloc`."""
+
+    def __init__(self, *, reloc_area: Area, reloc_offset: int, area: Area, offset: int) -> None:
+        """Initialise new :class:`AreaLastReloc`.
+
+        :param reloc_area: :class:`Area` containing reloc
+        :type reloc_area: Area
+        :param reloc_offset: offset of reloc within area
+        :type reloc_offset: int
+        :param area: link area
+        :type area: Area
+        :param offset: link offset
+        :type offset: int
+        """
+        super().__init__(reloc_area=reloc_area, reloc_offset=reloc_offset)
+        self.area: Area = area
+        """Link :class:`Area`."""
+        self.offset: int = offset
+        """Link offset."""
