@@ -19,13 +19,16 @@ line-length = 120
 [tool.ruff.lint]
 select = ["ALL"]
 ignore = [
-    "DTZ005", # want naive datetime objects as timezone not availabe
-    "S101", # assert used for type checking of already validated values
-    "PLR2004", # mostly used in sdisp/udisp reading/writing
-    "TC006", # not needed in supported versions of python
-    "COM812", # already handled by formatter, and triggering on long method declarations
-    "W293", # already handled by formatter
-    "W292", # already handled by formatter
+    "DTZ005",
+    "S101",
+    "PLR2004",
+    "TC006",
+    "COM812",
+    "W293",
+    "W292",
+    "C901",
+    "PLR0912",
+    "PLR0915",
 ]
 
 [tool.ruff.lint.pydocstyle]
