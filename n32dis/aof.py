@@ -1284,6 +1284,7 @@ class Module:
             assert isinstance(cmd, LinkCmd)
             area: Area | None
             link: BaseLink
+            label: str
             match cmd.mode:
                 case LinkType.CONST:
                     assert cmd.offset is not None
@@ -1295,7 +1296,9 @@ class Module:
                     if area is None:
                         msg = "Area link with missing area"
                         raise AOFError(msg)
-                    link = AreaLink(cmd.ext_no, area=area, offset=cmd.offset)
+                    label = f"off_{cmd.area_tag}_{cmd.offset}"
+                    link = AreaLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
+                    area.add_label(cmd.offset, label)
                 case LinkType.SYMBOL:
                     assert cmd.module is not None
                     assert cmd.symbol is not None
@@ -1312,7 +1315,9 @@ class Module:
                         msg = "Local code link with no code area"
                         raise AOFError(msg)
                     assert isinstance(area, CodeArea)
-                    link = LocalCodeLink(cmd.ext_no, area=area, offset=cmd.offset)
+                    label = f"off_{cmd.area_tag}_{cmd.offset}"
+                    link = LocalCodeLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
+                    area.add_label(cmd.offset, label)
                 case LinkType.LEN:
                     assert cmd.area_tag is not None
                     assert cmd.offset is not None
@@ -1362,10 +1367,69 @@ class Module:
                     if cur_area is None:
                         msg = "RelocCmd found with no valid area"
                         raise AOFError(msg)
+                    self._process_reloc(cur_area, cur_offset, cmd)
                     cur_area.store(RELOC_DATA, cur_offset)
                     cur_offset += 4
                 case _:
                     pass
+
+    def _process_reloc(self, reloc_area: "Area", reloc_offset: int, cmd: RelocCmd) -> None:
+        msg: str
+        area: Area | None
+        reloc: BaseReloc
+        match cmd.mode:
+            case LinkType.CONST:
+                assert cmd.offset is not None
+                reloc = ConstReloc(reloc_area, reloc_offset, offset=cmd.offset)
+            case LinkType.AREA:
+                assert cmd.area_tag is not None
+                assert cmd.offset is not None
+                area = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Area reloc with missing area"
+                    raise AOFError(msg)
+                label = f"off_{cmd.area_tag}_{cmd.offset}"
+                reloc = AreaReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
+                area.add_label(cmd.offset, label)
+            case LinkType.SYMBOL:
+                assert cmd.module is not None
+                assert cmd.symbol is not None
+                assert cmd.offset is not None
+                reloc = SymbolReloc(reloc_area, reloc_offset, module=cmd.module, symbol=cmd.symbol, offset=cmd.offset)
+            case LinkType.GCODE:
+                assert cmd.module is not None
+                assert cmd.symbol is not None
+                reloc = GlobalCodeReloc(reloc_area, reloc_offset, module=cmd.module, symbol=cmd.symbol)
+            case LinkType.LCODE:
+                assert cmd.offset is not None
+                area = self.code_area
+                if area is None:
+                    msg = "Local code reloc with no code area"
+                    raise AOFError(msg)
+                assert isinstance(area, CodeArea)
+                label = f"off_{cmd.area_tag}_{cmd.offset}"
+                reloc = LocalCodeReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
+                area.add_label(cmd.offset, label)
+            case LinkType.LEN:
+                assert cmd.area_tag is not None
+                assert cmd.offset is not None
+                area = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Area length reloc with missing area"
+                    raise AOFError(msg)
+                reloc = AreaLenReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset)
+            case LinkType.LAST:
+                assert cmd.area_tag is not None
+                assert cmd.offset is not None
+                area = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Area last reloc with missing area"
+                    raise AOFError(msg)
+                reloc = AreaLastReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset)
+        if reloc_offset in reloc_area.relocs:
+            msg = "Duplicate reloc offset"
+            raise AOFError(msg)
+        reloc_area.relocs[reloc_offset] = reloc
 
     def _process_other(self) -> None:
         msg: str
@@ -1424,6 +1488,8 @@ class Area:
         """Array of area data that has been set by store command."""
         self.symbols: dict[str, BaseSymbol] = {}
         """Dict of symbols in area, keyed by symbol name."""
+        self.relocs: dict[int, BaseReloc] = {}
+        """Dict of relocs in area, keyed by offset."""
         self.labels: dict[int, list[str]] = {}
         """Dict of lists of labels in area, keyed by offset."""
         self.int_name: str = int_name
@@ -1466,17 +1532,18 @@ class Area:
         self.symbols[symbol.name] = symbol
         self.add_label(symbol.offset, symbol.name)
 
-    def add_label(self, offset: int, name: str) -> None:
+    def add_label(self, offset: int, label: str) -> None:
         """Add label to area offset.
 
         :param offset: label offset
         :type offset: int
-        :param name: label name
-        :type name: str
+        :param label: label name
+        :type label: str
         """
         if offset not in self.labels:
             self.labels[offset] = []
-        self.labels[offset].append(name)
+        if label not in self.labels[offset]:
+            self.labels[offset].append(label)
 
 
 class CodeArea(Area):
@@ -1686,7 +1753,7 @@ class ConstLink(BaseLink):
 class AreaLink(BaseLink):
     """Class implementing :class:`AreaLink`."""
 
-    def __init__(self, ext_no: int, *, area: Area, offset: int) -> None:
+    def __init__(self, ext_no: int, *, area: Area, offset: int, label: str) -> None:
         """Initialise new :class:`AreaLink`.
 
         :param ext_no: link index
@@ -1695,16 +1762,20 @@ class AreaLink(BaseLink):
         :type area: Area
         :param offset: entry offset
         :type offset: int
+        :param label: entry label
+        :type label: str
         """
         super().__init__(ext_no)
         self.area: Area = area
         """Entry :class:`Area`."""
         self.offset: int = offset
         """Entry offset."""
+        self.label: str = label
+        """Entry label."""
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name} offset:{self.offset}"
+        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name} offset:{self.offset} label:{self.label}"
 
 
 class SymbolLink(BaseLink):
@@ -1762,7 +1833,7 @@ class GlobalCodeLink(BaseLink):
 class LocalCodeLink(BaseLink):
     """Class implementing :class:`LocalCodeLink`."""
 
-    def __init__(self, ext_no: int, *, area: CodeArea, offset: int) -> None:
+    def __init__(self, ext_no: int, *, area: CodeArea, offset: int, label: str) -> None:
         """Initialise new :class:`LocalCodeLink`.
 
         :param ext_no: link index
@@ -1771,16 +1842,20 @@ class LocalCodeLink(BaseLink):
         :type area: CodeArea
         :param offset: link offset
         :type offset: int
+        :param label: link label
+        :type label: str
         """
         super().__init__(ext_no)
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
         self.offset: int = offset
         """Link offset."""
+        self.label: str = label
+        """Link label."""
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset}"
+        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} label:{self.label}"
 
 
 class AreaLenLink(BaseLink):
@@ -1885,7 +1960,7 @@ class ConstReloc(BaseReloc):
 class AreaReloc(BaseReloc):
     """Class implementing :class:`AreaReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, *, area: Area, offset: int) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, *, area: Area, offset: int, label: str) -> None:
         """Initialise new :class:`AreaReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
@@ -1896,18 +1971,22 @@ class AreaReloc(BaseReloc):
         :type area: Area
         :param offset: entry offset
         :type offset: int
+        :param label: entry label
+        :type label: str
         """
         super().__init__(reloc_area, reloc_offset)
         self.area: Area = area
         """Entry :class:`Area`."""
         self.offset: int = offset
         """Entry offset."""
+        self.label: str = label
+        """Entry label."""
 
     @override
     def __str__(self) -> str:
         return (
             f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
-            f" area:{self.area.int_name} offset:{self.offset}"
+            f" area:{self.area.int_name} offset:{self.offset} label:{self.label}"
         )
 
 
@@ -1976,7 +2055,7 @@ class GlobalCodeReloc(BaseReloc):
 class LocalCodeReloc(BaseReloc):
     """Class implementing :class:`LocalCodeReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, *, area: CodeArea, offset: int) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, *, area: CodeArea, offset: int, label: str) -> None:
         """Initialise new :class:`LocalCodeReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
@@ -1987,16 +2066,23 @@ class LocalCodeReloc(BaseReloc):
         :type area: CodeArea
         :param offset: link offset
         :type offset: int
+        :param label: link label
+        :type label: str
         """
         super().__init__(reloc_area, reloc_offset)
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
         self.offset: int = offset
         """Link offset."""
+        self.label: str = label
+        """Link label."""
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset} offset:{self.offset}"
+        return (
+            f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
+            f" offset:{self.offset} label:{self.label}"
+        )
 
 
 class AreaLenReloc(BaseReloc):
