@@ -1220,19 +1220,29 @@ class Module:
             assert isinstance(cmd, AreaCmd)
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
             area: Area
+            int_name: str
             if AreaFlag.CODE in flags:
                 if self.code_area is not None:
                     msg: str = "Multiple code areas"
                     raise AOFError(msg)
-                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                int_name = f"COD{area_tag}"
+                if cmd.name:
+                    int_name += f"_{cmd.name}"
+                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
                 assert isinstance(area, CodeArea)
                 self.code_area = area
             elif AreaFlag.COMMON in flags:
-                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                int_name = f"CMN{area_tag}"
+                if cmd.name:
+                    int_name += f"_{cmd.name}"
+                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
                 assert isinstance(area, CommonArea)
                 self.common_areas[area.name] = area
             else:
-                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                int_name = f"DAT{area_tag}"
+                if cmd.name:
+                    int_name += f"_{cmd.name}"
+                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
             self.areas[area_tag] = area
 
     def _process_symbols(self) -> None:
@@ -1378,7 +1388,7 @@ class Module:
 class Area:
     """Class implementing :class:`Area` in aof module."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
         """Initialise new :class:`Area`.
 
         :param area_tag: tag for area
@@ -1391,6 +1401,8 @@ class Area:
         :type align: int
         :param size: total size of area
         :type size: int
+        :param int_name: internal name of area
+        :type int_name: str
         """
         self.area_tag: int = area_tag
         """Tag of area."""
@@ -1412,6 +1424,9 @@ class Area:
         """Array of area data that has been set by store command."""
         self.symbols: dict[str, BaseSymbol] = {}
         """Dict of symbols in area, keyed by symbol name."""
+        self.labels: dict[int, list[str]] = {}
+        """Dict of lists of labels in area, keyed by offset."""
+        self.int_name: str = int_name
 
     @override
     def __str__(self) -> str:
@@ -1423,7 +1438,7 @@ class Area:
             details = "CODE"
         else:
             details = "DATA"
-        return f"{self.__class__.__name__} type:{details} tag:{self.area_tag} name:{self.name!r} size:{len(self.data)}"
+        return f"{self.__class__.__name__} type:{details} int_name:{self.int_name} size:{len(self.data)}"
 
     def store(self, data: bytes, offset: int) -> None:
         """Store data in :class:`Area`.
@@ -1449,12 +1464,25 @@ class Area:
             msg: str = "Symbol outside area"
             raise AOFError(msg)
         self.symbols[symbol.name] = symbol
+        self.add_label(symbol.offset, symbol.name)
+
+    def add_label(self, offset: int, name: str) -> None:
+        """Add label to area offset.
+
+        :param offset: label offset
+        :type offset: int
+        :param name: label name
+        :type name: str
+        """
+        if offset not in self.labels:
+            self.labels[offset] = []
+        self.labels[offset].append(name)
 
 
 class CodeArea(Area):
     """Class implementing :class:`CodeArea` in aof module."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
         """Initialise new :class:`CodeArea`.
 
         :param area_tag: tag for area
@@ -1467,8 +1495,10 @@ class CodeArea(Area):
         :type align: int
         :param size: total size of area
         :type size: int
+        :param int_name: internal name of area
+        :type int_name: str
         """
-        super().__init__(area_tag, flags, name, align, size)
+        super().__init__(area_tag, flags, name, align, size, int_name)
         self.entry: int | None = None
         """Offset of code entry if present in area."""
         self.handler: int | None = None
@@ -1487,6 +1517,7 @@ class CodeArea(Area):
             msg: str = "Entry outside code area"
             raise AOFError(msg)
         self.entry = offset
+        self.add_label(offset, "entry_")
 
     def set_handler(self, offset: int) -> None:
         """Set handler offset for :class:`CodeArea`.
@@ -1498,12 +1529,13 @@ class CodeArea(Area):
             msg: str = "Handler outside code area"
             raise AOFError(msg)
         self.handler = offset
+        self.add_label(offset, "handler_")
 
 
 class CommonArea(Area):
     """Class implementing :class:`CommonArea` in aof module."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
         """Initialise new :class:`ComonArea`.
 
         :param area_tag: tag for area
@@ -1516,8 +1548,10 @@ class CommonArea(Area):
         :type align: int
         :param size: total size of area
         :type size: int
+        :param int_name: internal name of area
+        :type int_name: str
         """
-        super().__init__(area_tag, flags, name, align, size)
+        super().__init__(area_tag, flags, name, align, size, int_name)
         if AreaFlag.COMMON not in self.flags:
             msg: str = "CommonArea without COMMON flag"
             raise AOFError(msg)
@@ -1581,7 +1615,7 @@ class DataSymbol(BaseSymbol):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} name:{self.name!r} offset:{self.offset} area:{self.area.area_tag}"
+        return f"{self._cls()} name:{self.name!r} offset:{self.offset} area:{self.area.int_name}"
 
 
 class CodeSymbol(BaseSymbol):
@@ -1670,7 +1704,7 @@ class AreaLink(BaseLink):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.area_tag} offset:{self.offset}"
+        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name} offset:{self.offset}"
 
 
 class SymbolLink(BaseLink):
@@ -1770,7 +1804,7 @@ class AreaLenLink(BaseLink):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.area_tag} offset:{self.offset}"
+        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name} offset:{self.offset}"
 
 
 class AreaLastLink(BaseLink):
@@ -1794,7 +1828,7 @@ class AreaLastLink(BaseLink):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.area_tag} offset:{self.offset}"
+        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name} offset:{self.offset}"
 
 
 class BaseReloc:
@@ -1815,7 +1849,7 @@ class BaseReloc:
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} r_area:{self.reloc_area.area_tag} r_offset:{self.reloc_offset}"
+        return f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
 
     def _cls(self) -> str:
         """Return class name.
@@ -1845,7 +1879,7 @@ class ConstReloc(BaseReloc):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} r_area:{self.reloc_area.area_tag} r_offset:{self.reloc_offset} offset:{self.offset}"
+        return f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset} offset:{self.offset}"
 
 
 class AreaReloc(BaseReloc):
@@ -1872,8 +1906,8 @@ class AreaReloc(BaseReloc):
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.area_tag} r_offset:{self.reloc_offset}"
-            f" area:{self.area.area_tag} offset:{self.offset}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
+            f" area:{self.area.int_name} offset:{self.offset}"
         )
 
 
@@ -1905,7 +1939,7 @@ class SymbolReloc(BaseReloc):
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.area_tag} r_offset:{self.reloc_offset}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
             f" symbol:{full_sym(self.module, self.symbol)} offset:{self.offset}"
         )
 
@@ -1934,7 +1968,7 @@ class GlobalCodeReloc(BaseReloc):
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.area_tag} r_offset:{self.reloc_offset}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
             f" symbol:{full_sym(self.module, self.symbol)}"
         )
 
@@ -1962,7 +1996,7 @@ class LocalCodeReloc(BaseReloc):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} r_area:{self.reloc_area.area_tag} r_offset:{self.reloc_offset} offset:{self.offset}"
+        return f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset} offset:{self.offset}"
 
 
 class AreaLenReloc(BaseReloc):
@@ -1989,8 +2023,8 @@ class AreaLenReloc(BaseReloc):
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.area_tag} r_offset:{self.reloc_offset}"
-            f" area:{self.area.area_tag} offset:{self.offset}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
+            f" area:{self.area.int_name} offset:{self.offset}"
         )
 
 
@@ -2018,6 +2052,6 @@ class AreaLastReloc(BaseReloc):
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.area_tag} r_offset:{self.reloc_offset}"
-            f" area:{self.area.area_tag} offset:{self.offset}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
+            f" area:{self.area.int_name} offset:{self.offset}"
         )
