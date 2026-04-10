@@ -1225,21 +1225,21 @@ class Module:
                 if self.code_area is not None:
                     msg: str = "Multiple code areas"
                     raise AOFError(msg)
-                int_name = f"COD{area_tag}"
+                int_name = f"CODE{area_tag}"
                 if cmd.name:
                     int_name += f"_{cmd.name}"
                 area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
                 assert isinstance(area, CodeArea)
                 self.code_area = area
             elif AreaFlag.COMMON in flags:
-                int_name = f"CMN{area_tag}"
+                int_name = f"COMN{area_tag}"
                 if cmd.name:
                     int_name += f"_{cmd.name}"
                 area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
                 assert isinstance(area, CommonArea)
                 self.common_areas[area.name] = area
             else:
-                int_name = f"DAT{area_tag}"
+                int_name = f"DATA{area_tag}"
                 if cmd.name:
                     int_name += f"_{cmd.name}"
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
@@ -1296,7 +1296,7 @@ class Module:
                     if area is None:
                         msg = "Area link with missing area"
                         raise AOFError(msg)
-                    label = f"off_{cmd.area_tag}_{cmd.offset}"
+                    label = f"lnk_{area.int_name.lower()}_{cmd.offset}"
                     link = AreaLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
                     area.add_label(cmd.offset, label)
                 case LinkType.SYMBOL:
@@ -1315,7 +1315,7 @@ class Module:
                         msg = "Local code link with no code area"
                         raise AOFError(msg)
                     assert isinstance(area, CodeArea)
-                    label = f"off_{cmd.area_tag}_{cmd.offset}"
+                    label = f"lnk_{area.int_name.lower()}_{cmd.offset}"
                     link = LocalCodeLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
                     area.add_label(cmd.offset, label)
                 case LinkType.LEN:
@@ -1388,7 +1388,7 @@ class Module:
                 if area is None:
                     msg = "Area reloc with missing area"
                     raise AOFError(msg)
-                label = f"off_{cmd.area_tag}_{cmd.offset}"
+                label = f"rel_{area.int_name.lower()}_{cmd.offset}"
                 reloc = AreaReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
                 area.add_label(cmd.offset, label)
             case LinkType.SYMBOL:
@@ -1407,7 +1407,7 @@ class Module:
                     msg = "Local code reloc with no code area"
                     raise AOFError(msg)
                 assert isinstance(area, CodeArea)
-                label = f"off_{cmd.area_tag}_{cmd.offset}"
+                label = f"rel_{area.int_name.lower()}_{cmd.offset}"
                 reloc = LocalCodeReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
                 area.add_label(cmd.offset, label)
             case LinkType.LEN:
