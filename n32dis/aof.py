@@ -1203,10 +1203,7 @@ class Module:
             raise AOFError(msg)
         self._process_header()
         self._process_areas()
-        self._process_symbols()
-        self._process_links()
-        self._process_data()
-        self._process_other()
+        self._process_full()
         self.parsed = True
 
     def _process_header(self) -> None:
@@ -1262,117 +1259,40 @@ class Module:
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
             self.areas[area_tag] = area
 
-    def _process_symbols(self) -> None:
-        msg: str
-        for cmd in filter(lambda c: c.command == Cmd.SYMBOL, self.commands):
-            assert isinstance(cmd, SymbolCmd)
-            symbol: BaseSymbol
-            area: Area | None
-            type_info: bytes | None = None
-            if cmd.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
-                type_info = cmd.type_info
-            match cmd.sym_type:
-                case SymbolType.CODE | SymbolType.CODE_T:
-                    area = self.code_area
-                    if area is None:
-                        msg = "Code symbol with no code area"
-                        raise AOFError(msg)
-                    assert isinstance(area, CodeArea)
-                    symbol = CodeSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
-                    area.add_symbol(symbol)
-                case SymbolType.DATA | SymbolType.DATA_T:
-                    assert cmd.area_tag is not None
-                    area = self.areas.get(cmd.area_tag)
-                    if area is None:
-                        msg = "Data symbol with missing area"
-                        raise AOFError(msg)
-                    symbol = DataSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
-                    area.add_symbol(symbol)
-                case SymbolType.ABS | SymbolType.ABS_T:
-                    symbol = AbsoluteSymbol(cmd.offset, cmd.name, type_info=type_info)
-                    self.add_equate(cmd.offset, cmd.name)
-            if symbol.name in self.symbols:
-                msg = "Duplicate symbol name"
-                raise AOFError(msg)
-            self.symbols[symbol.name] = symbol
-
-    def _process_links(self) -> None:
-        msg: str
-        for cmd in filter(lambda c: c.command == Cmd.LINK, self.commands):
-            assert isinstance(cmd, LinkCmd)
-            area: Area | None
-            link: BaseLink
-            label: str
-            match cmd.mode:
-                case LinkType.CONST:
-                    assert cmd.offset is not None
-                    label = f"lnk_{cmd.offset}"
-                    link = ConstLink(cmd.ext_no, offset=cmd.offset, label=label)
-                    self.add_equate(cmd.offset, label)
-                case LinkType.AREA:
-                    assert cmd.area_tag is not None
-                    assert cmd.offset is not None
-                    area = self.areas.get(cmd.area_tag)
-                    if area is None:
-                        msg = "Area link with missing area"
-                        raise AOFError(msg)
-                    label = f"lnk_{area.int_name.lower()}"
-                    if cmd.offset > 0:
-                        label += f"_{cmd.offset}"
-                    link = AreaLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
-                    area.add_label(cmd.offset, label)
-                case LinkType.SYMBOL:
-                    assert cmd.module is not None
-                    assert cmd.symbol is not None
-                    assert cmd.offset is not None
-                    link = SymbolLink(cmd.ext_no, module=cmd.module, symbol=cmd.symbol, offset=cmd.offset)
-                case LinkType.GCODE:
-                    assert cmd.module is not None
-                    assert cmd.symbol is not None
-                    link = GlobalCodeLink(cmd.ext_no, module=cmd.module, symbol=cmd.symbol)
-                case LinkType.LCODE:
-                    assert cmd.offset is not None
-                    area = self.code_area
-                    if area is None:
-                        msg = "Local code link with no code area"
-                        raise AOFError(msg)
-                    assert isinstance(area, CodeArea)
-                    label = f"lnk_{area.int_name.lower()}_{cmd.offset}"
-                    link = LocalCodeLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
-                    area.add_label(cmd.offset, label)
-                case LinkType.LEN:
-                    assert cmd.area_tag is not None
-                    assert cmd.offset is not None
-                    area = self.areas.get(cmd.area_tag)
-                    if area is None:
-                        msg = "Area length link with missing area"
-                        raise AOFError(msg)
-                    label = f"lnk_len_{area.int_name.lower()}"
-                    if cmd.offset > 0:
-                        label += f"_{cmd.offset}"
-                    link = AreaLenLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
-                case LinkType.LAST:
-                    assert cmd.area_tag is not None
-                    assert cmd.offset is not None
-                    area = self.areas.get(cmd.area_tag)
-                    if area is None:
-                        msg = "Area last link with missing area"
-                        raise AOFError(msg)
-                    label = f"lnk_lst_{area.int_name.lower()}"
-                    if cmd.offset > 0:
-                        label += f"_{cmd.offset}"
-                    link = AreaLastLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
-            if cmd.ext_no in self.linktable:
-                msg = "Duplicate link ext_no"
-                raise AOFError(msg)
-            self.linktable[cmd.ext_no] = link
-
-    def _process_data(self) -> None:
+    def _process_full(self) -> None:
         msg: str
         cur_area: Area | None = self.areas.get(1)
         cur_offset: int = 0
-        for cmd in filter(lambda c: c.command in {Cmd.POS, Cmd.STORE, Cmd.REPEAT_STORE, Cmd.RELOC}, self.commands):
+        for cmd in self.commands:
             match cmd:
+                case EntryCmd():
+                    if self.code_area is None:
+                        msg = "EntryCmd found with no code area"
+                        raise AOFError(msg)
+                    self.code_area.set_entry(cmd.offset)
+                case HandlerCmd():
+                    if self.code_area is None:
+                        msg = "HandlerCmd found with no code area"
+                        raise AOFError(msg)
+                    self.code_area.set_handler(cmd.offset)
+                case SBCmd():
+                    if self.code_area is None:
+                        msg = "SBCmd found with no code area"
+                        raise AOFError(msg)
+                    if self.sb is not None:
+                        msg = "Multiple SBCmd found"
+                        raise AOFError(msg)
+                    self._process_sb(cmd)
+                case SymbolCmd():
+                    if cmd.name in self.symbols:
+                        msg = "Duplicate symbol name"
+                        raise AOFError(msg)
+                    self._process_symbol(cmd)
+                case LinkCmd():
+                    if cmd.ext_no in self.linktable:
+                        msg = "Duplicate link ext_no"
+                        raise AOFError(msg)
+                    self._process_link(cmd)
                 case PosCmd():
                     cur_area = self.areas.get(cmd.area_tag)
                     cur_offset = cmd.offset
@@ -1400,6 +1320,126 @@ class Module:
                     cur_offset += 4
                 case _:
                     pass
+
+    def _process_sb(self, cmd: SBCmd) -> None:
+        sb: BaseSB
+        label: str
+        match cmd.mode:
+            case SBType.CONSTANT:
+                label = f"sb_{cmd.offset}"
+                sb = AbsoluteSB(cmd.offset, label=label)
+                self.add_equate(cmd.offset, label)
+            case SBType.AREA:
+                assert cmd.area_tag is not None
+                area: Area | None = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Area DEFSB with missing area"
+                    raise AOFError(msg)
+                label = f"sb_{area.int_name.lower()}"
+                if cmd.offset > 0:
+                    label += f"_{cmd.offset}"
+                sb = AreaSB(cmd.offset, area=area, label=label)
+                area.add_label(cmd.offset, label)
+            case SBType.SYMBOL:
+                assert cmd.module is not None
+                assert cmd.symbol is not None
+                sb = SymbolSB(cmd.offset, module=cmd.module, symbol=cmd.symbol)
+        self.sb = sb
+
+    def _process_symbol(self, cmd: SymbolCmd) -> None:
+        msg: str
+        symbol: BaseSymbol
+        area: Area | None
+        type_info: bytes | None = None
+        if cmd.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
+            type_info = cmd.type_info
+        match cmd.sym_type:
+            case SymbolType.CODE | SymbolType.CODE_T:
+                area = self.code_area
+                if area is None:
+                    msg = "Code symbol with no code area"
+                    raise AOFError(msg)
+                assert isinstance(area, CodeArea)
+                symbol = CodeSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
+                area.add_symbol(symbol)
+            case SymbolType.DATA | SymbolType.DATA_T:
+                assert cmd.area_tag is not None
+                area = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Data symbol with missing area"
+                    raise AOFError(msg)
+                symbol = DataSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
+                area.add_symbol(symbol)
+            case SymbolType.ABS | SymbolType.ABS_T:
+                symbol = AbsoluteSymbol(cmd.offset, cmd.name, type_info=type_info)
+                self.add_equate(cmd.offset, cmd.name)
+        self.symbols[cmd.name] = symbol
+
+    def _process_link(self, cmd: LinkCmd) -> None:
+        msg: str
+        area: Area | None
+        link: BaseLink
+        label: str
+        match cmd.mode:
+            case LinkType.CONST:
+                assert cmd.offset is not None
+                label = f"lnk_{cmd.offset}"
+                link = ConstLink(cmd.ext_no, offset=cmd.offset, label=label)
+                self.add_equate(cmd.offset, label)
+            case LinkType.AREA:
+                assert cmd.area_tag is not None
+                assert cmd.offset is not None
+                area = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Area link with missing area"
+                    raise AOFError(msg)
+                label = f"lnk_{area.int_name.lower()}"
+                if cmd.offset > 0:
+                    label += f"_{cmd.offset}"
+                link = AreaLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
+                area.add_label(cmd.offset, label)
+            case LinkType.SYMBOL:
+                assert cmd.module is not None
+                assert cmd.symbol is not None
+                assert cmd.offset is not None
+                link = SymbolLink(cmd.ext_no, module=cmd.module, symbol=cmd.symbol, offset=cmd.offset)
+            case LinkType.GCODE:
+                assert cmd.module is not None
+                assert cmd.symbol is not None
+                link = GlobalCodeLink(cmd.ext_no, module=cmd.module, symbol=cmd.symbol)
+            case LinkType.LCODE:
+                assert cmd.offset is not None
+                area = self.code_area
+                if area is None:
+                    msg = "Local code link with no code area"
+                    raise AOFError(msg)
+                assert isinstance(area, CodeArea)
+                label = f"lnk_{area.int_name.lower()}_{cmd.offset}"
+                link = LocalCodeLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
+                area.add_label(cmd.offset, label)
+            case LinkType.LEN:
+                assert cmd.area_tag is not None
+                assert cmd.offset is not None
+                area = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Area length link with missing area"
+                    raise AOFError(msg)
+                label = f"lnk_len_{area.int_name.lower()}"
+                if cmd.offset > 0:
+                    label += f"_{cmd.offset}"
+                link = AreaLenLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
+            case LinkType.LAST:
+                assert cmd.area_tag is not None
+                assert cmd.offset is not None
+                area = self.areas.get(cmd.area_tag)
+                if area is None:
+                    msg = "Area last link with missing area"
+                    raise AOFError(msg)
+                label = f"lnk_lst_{area.int_name.lower()}"
+                if cmd.offset > 0:
+                    label += f"_{cmd.offset}"
+                link = AreaLastLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
+        self.linktable[cmd.ext_no] = link
 
     def _process_reloc(self, reloc_area: "Area", reloc_offset: int, cmd: RelocCmd) -> None:
         msg: str
@@ -1468,47 +1508,6 @@ class Module:
             msg = "Duplicate reloc offset"
             raise AOFError(msg)
         reloc_area.relocs[reloc_offset] = reloc
-
-    def _process_other(self) -> None:
-        msg: str
-        for cmd in filter(lambda c: c.command in {Cmd.ENTRY, Cmd.HANDLER, Cmd.SB}, self.commands):
-            match cmd:
-                case EntryCmd():
-                    if self.code_area is None:
-                        msg = "EntryCmd found with no code area"
-                        raise AOFError(msg)
-                    self.code_area.set_entry(cmd.offset)
-                case HandlerCmd():
-                    if self.code_area is None:
-                        msg = "HandlerCmd found with no code area"
-                        raise AOFError(msg)
-                    self.code_area.set_handler(cmd.offset)
-                case SBCmd():
-                    sb: BaseSB
-                    label: str
-                    match cmd.mode:
-                        case SBType.CONSTANT:
-                            label = f"sb_{cmd.offset}"
-                            sb = AbsoluteSB(cmd.offset, label=label)
-                            self.add_equate(cmd.offset, label)
-                        case SBType.AREA:
-                            assert cmd.area_tag is not None
-                            area: Area | None = self.areas.get(cmd.area_tag)
-                            if area is None:
-                                msg = "Area DEFSB with missing area"
-                                raise AOFError(msg)
-                            label = f"sb_{area.int_name.lower()}"
-                            if cmd.offset > 0:
-                                label += f"_{cmd.offset}"
-                            sb = AreaSB(cmd.offset, area=area, label=label)
-                            area.add_label(cmd.offset, label)
-                        case SBType.SYMBOL:
-                            assert cmd.module is not None
-                            assert cmd.symbol is not None
-                            sb = SymbolSB(cmd.offset, module=cmd.module, symbol=cmd.symbol)
-                    self.sb = sb
-                case _:
-                    pass
 
 
 class Area:
