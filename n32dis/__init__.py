@@ -1,1 +1,1 @@
-"""N32 file parsers."""
+"""N32 disassembler."""

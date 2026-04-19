@@ -1,0 +1,120 @@
+"""Panos AOF file."""
+
+from pathlib import Path
+from typing import override
+
+from n32dis.binstream import BinaryStream
+
+from .module import Module
+from .util import AOFError
+
+AOF_EXT: str = ".aof"
+"""Standard extension for AOF files."""
+AOF_FULL_SIG: bytes = b"\x01PbE2"
+"""Header bytes for AOF file including HeaderCmd byte."""
+
+
+class AOF:
+    """:class:`AOF` file reader."""
+
+    def __init__(
+        self, *, data: bytes | None = None, file_path: Path | str | None = None, force_fortran: bool = False
+    ) -> None:
+        """Initialise :class:`AOF`, optionally providing initial data or file to read from.
+
+        Either data or file_path should be provided, not both.
+
+        :param data: bytes to use as aof content
+        :type data: bytes, optional
+        :param file_path: filename to read aof content from
+        :type file_path: Path | str, optional
+        :param force_fortran: Force Fortran style aof file output
+        :type force_fortran: bool, optional
+        """
+        self.modules: dict[str, Module] = {}
+        """Dict of all modules in aof file, keyed by module name."""
+        self.fortran_udisp_bug: bool = False
+        """When True Fortran udisp bug has been found in aof file."""
+        self.force_fortran: bool = force_fortran
+        """If True force Fortran style aof file output."""
+        if data is not None or file_path is not None:
+            self.read(data=data, file_path=file_path)
+
+    @override
+    def __str__(self) -> str:
+        return f"AOF modules:{len(self.modules)}"
+
+    def write(self, file_path: Path | str) -> int:
+        """Write all modules to single aof file.
+
+        Will write Fortran format if Fortran bug found in aof file, or if force_fortran is True.
+
+        :param file_path: filename to write aof content to
+        :type file_path: Path | str
+        :return: count of bytes written
+        :rtype: int
+        """
+        if isinstance(file_path, str):
+            file_path = Path(file_path)
+        assert isinstance(file_path, Path)
+        stream: BinaryStream = BinaryStream()
+        if self.fortran_udisp_bug or self.force_fortran:
+            stream.force_sdisp_write = True
+        bytes_written: int = 0
+        for m in self.modules.values():
+            bytes_written += m.write(stream)
+        _ = stream.write_file(file_path)
+        return bytes_written
+
+    def split_modules(self, out_path: Path | str) -> None:
+        """Write each module in aof file to separate aof file.
+
+        Only modules with at least 1 module will be output. This will skip the header found in Fortran lib files.
+
+        :param out_path: directory to write individual aof files to
+        :type out_path: Path | str
+        """
+        if isinstance(out_path, str):
+            out_path = Path(out_path)
+        assert isinstance(out_path, Path)
+        for m in self.modules.values():
+            if len(m.areas) > 0:
+                stream: BinaryStream = BinaryStream()
+                _ = m.write(stream)
+                file_path: Path = out_path / (m.name + AOF_EXT)
+                _ = stream.write_file(file_path)
+
+    def read(self, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        """Read and parse all modules in aof file.
+
+        Either data or file_path should be provided, not both.
+        Will set fortran_udisp_bug if Fortran udisp bug found in aof file.
+
+        :param data: bytes to use as aof content
+        :type data: bytes, optional
+        :param file_path: filename to read aof content from
+        :type file_path: Path | str, optional
+        """
+        stream: BinaryStream = BinaryStream(data=data, file_path=file_path)
+        sig: bytes = stream.peek(len(AOF_FULL_SIG))
+        if sig != AOF_FULL_SIG:
+            msg = f"bad aof sig: {sig!r}"
+            raise ValueError(msg)
+        eof: bool = False
+        while not eof:
+            cur_module: Module = Module()
+            eof = cur_module.read(stream)
+            name: str = cur_module.name
+            if len(name) == 0 or len(name) > 16:
+                name = f"module_{len(self.modules)}"
+            if name in self.modules:
+                msg = f"duplicate module name: {name!r}"
+                raise AOFError(msg)
+            self.modules[name] = cur_module
+        if stream.oversize_disp_found:
+            self.fortran_udisp_bug = True
+
+    def parse(self) -> None:
+        """Parse all modules in aof file."""
+        for m in self.modules.values():
+            m.parse()
