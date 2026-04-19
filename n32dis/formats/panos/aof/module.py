@@ -1,6 +1,7 @@
 """AOF module."""
 
 import datetime as dt
+from operator import attrgetter
 from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
@@ -76,6 +77,12 @@ class Module:
         """SB type for module."""
         self.equates: dict[int, list[str]] = {}
         """Dict of lists of equates in module, keyed by offset."""
+        self.data: bytearray = bytearray()
+        """Module data."""
+        self.set_data: bytearray = bytearray()
+        """Array of module data that has been set by store command."""
+        self.area_order: list[int] = []
+        """Array of area tags in order of areas in memory."""
 
     @override
     def __str__(self) -> str:
@@ -143,6 +150,28 @@ class Module:
         self._process_full()
         self.parsed = True
 
+    def area_address(self, addr: int) -> "tuple[Area, int]":
+        """Return tuple of Area and offset for given absolute address.
+
+        :param addr: absolute address
+        :type addr: int
+        :return: tuple of Area and offset
+        :rtype: (Area, int)
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        if addr < 0 or addr > len(self.data):
+            msg = "Address outside of module"
+            raise AOFError(msg)
+        for area_tag in self.area_order:
+            area: Area = self.areas[area_tag]
+            if area.size > 0 and area.base <= addr < area.base + area.size:
+                return area, addr - area.base
+        msg = "Area not found for address"
+        raise AOFError(msg)
+
     def _process_header(self) -> None:
         seen_header: bool = False
         for cmd in filter(lambda c: c.command == Cmd.MODULE_HEADER, self.commands):
@@ -167,11 +196,13 @@ class Module:
             seen_header = True
 
     def _process_areas(self) -> None:
+        total_size: int = 0
         for area_tag, cmd in enumerate(filter(lambda c: c.command == Cmd.AREA, self.commands), start=1):
             assert isinstance(cmd, AreaCmd)
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
             area: Area
             int_name: str
+            total_size += cmd.size
             if AreaFlag.CODE in flags:
                 if self.code_area is not None:
                     msg: str = "Multiple code areas"
@@ -195,6 +226,13 @@ class Module:
                     int_name += f"_{cmd.name}"
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
             self.areas[area_tag] = area
+        self.data = bytearray(total_size)
+        self.set_data = bytearray(total_size)
+        current_base: int = 0
+        for area in sorted(self.areas.values(), key=attrgetter("order", "area_tag")):
+            area.base = current_base
+            current_base += area.size
+            self.area_order.append(area.area_tag)
 
     def _process_full(self) -> None:
         msg: str
@@ -240,23 +278,31 @@ class Module:
                     if cur_area is None:
                         msg = "StoreCmd found with no valid area"
                         raise AOFError(msg)
-                    cur_area.store(cmd.data, cur_offset)
+                    self._store(cur_area, cmd.data, cur_offset)
                     cur_offset += len(cmd.data)
                 case RepeatStoreCmd():
                     if cur_area is None:
                         msg = "RepeatStoreCmd found with no valid area"
                         raise AOFError(msg)
-                    cur_area.store(cmd.data * cmd.count, cur_offset)
+                    self._store(cur_area, cmd.data * cmd.count, cur_offset)
                     cur_offset += len(cmd.data) * cmd.count
                 case RelocCmd():
                     if cur_area is None:
                         msg = "RelocCmd found with no valid area"
                         raise AOFError(msg)
                     self._process_reloc(cur_area, cur_offset, cmd)
-                    cur_area.store(RELOC_DATA, cur_offset)
+                    self._store(cur_area, RELOC_DATA, cur_offset)
                     cur_offset += 4
                 case _:
                     pass
+
+    def _store(self, area: "Area", data: bytes, offset: int) -> None:
+        if len(data) + offset > area.size:
+            msg: str = "store past end of area"
+            raise AOFError(msg)
+        full_offset: int = area.base + offset
+        self.data[full_offset : full_offset + len(data)] = data
+        self.set_data[full_offset : full_offset + len(data)] = b"\xff" * len(data)
 
     def _process_sb(self, cmd: SBCmd) -> None:
         sb: BaseSB
@@ -450,6 +496,9 @@ class Module:
 class Area:
     """Class implementing :class:`Area` in aof module."""
 
+    order: int = 1
+    """Sort order of area in memory."""
+
     def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
         """Initialise new :class:`Area`.
 
@@ -480,10 +529,8 @@ class Area:
         """
         self.align: int = 2**align
         """Alignment of area content."""
-        self.data: bytearray = bytearray(size)
-        """Area data."""
-        self.set_data: bytearray = bytearray(size)
-        """Array of area data that has been set by store command."""
+        self.size: int = size
+        """Size of area."""
         self.symbols: dict[str, BaseSymbol] = {}
         """Dict of symbols in area, keyed by symbol name."""
         self.relocs: dict[int, BaseReloc] = {}
@@ -491,6 +538,9 @@ class Area:
         self.labels: dict[int, list[str]] = {}
         """Dict of lists of labels in area, keyed by offset."""
         self.int_name: str = int_name
+        """Internal name of area."""
+        self.base: int = 0
+        """Base address of area."""
 
     @override
     def __str__(self) -> str:
@@ -502,21 +552,7 @@ class Area:
             details = "CODE"
         else:
             details = "DATA"
-        return f"{self.__class__.__name__} type:{details} int_name:{self.int_name} size:{len(self.data)}"
-
-    def store(self, data: bytes, offset: int) -> None:
-        """Store data in :class:`Area`.
-
-        :param data: data to store
-        :type data: bytes
-        :param offset: offset to store data
-        :type offset: int
-        """
-        if len(data) + offset > len(self.data):
-            msg: str = "store past end of area"
-            raise AOFError(msg)
-        self.data[offset : offset + len(data)] = data
-        self.set_data[offset : offset + len(data)] = b"\xff" * len(data)
+        return f"{self.__class__.__name__} type:{details} int_name:{self.int_name} size:{self.size}"
 
     def add_symbol(self, symbol: "BaseSymbol") -> None:
         """Add symbol to area.
@@ -524,7 +560,7 @@ class Area:
         :param symbol: :class:`BaseSymbol` to add
         :type symbol: BaseSymbol
         """
-        if symbol.offset >= len(self.data) and not (len(self.data) == 0 and symbol.offset == 0):
+        if symbol.offset >= self.size and not (self.size == 0 and symbol.offset == 0):
             msg: str = "Symbol outside area"
             raise AOFError(msg)
         self.symbols[symbol.name] = symbol
@@ -546,6 +582,9 @@ class Area:
 
 class CodeArea(Area):
     """Class implementing :class:`CodeArea` in aof module."""
+
+    order: int = 0
+    """Sort order of area in memory."""
 
     def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
         """Initialise new :class:`CodeArea`.
@@ -578,7 +617,7 @@ class CodeArea(Area):
         :param offset: entry offset
         :type offset: int
         """
-        if offset >= len(self.data):
+        if offset >= self.size:
             msg: str = "Entry outside code area"
             raise AOFError(msg)
         self.entry = offset
@@ -590,7 +629,7 @@ class CodeArea(Area):
         :param offset: handler offset
         :type offset: int
         """
-        if offset >= len(self.data):
+        if offset >= self.size:
             msg: str = "Handler outside code area"
             raise AOFError(msg)
         self.handler = offset
@@ -599,6 +638,9 @@ class CodeArea(Area):
 
 class CommonArea(Area):
     """Class implementing :class:`CommonArea` in aof module."""
+
+    order: int = 2
+    """Sort order of area in memory."""
 
     def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
         """Initialise new :class:`ComonArea`.
