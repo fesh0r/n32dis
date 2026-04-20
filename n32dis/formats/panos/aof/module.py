@@ -1,6 +1,8 @@
 """AOF module."""
 
 import datetime as dt
+import enum
+from collections import defaultdict
 from operator import attrgetter
 from typing import ClassVar, override
 
@@ -31,6 +33,14 @@ from .util import AOFError, full_sym
 
 RELOC_DATA: bytes = b"\xef\xbe\xad\xde"
 """Reloc placeholder bytes."""
+
+
+class TypeFlag(enum.IntFlag, boundary=enum.STRICT):
+    """Bitfield of memory classifications."""
+
+    INIT = enum.auto()
+    CODE = enum.auto()
+    RELOC = enum.auto()
 
 
 class Module:
@@ -75,12 +85,12 @@ class Module:
         """Dict of linktable entries in module, keyed by external number."""
         self.sb: BaseSB | None = None
         """SB type for module."""
-        self.equates: dict[int, list[str]] = {}
+        self.equates: dict[int, list[str]] = defaultdict(list)
         """Dict of lists of equates in module, keyed by offset."""
-        self.data: bytearray = bytearray()
+        self.data: bytearray | bytes = bytearray()
         """Module data."""
-        self.set_data: bytearray = bytearray()
-        """Array of module data that has been set by store command."""
+        self.data_type: bytearray = bytearray()
+        """List of type of all module data."""
         self.area_order: list[int] = []
         """Array of area tags in order of areas in memory."""
 
@@ -132,8 +142,6 @@ class Module:
         :param equate: equate name
         :type equate: str
         """
-        if offset not in self.equates:
-            self.equates[offset] = []
         if equate not in self.equates[offset]:
             self.equates[offset].append(equate)
 
@@ -227,12 +235,15 @@ class Module:
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
             self.areas[area_tag] = area
         self.data = bytearray(total_size)
-        self.set_data = bytearray(total_size)
+        self.data_type = bytearray(total_size)
         current_base: int = 0
         for area in sorted(self.areas.values(), key=attrgetter("order", "area_tag")):
             area.base = current_base
             current_base += area.size
             self.area_order.append(area.area_tag)
+        if a := self.code_area:
+            for k in range(a.base, a.base + a.size):
+                self.data_type[k] |= TypeFlag.CODE
 
     def _process_full(self) -> None:
         msg: str
@@ -291,18 +302,27 @@ class Module:
                         msg = "RelocCmd found with no valid area"
                         raise AOFError(msg)
                     self._process_reloc(cur_area, cur_offset, cmd)
-                    self._store(cur_area, RELOC_DATA, cur_offset)
+                    self._store(cur_area, RELOC_DATA, cur_offset, TypeFlag.RELOC)
                     cur_offset += 4
                 case _:
                     pass
+        self.data = bytes(self.data)
 
-    def _store(self, area: "Area", data: bytes, offset: int) -> None:
+    def _store(self, area: "Area", data: bytes, offset: int, type_: TypeFlag | None = None) -> None:
+        msg: str
+        if type_ is None:
+            type_ = TypeFlag(0)
+        assert type_ is not None
         if len(data) + offset > area.size:
-            msg: str = "store past end of area"
+            msg = "store past end of area"
+            raise AOFError(msg)
+        if not isinstance(self.data, bytearray):
+            msg = "store after data readonly"
             raise AOFError(msg)
         full_offset: int = area.base + offset
         self.data[full_offset : full_offset + len(data)] = data
-        self.set_data[full_offset : full_offset + len(data)] = b"\xff" * len(data)
+        for k in range(full_offset, full_offset + len(data)):
+            self.data_type[k] |= TypeFlag.INIT | type_
 
     def _process_sb(self, cmd: SBCmd) -> None:
         sb: BaseSB
@@ -535,7 +555,7 @@ class Area:
         """Dict of symbols in area, keyed by symbol name."""
         self.relocs: dict[int, BaseReloc] = {}
         """Dict of relocs in area, keyed by offset."""
-        self.labels: dict[int, list[str]] = {}
+        self.labels: dict[int, list[str]] = defaultdict(list)
         """Dict of lists of labels in area, keyed by offset."""
         self.int_name: str = int_name
         """Internal name of area."""
@@ -574,8 +594,6 @@ class Area:
         :param label: label name
         :type label: str
         """
-        if offset not in self.labels:
-            self.labels[offset] = []
         if label not in self.labels[offset]:
             self.labels[offset].append(label)
 
