@@ -5,57 +5,12 @@ from pathlib import Path
 from struct import Struct
 from typing import Any, ClassVar, cast
 
+from n32dis.util import sign_extend7, sign_extend14, sign_extend29
+
 _TYPE_FMT: list[str] = ["Q", "q", "I", "i", "H", "h", "B", "b", "f", "d"]
 """Standard little-endian :class:`Struct` types."""
 _DISP_FMT: list[str] = ["B", "H", "I"]
 """Big-endian :class:`Struct` types used in sdisp and udisp."""
-
-
-def sign_extend(value: int, bits: int) -> int:
-    """Return sign extended value of the given bit size.
-
-    :param value: value to sign extend
-    :type value: int
-    :param bits: size of value in bits
-    :type bits: int
-    :return: sign extended value
-    :rtype: int
-    """
-    sign_bit: int = 1 << (bits - 1)
-    return (value & (sign_bit - 1)) - (value & sign_bit)
-
-
-def sign_extend7(value: int) -> int:
-    """Return sign extended 7 bit value.
-
-    :param value: value to sign extend
-    :type value: int
-    :return: sign extended value
-    :rtype: int
-    """
-    return (value & 0x3F) - (value & 0x40)
-
-
-def sign_extend14(value: int) -> int:
-    """Return sign extended 14 bit value.
-
-    :param value: value to sign extend
-    :type value: int
-    :return: sign extended value
-    :rtype: int
-    """
-    return (value & 0x1FFF) - (value & 0x2000)
-
-
-def sign_extend29(value: int) -> int:
-    """Return sign extended 29 bit value.
-
-    :param value: value to sign extend
-    :type value: int
-    :return: sign extended value
-    :rtype: int
-    """
-    return (value & 0x0FFF_FFFF) - (value & 0x1000_0000)
 
 
 class BinaryStream(io.BytesIO):

@@ -30,6 +30,7 @@ ignore = [
     "PLR0912",
     "PLR0915",
     "PLR0913",
+    "PLR0911",
 ]
 
 [tool.ruff.lint.pydocstyle]
