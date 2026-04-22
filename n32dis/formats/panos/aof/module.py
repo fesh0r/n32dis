@@ -129,7 +129,7 @@ class Module:
             c = Cmd(t[0])
             assert c is not None
             self.commands.append(Module._cmd_map[c].read(stream))
-            if c in [Cmd.MODULE_END, Cmd.FILE_END]:
+            if c in {Cmd.MODULE_END, Cmd.FILE_END}:
                 break
         self.parse()
         return stream.eof() or c == Cmd.FILE_END
