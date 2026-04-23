@@ -1,11 +1,34 @@
 """N32 disassembler."""
 
-from typing import override
+import struct
+from typing import NamedTuple, cast, override
 
 from n32dis.util import sign_extend4, sign_extend7, sign_extend14, sign_extend30
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
+_INDEXSCALE_STR: list[str] = ["B", "W", "D", "Q"]
+_REG_SIZE: dict[str, int] = {
+    "B": 1,
+    "W": 2,
+    "D": 4,
+    "Q": 8,
+    "F": 4,
+    "L": 8,
+}
+_DBLREG: dict[str, str] = {
+    "B": "W",
+    "W": "D",
+    "D": "Q",
+}
+_IMM_UNPACK: dict[str, str] = {
+    "B": "B",
+    "W": "H",
+    "D": "I",
+    "Q": "Q",
+    "F": "I",
+    "L": "Q",
+}
 _COND_STR: list[str] = [
     "EQ",
     "NE",
@@ -34,7 +57,17 @@ _PROCREG_STR: dict[int, str] = {
     15: "MOD",
 }
 _GENPR_STR: list[str] = ["FP", "SP", "SB", "PC"]
-_INDEXSCALE_STR: list[str] = ["B", "W", "D", "Q"]
+_MMUREG_STR: dict[int, str] = {
+    0: "BPO0",
+    1: "BPR1",
+    4: "PF0",
+    5: "PF1",
+    8: "SC",
+    10: "MSR",
+    12: "PTB0",
+    13: "PTB1",
+    15: "EIA",
+}
 
 
 def _short_off(value: int) -> str:
@@ -60,21 +93,26 @@ class DisError(Error):
 class UndError(DisError):
     """Undefined instruction exception."""
 
-    def __init__(self, op8: int, pc: int) -> None:
+    def __init__(self, op8: int, pc: int, msg: str | None = None) -> None:
         """Initialise UndError passing details of invalid opcode.
 
         :param op8: initial 8 bits of opcode
         :type op8: int
         :param pc: address of opcode
         :type pc: int
+        :param msg: exception description
+        :type msg: str
         """
         super().__init__()
         self.op8: int = op8
         self.pc: int = pc
+        self.msg: str | None = msg
 
     @override
     def __str__(self) -> str:
-        return f"opcode:0x{self.op8:02X} pc:{self.pc}"
+        if self.msg:
+            return f"opcode:0x{self.op8:02X},pc:{self.pc},{self.msg}"
+        return f"opcode:0x{self.op8:02X},pc:{self.pc}"
 
 
 class MemError(DisError):
@@ -83,6 +121,20 @@ class MemError(DisError):
 
 class GenError(DisError):
     """Invalid gen operand exception."""
+
+
+class GenMode(NamedTuple):
+    """namedtuple of Gen addressing mode fields."""
+
+    gen: int
+    size: str
+
+
+class GenIndex(NamedTuple):
+    """namedtuple of Gen index mod fields."""
+
+    reg: int
+    scale: str
 
 
 class DisN32:
@@ -109,7 +161,6 @@ class DisN32:
         self.pc = pc
         self.offset = 0
         op8: int = self._byte()
-        print(f"op8:0x{op8:02X}")
         if op8 & 0b11 != 0b10:
             if op8 & 0b0111_1100 == 0b0111_1100:
                 return self._decode3(op8)
@@ -159,7 +210,8 @@ class DisN32:
             case _:
                 # can't get here
                 pass
-        raise UndError(op8, self.pc)
+        msg: str = "unknown opcode"
+        raise UndError(op8, self.pc, msg)
 
     def _byte(self) -> int:
         val: int = self.memory[self.pc + self.offset]
@@ -169,122 +221,122 @@ class DisN32:
     def _disp(self) -> int:
         byte0: int = self._byte()
         if byte0 & 0b1000_0000:
+            byte1: int = self._byte()
             if byte0 & 0b0100_0000:
-                return sign_extend30(byte0 << 24 | self._byte() << 16 | self._byte() << 8 | self._byte())
-            return sign_extend14(byte0 << 8 | self._byte())
-        return sign_extend7(byte0)
+                byte2: int = self._byte()
+                byte3: int = self._byte()
+                return sign_extend30((byte0 & 0b0011_1111) << 24 | byte1 << 16 | byte2 << 8 | byte3)
+            return sign_extend14((byte0 & 0b0011_1111) << 8 | byte1)
+        return sign_extend7(byte0 & 0b0111_1111)
 
-    def _gen(self, gen: list[int]) -> "list[GenOperand]":
+    def _gen(self, gen: list[GenMode]) -> "list[GenOperand]":
         assert 0 < len(gen) <= 2
         msg: str
-        op: list[GenOperand] = [GenOperand(v) for v in gen]
-        indexed: dict[int, tuple[int, int]] = {}
+        op: list[GenOperand] = [GenOperand(m.size, m.gen) for m in gen]
+        indexed: dict[int, GenIndex] = {}
         disp1: int
         disp2: int
-        for i, v in enumerate(gen):
-            if v > 0x1B:
+        for i, m in enumerate(gen):
+            if m.gen > 0x1B:
                 index8: int = self._byte()
-                indexed[i] = (index8 & 0b111, v & 0b11)
-                if v >> 3 in {19, 20, 28, 29, 30, 31}:
-                    msg = "Invalid basemode"
+                indexed[i] = GenIndex(index8 & 0b111, _INDEXSCALE_STR[m.gen & 0b11])
+                if index8 >> 3 in {19, 20, 28, 29, 30, 31}:
+                    msg = f"invalid basemode: {index8 >> 3}"
                     raise GenError(msg)
-                gen[i] = v >> 3
-        for i, v in enumerate(gen):
-            assert 0 <= v <= 31
-            if 0 <= v <= 7:
-                op[i] = RegGenOperand(v & 0b111)
-            elif 8 <= v <= 15:
+                gen[i] = GenMode(index8 >> 3, m.size)
+        for i, m in enumerate(gen):
+            assert 0 <= m.gen <= 31
+            if 0 <= m.gen <= 7:
+                if m.size in {"F", "L"}:
+                    op[i] = RegFGenOperand(m.size, m.gen & 0b111)
+                else:
+                    op[i] = RegGenOperand(m.size, m.gen & 0b111)
+            elif 8 <= m.gen <= 15:
                 disp1 = self._disp()
-                op[i] = RegRelGenOperand(v & 0b111, disp1)
-            elif 16 <= v <= 18:
+                op[i] = RegRelGenOperand(m.size, m.gen & 0b111, disp1)
+            elif 16 <= m.gen <= 18:
                 disp1 = self._disp()
                 disp2 = self._disp()
-                op[i] = MemRelGenOperand(v & 0b11, disp1, disp2)
-            elif v == 19:
+                op[i] = MemRelGenOperand(m.size, m.gen & 0b11, disp1, disp2)
+            elif m.gen == 19:
                 msg = "reserved mode"
                 raise GenError(msg)
-            elif v == 20:
-                # immediate
-                op[i] = ImmGenOperand(0)
-            elif v == 21:
+            elif m.gen == 20:
+                b: bytes = bytes([self._byte() for _ in range(_REG_SIZE[m.size])])
+                v: int = cast(int, struct.unpack(f">{_IMM_UNPACK[m.size]}", b)[0])
+                op[i] = ImmGenOperand(m.size, v)
+            elif m.gen == 21:
                 disp1 = self._disp()
-                op[i] = AbsGenOperand(disp1)
-            elif v == 22:
+                op[i] = AbsGenOperand(m.size, disp1)
+            elif m.gen == 22:
                 disp1 = self._disp()
                 disp2 = self._disp()
-                op[i] = ExtGenOperand(disp1, disp2)
-            elif v == 23:
-                op[i] = TOSGenOperand()
-            elif 24 <= v <= 27:
+                op[i] = ExtGenOperand(m.size, disp1, disp2)
+            elif m.gen == 23:
+                op[i] = TOSGenOperand(m.size)
+            elif 24 <= m.gen <= 26:
                 disp1 = self._disp()
-                op[i] = MemGenOperand(v & 0b11, disp1)
+                op[i] = MemGenOperand(m.size, m.gen & 0b11, disp1)
+            elif m.gen == 27:
+                disp1 = self._disp()
+                op[i] = PCGenOperand(m.size, disp1, self.pc)
             if i in indexed:
-                op[i] = IndexGenOperand(indexed[i][0], indexed[i][1], op[i])
+                op[i] = IndexGenOperand(m.size, indexed[i].reg, indexed[i].scale, op[i])
         return op
 
     def _decode0(self, op8: int) -> "Opcode":
+        # format 0: cccc_1010
         op_cond: int = op8 >> 4 & 0b1111
         op_imp1: int = self._disp()
-        print(f"format0 cond:{op_cond:04b} imp1:{op_imp1}")
         inst: str = f"B{_COND_STR[op_cond]}"
         operands: list[Operand] = [PCDispOperand(op_imp1, self.pc)]
         return Opcode(inst, operands, self.offset)
 
     def _decode1(self, op8: int) -> "Opcode":
+        # format 1: oooo_0010
         opcode: int = op8 >> 4 & 0b1111
-        op_imp1: int | None = None
-        op_imp2: int | None = None
-        match opcode:
-            case 0x0 | 0x1 | 0x2 | 0x3 | 0x4:
-                op_imp1 = self._disp()
-            case 0x6 | 0x7 | 0x9:
-                op_imp1 = self._byte()
-            case 0x8:
-                op_imp1 = self._byte()
-                op_imp2 = self._disp()
-            case _:
-                pass
-        print(f"format1 opcode:{opcode:04b} imp1:{op_imp1} imp2:{op_imp2}")
+        op_imp1: int
+        op_imp2: int
         inst: str = ""
         operands: list[Operand] = []
         match opcode:
             case 0x0:
-                assert op_imp1 is not None
+                op_imp1 = self._disp()
                 inst = "BSR"
                 operands = [PCDispOperand(op_imp1, self.pc)]
             case 0x1:
-                assert op_imp1 is not None
+                op_imp1 = self._disp()
                 inst = "RET"
                 operands = [Operand(op_imp1)]
             case 0x2:
-                assert op_imp1 is not None
+                op_imp1 = self._disp()
                 inst = "CXP"
                 operands = [Operand(op_imp1)]
             case 0x3:
-                assert op_imp1 is not None
+                op_imp1 = self._disp()
                 inst = "RXP"
                 operands = [Operand(op_imp1)]
             case 0x4:
-                assert op_imp1 is not None
+                op_imp1 = self._disp()
                 inst = "RETT"
                 operands = [Operand(op_imp1)]
             case 0x5:
                 inst = "RETI"
             case 0x6:
-                assert op_imp1 is not None
+                op_imp1 = self._byte()
                 inst = "SAVE"
                 operands = [RegListOperand(op_imp1)]
             case 0x7:
-                assert op_imp1 is not None
+                op_imp1 = self._byte()
                 inst = "RESTORE"
                 operands = [RegListROperand(op_imp1)]
             case 0x8:
-                assert op_imp1 is not None
-                assert op_imp2 is not None
+                op_imp1 = self._byte()
+                op_imp2 = self._disp()
                 inst = "ENTER"
                 operands = [RegListOperand(op_imp1), Operand(op_imp2)]
             case 0x9:
-                assert op_imp1 is not None
+                op_imp1 = self._byte()
                 inst = "EXIT"
                 operands = [RegListROperand(op_imp1)]
             case 0xA:
@@ -304,236 +356,557 @@ class DisN32:
         return Opcode(inst, operands, self.offset)
 
     def _decode2(self, op8: int) -> "Opcode":
+        # format 2: gggg_gsss_sooo_11ii
+        msg: str
         op16: int = op8 | self._byte() << 8
         op_int: int = op16 >> 0 & 0b11
         opcode: int = op16 >> 4 & 0b111
         op_short: int = op16 >> 7 & 0b1111
         op_gen1: int = op16 >> 11 & 0b11111
-        op_imp1: int | None = None
-        if opcode == 4:
-            op_imp1 = self._disp()
-        print(f"format2 opcode:{opcode:03b} int:{op_int:02b} short:{op_short} gen1:{op_gen1:05b} imp1:{op_imp1}")
+        op_imp1: int
         if opcode in {2, 6} and op_short not in _PROCREG_STR:
-            raise UndError(op8, self.pc)
+            msg = f"invalid PROCREG in f2 opcode:{op_short:04b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
+        s: str = _INT_STR[op_int]
+        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s)])
         operands: list[Operand] = []
         match opcode:
             case 0:
-                inst = f"ADDQ{_INT_STR[op_int]}"
-                operands = [QuickOperand(op_short), GenOperand(op_gen1)]
+                inst = f"ADDQ{s}"
+                operands = [Operand(sign_extend4(op_short)), gen[0]]
             case 1:
-                inst = f"CMPQ{_INT_STR[op_int]}"
-                operands = [QuickOperand(op_short), GenOperand(op_gen1)]
+                inst = f"CMPQ{s}"
+                operands = [Operand(sign_extend4(op_short)), gen[0]]
             case 2:
-                inst = f"SPR{_INT_STR[op_int]}"
-                operands = [ProcRegOperand(op_short), GenOperand(op_gen1)]
+                inst = f"SPR{s}"
+                operands = [ProcRegOperand(op_short), gen[0]]
             case 3:
-                inst = f"S{_COND_STR[op_short]}{_INT_STR[op_int]}"
-                operands = [GenOperand(op_gen1)]
+                inst = f"S{_COND_STR[op_short]}{s}"
+                operands = [gen[0]]
             case 4:
-                assert op_imp1 is not None
-                inst = f"ACB{_INT_STR[op_int]}"
-                operands = [QuickOperand(op_short), GenOperand(op_gen1), PCDispOperand(op_imp1, self.pc)]
+                op_imp1 = self._disp()
+                inst = f"ACB{s}"
+                operands = [Operand(sign_extend4(op_short)), gen[0], PCDispOperand(op_imp1, self.pc)]
             case 5:
-                inst = f"MOVQ{_INT_STR[op_int]}"
-                operands = [QuickOperand(op_short), GenOperand(op_gen1)]
+                inst = f"MOVQ{s}"
+                operands = [Operand(sign_extend4(op_short)), gen[0]]
             case 6:
-                inst = f"LPR{_INT_STR[op_int]}"
-                operands = [ProcRegOperand(op_short), GenOperand(op_gen1)]
+                inst = f"LPR{s}"
+                operands = [ProcRegOperand(op_short), gen[0]]
             case _:
                 pass
         return Opcode(inst, operands, self.offset)
 
     def _decode3(self, op8: int) -> "Opcode":
+        # format 3: gggg_gooo_o111_11ii
+        msg: str
         op16: int = op8 | self._byte() << 8
         op_int: int = op16 & 0b11
         opcode: int = op16 >> 7 & 0b1111
         op_gen1: int = op16 >> 11 & 0b11111
-        print(f"format3 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b}")
         if opcode in {0x1, 0x3, 0x5, 0x7, 0x8, 0x9, 0xB, 0xD, 0xF}:
-            raise UndError(op8, self.pc)
+            msg = f"invalid f3 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
         if opcode in {0x0, 0x4, 0xC} and op_int != 0b11:
-            raise UndError(op8, self.pc)
+            msg = f"invalid size in f3 opcode:{op_int:02b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
-        operands: list[Operand] = [GenOperand(op_gen1)]
+        s: str = _INT_STR[op_int]
+        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s)])
+        operands: list[Operand] = [gen[0]]
         match opcode:
             case 0x0:
                 inst = "CXPD"
             case 0x2:
-                inst = f"BICPSR{_INT_STR[op_int]}"
+                inst = f"BICPSR{s}"
             case 0x4:
                 inst = "JUMP"
             case 0x6:
-                inst = f"BISPSR{_INT_STR[op_int]}"
+                inst = f"BISPSR{s}"
             case 0xA:
-                inst = f"ADJSP{_INT_STR[op_int]}"
+                inst = f"ADJSP{s}"
             case 0xC:
                 inst = "JSR"
             case 0xA:
-                inst = f"CASE{_INT_STR[op_int]}"
+                inst = f"CASE{s}"
             case _:
                 pass
         return Opcode(inst, operands, self.offset)
 
     def _decode4(self, op8: int) -> "Opcode":
+        # format 4: gggg_gggg_ggoo_ooii
+        msg: str
         op16: int = op8 | self._byte() << 8
         op_int: int = op16 & 0b11
         opcode: int = op16 >> 2 & 0b1111
         op_gen2: int = op16 >> 6 & 0b11111
         op_gen1: int = op16 >> 11 & 0b11111
-        print(f"format4 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode == 0x9 and op_int != 0b11:
-            raise UndError(op8, self.pc)
+            msg = f"invalid size in f4 opcode:{op_int:02b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
-        operands: list[Operand] = [GenOperand(op_gen1), GenOperand(op_gen2)]
+        s: str = _INT_STR[op_int]
+        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s)])
+        operands: list[Operand] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
-                inst = f"ADD{_INT_STR[op_int]}"
+                inst = f"ADD{s}"
             case 0x1:
-                inst = f"CMP{_INT_STR[op_int]}"
+                inst = f"CMP{s}"
             case 0x2:
-                inst = f"BIC{_INT_STR[op_int]}"
+                inst = f"BIC{s}"
             case 0x4:
-                inst = f"ADDC{_INT_STR[op_int]}"
+                inst = f"ADDC{s}"
             case 0x5:
-                inst = f"MOV{_INT_STR[op_int]}"
+                inst = f"MOV{s}"
             case 0x6:
-                inst = f"OR{_INT_STR[op_int]}"
+                inst = f"OR{s}"
             case 0x8:
-                inst = f"SUB{_INT_STR[op_int]}"
+                inst = f"SUB{s}"
             case 0x9:
                 inst = "ADDR"
             case 0xA:
-                inst = f"AND{_INT_STR[op_int]}"
+                inst = f"AND{s}"
             case 0xC:
-                inst = f"SUBC{_INT_STR[op_int]}"
+                inst = f"SUBC{s}"
             case 0xD:
-                inst = f"TBIT{_INT_STR[op_int]}"
+                inst = f"TBIT{s}"
             case 0xE:
-                inst = f"XOR{_INT_STR[op_int]}"
+                inst = f"XOR{s}"
             case _:
                 pass
         return Opcode(inst, operands, self.offset)
 
     def _decode5(self, op8: int) -> "Opcode":
+        # format 5: 0000_0sss_s0oo_ooii_0000_1110
+        msg: str
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
         op_short: int = op24 >> 15 & 0b1111
-        print(f"format5 opcode:{opcode:04b} int:{op_int:02b} short:{op_short:04b}")
         if op24 & 0b1111_1000_0100_0000_0000_0000:
-            raise UndError(op8, self.pc)
-        return Opcode("", [], self.offset)
+            msg = "invalid fixed bits in f5 opcode"
+            raise UndError(op8, self.pc, msg)
+        if opcode > 3:
+            msg = f"invalid f5 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode != 2:
+            if op_short & 0b1100 == 0b1000:
+                msg = f"invalid uw in f5 opcode:{op_short:04b}"
+                raise UndError(op8, self.pc, msg)
+            if op_short & 0b0001 and op_int != 0b00:
+                msg = f"invalid size in f5 T opcode:{op_int:02b}"
+                raise UndError(op8, self.pc, msg)
+        inst: str = ""
+        s: str = _INT_STR[op_int]
+        if op_short & 0b0001:
+            s = "T"
+        operands: list[Operand] = []
+        match opcode:
+            case 0x0:
+                inst = f"MOVS{s}"
+                operands = [StrOperand(op_short)]
+            case 0x1:
+                inst = f"CMPSI{s}"
+                operands = [StrOperand(op_short)]
+            case 0x2:
+                inst = "SETCFG"
+                operands = [CfgListOperand(op_short)]
+            case 0x3:
+                inst = f"SKPS{s}"
+                operands = [StrOperand(op_short)]
+            case _:
+                pass
+        return Opcode(inst, operands, self.offset)
 
     def _decode6(self, op8: int) -> "Opcode":
+        # format 6: gggg_gggg_ggoo_ooii_0100_1110
+        msg: str
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
-        op_gen1: int = op24 >> 19 & 0b11111
         op_gen2: int = op24 >> 15 & 0b11111
-        print(f"format6 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
+        op_gen1: int = op24 >> 19 & 0b11111
+        if opcode in {0x4, 0xA}:
+            msg = f"invalid f6 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
-        operands: list[Operand] = []
+        s: str = _INT_STR[op_int]
+        s1: str = s
+        if opcode in {0x0, 0x1, 0x5}:
+            s1 = "B"
+        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s1), GenMode(op_gen2, s)])
+        operands: list[Operand] = [gen[0], gen[1]]
+        match opcode:
+            case 0x0:
+                inst = f"ROT{s}"
+            case 0x1:
+                inst = f"ASH{s}"
+            case 0x2:
+                inst = f"CBIT{s}"
+            case 0x3:
+                inst = f"CBITI{s}"
+            case 0x5:
+                inst = f"LSH{s}"
+            case 0x6:
+                inst = f"SBIT{s}"
+            case 0x7:
+                inst = f"SBITI{s}"
+            case 0x8:
+                inst = f"NEG{s}"
+            case 0x9:
+                inst = f"NOT{s}"
+            case 0xB:
+                inst = f"SUBP{s}"
+            case 0xC:
+                inst = f"ABS{s}"
+            case 0xD:
+                inst = f"COM{s}"
+            case 0xE:
+                inst = f"IBIT{s}"
+            case 0xF:
+                inst = f"ADDP{s}"
+            case _:
+                pass
         return Opcode(inst, operands, self.offset)
 
     def _decode7(self, op8: int) -> "Opcode":
+        # format 7: gggg_gggg_ggoo_ooii_1100_1110
+        msg: str
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
-        op_gen1: int = op24 >> 19 & 0b11111
         op_gen2: int = op24 >> 15 & 0b11111
-        print(f"format7 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
+        op_gen1: int = op24 >> 19 & 0b11111
+        op_imp1: int
+        if opcode == 0xA:
+            msg = f"invalid f7 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode in {0x4, 0x5} and op_int != 0b00:
+            msg = f"invalid size in f7 opcode:{op_int:02b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode in {0x6, 0x7} and op_int == 0b11:
+            msg = f"invalid size in f7 opcode:{op_int:02b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
-        operands: list[Operand] = []
+        s: str = _INT_STR[op_int]
+        s1: str = s
+        s2: str = s
+        if opcode in {0x4, 0x5}:
+            s1 = "B"
+            s2 = "W"
+        elif opcode in {0x6, 0x7}:
+            s2 = "D"
+        elif opcode in {0x9, 0xB}:
+            s2 = _DBLREG[s]
+        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s1), GenMode(op_gen2, s2)])
+        operands: list[Operand] = [gen[0], gen[1]]
+        match opcode:
+            case 0x0:
+                op_imp1 = self._disp()
+                inst = f"MOVM{s}"
+                operands.append(Operand(op_imp1 // _REG_SIZE[s] + 1))
+            case 0x1:
+                op_imp1 = self._disp()
+                inst = f"CMPM{s}"
+                operands.append(Operand(op_imp1 // _REG_SIZE[s] + 1))
+            case 0x2:
+                op_imp1 = self._byte()
+                inst = f"INSS{s}"
+                operands.append(Operand(op_imp1 >> 5))
+                operands.append(Operand(op_imp1 & 0b11111 + 1))
+            case 0x3:
+                op_imp1 = self._byte()
+                inst = f"EXTS{s}"
+                operands.append(Operand(op_imp1 >> 5))
+                operands.append(Operand(op_imp1 & 0b11111 + 1))
+            case 0x4:
+                inst = f"MOVX{s1}{s2}"
+            case 0x5:
+                inst = f"MOVZ{s1}{s2}"
+            case 0x6:
+                inst = f"MOVZ{s1}{s2}"
+            case 0x7:
+                inst = f"MOVX{s1}{s2}"
+            case 0x8:
+                inst = f"MUL{s}"
+            case 0x9:
+                inst = f"MEI{s}"
+            case 0xB:
+                inst = f"DEI{s}"
+            case 0xC:
+                inst = f"QUO{s}"
+            case 0xD:
+                inst = f"REM{s}"
+            case 0xE:
+                inst = f"MOD{s}"
+            case 0xF:
+                inst = f"DIV{s}"
+            case _:
+                pass
         return Opcode(inst, operands, self.offset)
 
     def _decode8(self, op8: int) -> "Opcode":
+        # format 8: gggg_gggg_ggrr_roii_oo10_1110
+        msg: str
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         opcode: int = op24 >> 8 & 0b100 | op24 >> 6 & 0b011
         op_int: int = op24 >> 8 & 0b11
-        op_gen1: int = op24 >> 19 & 0b11111
-        op_gen2: int = op24 >> 14 & 0b11111
         op_reg: int = op24 >> 11 & 0b111
-        print(f"format8 opcode:{opcode:03b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b} reg:{op_reg:03b}")
+        op_gen2: int = op24 >> 14 & 0b11111
+        op_gen1: int = op24 >> 19 & 0b11111
+        op_imp1: int
+        if opcode == 0x7:
+            msg = f"invalid f8 opcode:{opcode:03b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode == 0x6 and op_reg not in {0b001, 0b011}:
+            msg = f"invalid reg in f8 opcode:{op_reg:03b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
+        s: str = _INT_STR[op_int]
+        s2: str = s
+        if opcode == 0x1:
+            s2 = "D"
+        elif opcode == 0x5:
+            s2 = "B"
+        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s2)])
         operands: list[Operand] = []
+        match opcode:
+            case 0x0:
+                op_imp1 = self._disp()
+                inst = f"EXT{s}"
+                operands = [RegOperand(op_reg), gen[0], gen[1], Operand(op_imp1)]
+            case 0x1:
+                inst = "CVTP"
+                operands = [RegOperand(op_reg), gen[0], gen[1]]
+            case 0x2:
+                op_imp1 = self._disp()
+                inst = f"INS{s}"
+                operands = [RegOperand(op_reg), gen[0], gen[1], Operand(op_imp1)]
+            case 0x3:
+                inst = f"CHECK{s}"
+                operands = [RegOperand(op_reg), gen[0], gen[1]]
+            case 0x4:
+                inst = f"INDEX{s}"
+                operands = [RegOperand(op_reg), gen[0], gen[1]]
+            case 0x5:
+                inst = f"FFS{s}"
+                operands = [gen[0], gen[1]]
+            case 0x6:
+                if op_reg == 0b011:
+                    inst = f"MOVUS{s}"
+                else:
+                    inst = f"MOVSU{s}"
+                operands = [gen[0], gen[1]]
+            case _:
+                pass
         return Opcode(inst, operands, self.offset)
 
     def _decode9(self, op8: int) -> "Opcode":
+        # format 9: gggg_gggg_ggoo_ofii_0011_1110
+        msg: str
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_int: int = op24 >> 8 & 0b11
         op_flt: int = op24 >> 10 & 0b1
         opcode: int = op24 >> 11 & 0b111
-        op_gen1: int = op24 >> 19 & 0b11111
         op_gen2: int = op24 >> 15 & 0b11111
-        print(f"format9 opcode:{opcode:03b} int:{op_int:02b} flt:{op_flt:01b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
+        op_gen1: int = op24 >> 19 & 0b11111
         if not self.cfg_F:
-            raise UndError(op8, self.pc)
+            msg = "F not set in f9 opcode"
+            raise UndError(op8, self.pc, msg)
+        if opcode == 0x1 and op_gen2 != 0b00000:
+            msg = f"invalid gen2 in f9 opcode:{op_gen2:05b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode == 0x6 and op_gen1 != 0b00000:
+            msg = f"invalid gen1 in f9 opcode:{op_gen1:05b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode in {0x1, 0x6} and (op_int != 0b11 or op_flt != 0b1):
+            msg = f"invalid size in f9 opcode:{op_int:2b},{op_flt:01b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode == 0x2 and (op_int != 0b10 or op_flt != 0b1):
+            msg = f"invalid size in f9 opcode:{op_int:2b},{op_flt:01b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode == 0x3 and (op_int != 0b11 or op_flt != 0b0):
+            msg = f"invalid size in f9 opcode:{op_int:2b},{op_flt:01b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
+        si: str = _INT_STR[op_int]
+        sf: str = _FLT_STR[op_flt]
+        gen: list[GenOperand]
         operands: list[Operand] = []
+        match opcode:
+            case 0x0:
+                gen = self._gen([GenMode(op_gen1, si), GenMode(op_gen2, sf)])
+                inst = f"MOV{si}{sf}"
+                operands = [gen[0], gen[1]]
+            case 0x1:
+                gen = self._gen([GenMode(op_gen1, "D"), GenMode(op_gen2, "D")])
+                inst = "LFSR"
+                operands = [gen[0]]
+            case 0x2:
+                gen = self._gen([GenMode(op_gen1, "L"), GenMode(op_gen2, "F")])
+                inst = "MOVLF"
+                operands = [gen[0], gen[1]]
+            case 0x3:
+                gen = self._gen([GenMode(op_gen1, "F"), GenMode(op_gen2, "L")])
+                inst = "MOVFL"
+                operands = [gen[0], gen[1]]
+            case 0x4:
+                gen = self._gen([GenMode(op_gen1, sf), GenMode(op_gen2, si)])
+                inst = f"ROUND{sf}{si}"
+                operands = [gen[0], gen[1]]
+            case 0x5:
+                gen = self._gen([GenMode(op_gen1, sf), GenMode(op_gen2, si)])
+                inst = f"TRUNC{sf}{si}"
+                operands = [gen[0], gen[1]]
+            case 0x6:
+                gen = self._gen([GenMode(op_gen1, "D"), GenMode(op_gen2, "D")])
+                inst = "SFSR"
+                operands = [gen[1]]
+            case 0x7:
+                gen = self._gen([GenMode(op_gen1, sf), GenMode(op_gen2, si)])
+                inst = f"FLOOR{sf}{si}"
+                operands = [gen[0], gen[1]]
+            case _:
+                pass
         return Opcode(inst, operands, self.offset)
 
     def _decode10(self, op8: int) -> "Opcode":
-        print("format10")
-        raise UndError(op8, self.pc)
+        # format 10: 0111_1110
+        msg: str
+        msg = "f10 opcode"
+        raise UndError(op8, self.pc, msg)
 
     def _decode11(self, op8: int) -> "Opcode":
+        # format 11: gggg_gggg_ggoo_oo0f_1011_1110
+        msg: str
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_flt: int = op24 >> 8 & 0b1
         opcode: int = op24 >> 10 & 0b1111
-        op_gen1: int = op24 >> 19 & 0b11111
         op_gen2: int = op24 >> 15 & 0b11111
-        print(f"format11 opcode:{opcode:04b} flt:{op_flt:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
-        if op24 & 0b0000_0000_0000_0010_0000_0000:
-            raise UndError(op8, self.pc)
+        op_gen1: int = op24 >> 19 & 0b11111
         if not self.cfg_F:
-            raise UndError(op8, self.pc)
+            msg = "F not set in f11 opcode"
+            raise UndError(op8, self.pc, msg)
+        if op24 & 0b0000_0000_0000_0010_0000_0000:
+            msg = "invalid fixed bits in f11 opcode"
+            raise UndError(op8, self.pc, msg)
+        if opcode in {0x3, 0x6, 0x7, 0x9, 0xA, 0xB, 0xE, 0xF}:
+            msg = f"invalid f11 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
-        operands: list[Operand] = []
+        s: str = _FLT_STR[op_flt]
+        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s)])
+        operands: list[Operand] = [gen[0], gen[1]]
+        match opcode:
+            case 0x0:
+                inst = f"ADD{s}"
+            case 0x1:
+                inst = f"MOV{s}"
+            case 0x2:
+                inst = f"CMP{s}"
+            case 0x4:
+                inst = f"SUB{s}"
+            case 0x5:
+                inst = f"NEG{s}"
+            case 0x8:
+                inst = f"DIV{s}"
+            case 0xC:
+                inst = f"MUL{s}"
+            case 0xD:
+                inst = f"ABS{s}"
+            case _:
+                pass
         return Opcode(inst, operands, self.offset)
 
     def _decode12(self, op8: int) -> "Opcode":
-        print("format12")
-        raise UndError(op8, self.pc)
+        # format 12: 1111_1110
+        msg: str
+        msg = "f12 opcode"
+        raise UndError(op8, self.pc, msg)
 
     def _decode13(self, op8: int) -> "Opcode":
-        print("format13")
-        raise UndError(op8, self.pc)
+        # format 13: 1001_1110
+        msg: str
+        msg = "f13 opcode"
+        raise UndError(op8, self.pc, msg)
 
     def _decode14(self, op8: int) -> "Opcode":
+        # format 14: gggg_gsss_s0oo_ooii_0001_1110
+        msg: str
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
-        op_gen: int = op24 >> 19 & 0xB11111
         op_short: int = op24 >> 15 & 0b1111
-        print(f"format14 opcode:{opcode:04b} int:{op_int:02b} short:{op_short:04b} gen:{op_gen:05b}")
+        op_gen1: int = op24 >> 19 & 0xB11111
         if not self.cfg_M:
-            raise UndError(op8, self.pc)
+            msg = "M not set in f14 opcode"
+            raise UndError(op8, self.pc, msg)
+        if opcode > 3:
+            msg = f"invalid f14 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode in {0x0, 0x1} and op_short != 0:
+            msg = f"invalid short in f14 opcode:{op_short:04b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode in {0x2, 0x3} and op_short not in _MMUREG_STR:
+            msg = f"invalid mmureg in f14 opcode:{op_short:04b}"
+            raise UndError(op8, self.pc, msg)
+        if op_int != 0b11:
+            msg = f"invalid size in f14 opcode:{op_int:02b}"
+            raise UndError(op8, self.pc, msg)
         inst: str = ""
+        s: str = _INT_STR[op_int]
+        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s)])
         operands: list[Operand] = []
+        match opcode:
+            case 0x0:
+                inst = "RDVAL"
+                operands = [gen[0]]
+            case 0x1:
+                inst = "WRVAL"
+                operands = [gen[0]]
+            case 0x2:
+                inst = "LMR"
+                operands = [MMURegOperand(op_short), gen[0]]
+            case 0x3:
+                inst = "SMR"
+                operands = [MMURegOperand(op_short), gen[0]]
+            case _:
+                pass
         return Opcode(inst, operands, self.offset)
 
     def _decode15(self, op8: int) -> "Opcode":
+        # format 15: nnn1_0110
+        msg: str
         op_form: int = op8 >> 5 & 0b111
-        print(f"format15 op_form:{op_form:03b}")
-        raise UndError(op8, self.pc)
+        msg = f"f15 opcode:{op_form:03b}"
+        raise UndError(op8, self.pc, msg)
 
     def _decode16(self, op8: int) -> "Opcode":
-        print("format16")
-        raise UndError(op8, self.pc)
+        # format 16: 0101_1110
+        msg: str
+        msg = "f16 opcode"
+        raise UndError(op8, self.pc, msg)
 
     def _decode17(self, op8: int) -> "Opcode":
-        print("format17")
-        raise UndError(op8, self.pc)
+        # format 17: 1101_1110
+        msg: str
+        msg = "f17 opcode"
+        raise UndError(op8, self.pc, msg)
 
     def _decode18(self, op8: int) -> "Opcode":
-        print("format18")
-        raise UndError(op8, self.pc)
+        # format 18: 1000_1110
+        msg: str
+        msg = "f18 opcode"
+        raise UndError(op8, self.pc, msg)
 
     def _decode19(self, op8: int) -> "Opcode":
+        # format 19: xxx0_0110
+        msg: str
         op_ignored: int = op8 >> 5 & 0b111
-        print(f"format19 op_ignored:{op_ignored:03b}")
-        raise UndError(op8, self.pc)
+        msg = f"f19 opcode:{op_ignored:03b}"
+        raise UndError(op8, self.pc, msg)
 
 
 class Opcode:
@@ -598,12 +971,12 @@ class RegListOperand(Operand):
     """RegList Operand class."""
 
     def __init__(self, value: int) -> None:
-        """Initialise RegListOperand class.
+        """Initialise RegListOperand.
 
-        :param value: register list
+        :param value: reglist
         :type value: int
         """
-        assert 0 <= value <= 255
+        assert 0x00 <= value <= 0xFF
         super().__init__(value)
 
     @override
@@ -621,40 +994,80 @@ class RegListROperand(RegListOperand):
         return f"[{regs}]"
 
 
-class QuickOperand(Operand):
-    """Quick Operand class."""
-
-    def __init__(self, value: int) -> None:
-        """Initialise QuickOperand class.
-
-        :param value: 4 bit operand value
-        :type value: int
-        """
-        assert 0 <= value <= 15
-        super().__init__(sign_extend4(value))
-
-
 class ProcRegOperand(Operand):
     """ProcReg Operand class."""
+
+    def __init__(self, value: int) -> None:
+        """Initialise ProcRegOperand.
+
+        :param value: procreg
+        :type value: int
+        """
+        assert value in _PROCREG_STR
+        super().__init__(value)
 
     @override
     def __str__(self) -> str:
         return _PROCREG_STR[self.value]
 
 
-class GenOperand(Operand):
-    """Gen Operand class."""
+class StrOperand(Operand):
+    """Str Operand class."""
+
+    def __init__(self, value: int) -> None:
+        """Initialise StrOperand.
+
+        :param value: str operand
+        :type value: int
+        """
+        assert 0b0000 <= value <= 0b1111
+        super().__init__(value)
 
     @override
     def __str__(self) -> str:
-        return f"gen({self.value:05b})"
+        o: list[str] = []
+        if self.value & 0b1100 == 0b0100:
+            o.append("W")
+        elif self.value & 0b1100 == 0b1100:
+            o.append("U")
+        if self.value & 0b0010:
+            o.append("B")
+        if o:
+            return f"[{','.join(o)}]"
+        return ""
 
 
-class RegGenOperand(GenOperand):
-    """Register Gen Operand class."""
+class CfgListOperand(Operand):
+    """CfgList Operand class."""
 
     def __init__(self, value: int) -> None:
-        """Initialise RegGenOperand.
+        """Initialise CfgListOperand.
+
+        :param value: cfglist
+        :type value: int
+        """
+        assert 0b0000 <= value <= 0b1111
+        super().__init__(value)
+
+    @override
+    def __str__(self) -> str:
+        o: list[str] = []
+        if self.value & 0b0001:
+            o.append("I")
+        if self.value & 0b0010:
+            o.append("F")
+        if self.value & 0b0100:
+            o.append("M")
+        if self.value & 0b1000:
+            o.append("C")
+        return f"[{','.join(o)}]"
+
+
+class RegOperand(Operand):
+    """Register Operand class."""
+
+    def __init__(self, value: int) -> None:
+        """Initialise RegOperand.
 
         :param value: register
         :type value: int
@@ -667,8 +1080,75 @@ class RegGenOperand(GenOperand):
         return f"R{self.value}"
 
 
+class MMURegOperand(Operand):
+    """MMUReg Operand class."""
+
+    def __init__(self, value: int) -> None:
+        """Initialise MMURegOperand.
+
+        :param value: mmureg
+        :type value: int
+        """
+        assert value in _MMUREG_STR
+        super().__init__(value)
+
+    @override
+    def __str__(self) -> str:
+        return _MMUREG_STR[self.value]
+
+
+class GenOperand(Operand):
+    """Gen Operand class."""
+
+    def __init__(self, size: str, value: int) -> None:
+        """Initialise GenOperand.
+
+        :param size: gen size
+        :type size: str
+        :param value: gen mode
+        :type value: int
+        """
+        assert size in _REG_SIZE
+        super().__init__(value)
+        self.size: str = size
+
+    @override
+    def __str__(self) -> str:
+        return f"gen{self.size}({self.value:05b})"
+
+
+class RegGenOperand(GenOperand):
+    """Register Gen Operand class."""
+
+    def __init__(self, size: str, value: int) -> None:
+        """Initialise RegGenOperand.
+
+        :param size: gen size
+        :type size: str
+        :param value: register
+        :type value: int
+        """
+        assert 0 <= value <= 7
+        super().__init__(size, value)
+
+    @override
+    def __str__(self) -> str:
+        return f"R{self.value}"
+
+
 class RegFGenOperand(RegGenOperand):
     """Float Register Gen Operand class."""
+
+    def __init__(self, size: str, value: int) -> None:
+        """Initialise RegFGenOperand.
+
+        :param size: gen size
+        :type size: str
+        :param value: register
+        :type value: int
+        """
+        assert size in {"F", "L"}
+        super().__init__(size, value)
 
     @override
     def __str__(self) -> str:
@@ -678,15 +1158,17 @@ class RegFGenOperand(RegGenOperand):
 class RegRelGenOperand(RegGenOperand):
     """Register Relative Gen Operand class."""
 
-    def __init__(self, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int) -> None:
         """Initialise RegRelGenOperand.
 
+        :param size: gen size
+        :type size: str
         :param value: register
         :type value: int
         :param offset: relative offset
         :type offset: int
         """
-        super().__init__(value)
+        super().__init__(size, value)
         self.offset: int = offset
 
     @override
@@ -697,9 +1179,11 @@ class RegRelGenOperand(RegGenOperand):
 class MemRelGenOperand(GenOperand):
     """Memory Relative Gen Operand class."""
 
-    def __init__(self, value: int, offset1: int, offset2: int) -> None:
+    def __init__(self, size: str, value: int, offset1: int, offset2: int) -> None:
         """Initialise MemRelGenOperand.
 
+        :param size: gen size
+        :type size: str
         :param value: proc reg
         :type value: int
         :param offset1: offset 1
@@ -708,7 +1192,7 @@ class MemRelGenOperand(GenOperand):
         :type offset2: int
         """
         assert 0 <= value <= 2
-        super().__init__(value)
+        super().__init__(size, value)
         self.offset1: int = offset1
         self.offset2: int = offset2
 
@@ -722,7 +1206,7 @@ class ImmGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return str(self.value)
+        return f"0x{self.value:X}"
 
 
 class AbsGenOperand(GenOperand):
@@ -736,15 +1220,17 @@ class AbsGenOperand(GenOperand):
 class ExtGenOperand(GenOperand):
     """External Gen Operand class."""
 
-    def __init__(self, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int) -> None:
         """Initialise ExtGenOperand.
 
+        :param size: gen size
+        :type size: str
         :param value: link entry
         :type value: int
         :param offset: offset from link entry
         :type offset: int
         """
-        super().__init__(value)
+        super().__init__(size, value)
         self.offset: int = offset
 
     @override
@@ -757,9 +1243,13 @@ class ExtGenOperand(GenOperand):
 class TOSGenOperand(GenOperand):
     """TOS Gen Operand class."""
 
-    def __init__(self) -> None:
-        """Initialise TOSGenOperand."""
-        super().__init__(0)
+    def __init__(self, size: str) -> None:
+        """Initialise TOSGenOperand.
+
+        :param size: gen size
+        :type size: str
+        """
+        super().__init__(size, 0)
 
     @override
     def __str__(self) -> str:
@@ -769,44 +1259,68 @@ class TOSGenOperand(GenOperand):
 class MemGenOperand(GenOperand):
     """Memory Gen Operand class."""
 
-    def __init__(self, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int) -> None:
         """Initialise MemGenOperand.
 
+        :param size: gen size
+        :type size: str
         :param value: proc reg
         :type value: int
         :param offset: offset
         :type offset: int
         """
         assert 0 <= value <= 3
-        super().__init__(value)
+        super().__init__(size, value)
         self.offset: int = offset
 
     @override
     def __str__(self) -> str:
-        if self.value == 3:
-            return f"*{_short_off_sign(self.offset)}"
         return f"{_short_off(self.offset)}({_GENPR_STR[self.value]})"
+
+
+class PCGenOperand(GenOperand):
+    """PC Gen Operand class."""
+
+    def __init__(self, size: str, offset: int, pc: int) -> None:
+        """Initialise MemGenOperand.
+
+        :param size: gen size
+        :type size: str
+        :param offset: offset
+        :type offset: int
+        :param pc: pc at instruction
+        :type pc: int
+        """
+        super().__init__(size, 3)
+        self.offset: int = offset
+        self.pc: int = pc
+
+    @override
+    def __str__(self) -> str:
+        return f"*{_short_off_sign(self.offset)}"
 
 
 class IndexGenOperand(GenOperand):
     """Indexed Gen Operand class."""
 
-    def __init__(self, value: int, scale: int, operand: GenOperand) -> None:
+    def __init__(self, size: str, value: int, scale: str, operand: GenOperand) -> None:
         """Initialise IndexGenOperand.
 
+        :param size: gen size
+        :type size: str
         :param value: index register
         :type value: int
         :param scale: index scale
-        :type scale: int
+        :type scale: str
         :param operand: base operand
         :type operand: GenOperand
         """
         assert 0 <= value <= 7
-        assert 0 <= scale <= 3
-        super().__init__(value)
-        self.scale: int = scale
+        assert scale in _INDEXSCALE_STR
+        super().__init__(size, value)
+        self.scale: str = scale
         self.operand: GenOperand = operand
 
     @override
     def __str__(self) -> str:
-        return f"{self.operand!s}[R{self.value}:{_INDEXSCALE_STR[self.scale]}]"
+        return f"{self.operand!s}[R{self.value}:{self.scale}]"
