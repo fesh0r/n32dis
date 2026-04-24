@@ -22,10 +22,10 @@ _DBLREG: dict[str, str] = {
     "D": "Q",
 }
 _IMM_UNPACK: dict[str, str] = {
-    "B": "B",
-    "W": "H",
-    "D": "I",
-    "Q": "Q",
+    "B": "b",
+    "W": "h",
+    "D": "i",
+    "Q": "q",
     "F": "I",
     "L": "Q",
 }
@@ -76,13 +76,13 @@ _MMUREG_STR: dict[int, str] = {
 
 def _short_off(value: int) -> str:
     if value:
-        return f"{value:#X}"
+        return f"{value}"
     return ""
 
 
 def _short_off_sign(value: int) -> str:
     if value:
-        return f"{value:+#X}"
+        return f"{value:+}"
     return ""
 
 
@@ -1019,7 +1019,7 @@ class Operand:
 
     @override
     def __str__(self) -> str:
-        return f"{self.value:#X}"
+        return f"{self.value}"
 
 
 class PCDispOperand(Operand):
@@ -1284,7 +1284,7 @@ class ImmGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"={self.value:#X}"
+        return f"={self.value}"
 
 
 class ImmFGenOperand(GenOperand):
@@ -1307,7 +1307,7 @@ class ImmFGenOperand(GenOperand):
     def __str__(self) -> str:
         if self.show_float:
             return f"={self.value_flt}"
-        return f"={self.value:#X}"
+        return f"={self.value}"
 
 
 class AbsGenOperand(GenOperand):
@@ -1336,7 +1336,7 @@ class ExtGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"EXT({self.value:#X}){_short_off_sign(self.offset)}"
+        return f"EXT({self.value}){_short_off_sign(self.offset)}"
 
 
 class TOSGenOperand(GenOperand):
