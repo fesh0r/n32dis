@@ -29,6 +29,10 @@ _IMM_UNPACK: dict[str, str] = {
     "F": "I",
     "L": "Q",
 }
+_IMMF_UNPACK: dict[str, str] = {
+    "F": "f",
+    "L": "d",
+}
 _COND_STR: list[str] = [
     "EQ",
     "NE",
@@ -271,8 +275,12 @@ class DisN32:
                 raise GenError(msg)
             elif m.gen == 20:
                 b: bytes = bytes([self._byte() for _ in range(_REG_SIZE[m.size])])
-                v: int = cast(int, struct.unpack(f">{_IMM_UNPACK[m.size]}", b)[0])
-                op[i] = ImmGenOperand(m.size, v)
+                vi: int = cast(int, struct.unpack(f">{_IMM_UNPACK[m.size]}", b)[0])
+                if m.size in {"F", "L"}:
+                    vf: float = cast(float, struct.unpack(f">{_IMMF_UNPACK[m.size]}", b)[0])
+                    op[i] = ImmFGenOperand(m.size, vi, vf)
+                else:
+                    op[i] = ImmGenOperand(m.size, vi)
             elif m.gen == 21:
                 disp1 = self._disp()
                 op[i] = AbsGenOperand(m.size, disp1)
@@ -1276,6 +1284,29 @@ class ImmGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
+        return f"={self.value:#X}"
+
+
+class ImmFGenOperand(GenOperand):
+    """Immediate Float Gen Operand class."""
+
+    def __init__(self, size: str, value: int, value_flt: float) -> None:
+        """Initialise ImmFGenOperand.
+
+        :param size: gen size
+        :type size: str
+        :param value: gen mode
+        :type value: int
+        """
+        assert size in _REG_SIZE
+        super().__init__(size, value)
+        self.value_flt: float = value_flt
+        self.show_float: bool = True
+
+    @override
+    def __str__(self) -> str:
+        if self.show_float:
+            return f"={self.value_flt}"
         return f"={self.value:#X}"
 
 
