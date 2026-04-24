@@ -1,25 +1,15 @@
 """N32 binary reader/writer."""
 
 import io
+import struct
 from pathlib import Path
-from struct import Struct
-from typing import Any, ClassVar, cast
+from typing import cast
 
 from n32dis.util import sign_extend7, sign_extend14, sign_extend29
-
-_TYPE_FMT: list[str] = ["Q", "q", "I", "i", "H", "h", "B", "b", "f", "d"]
-"""Standard little-endian :class:`Struct` types."""
-_DISP_FMT: list[str] = ["B", "H", "I"]
-"""Big-endian :class:`Struct` types used in sdisp and udisp."""
 
 
 class BinaryStream(io.BytesIO):
     """Wrapper for :class:`io.BytesIO` allowing reading and writing of integers and other types."""
-
-    _types: ClassVar[dict[str, Struct]] = {k: Struct("<" + k) for k in _TYPE_FMT}
-    """Instances of standard little-endian :class:`Struct` types."""
-    _disp: ClassVar[dict[str, Struct]] = {k: Struct(">" + k) for k in _DISP_FMT}
-    """Instances of big-endian :class:`Struct` types used in sdisp and udisp."""
 
     def __init__(self, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
         """Initialise :class:`BinaryStream`, optionally providing initial data or file to read from.
@@ -117,15 +107,15 @@ class BinaryStream(io.BytesIO):
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
-            value = cast(int, BinaryStream._disp["B"].unpack(self.read(1))[0]) & 0x7F
+            value = int.from_bytes(self.read(1)) & 0x7F
             value = sign_extend7(value)
         elif t & 0x40 == 0:
-            value = cast(int, BinaryStream._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
+            value = int.from_bytes(self.read(2)) & 0x3FFF
             value = sign_extend14(value)
             if -0x40 <= value < 0x40:
                 self.oversize_disp_found = True
         elif t & 0x20 == 0:
-            value = cast(int, BinaryStream._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
+            value = int.from_bytes(self.read(4)) & 0x1FFF_FFFF
             value = sign_extend29(value)
             if -0x2000 <= value < 0x2000:
                 self.oversize_disp_found = True
@@ -154,11 +144,11 @@ class BinaryStream(io.BytesIO):
         """
         if not full:
             if -0x40 <= value < 0x40:
-                return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
+                return self.write((value & 0x7F).to_bytes())
             if -0x2000 <= value < 0x2000:
-                return self.write(BinaryStream._disp["H"].pack(value & 0x3FFF | 0x8000))
+                return self.write((value & 0x3FFF | 0x8000).to_bytes(2))
             if -0x1000_0000 <= value < 0x1000_0000:
-                return self.write(BinaryStream._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
+                return self.write((value & 0x1FFF_FFFF | 0xC000_0000).to_bytes(4))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_int32(value)
         return bytes_written
@@ -178,13 +168,13 @@ class BinaryStream(io.BytesIO):
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
-            value = cast(int, BinaryStream._disp["B"].unpack(self.read(1))[0]) & 0x7F
+            value = int.from_bytes(self.read(1)) & 0x7F
         elif t & 0x40 == 0:
-            value = cast(int, BinaryStream._disp["H"].unpack(self.read(2))[0]) & 0x3FFF
+            value = int.from_bytes(self.read(2)) & 0x3FFF
             if value < 0x80:
                 self.oversize_disp_found = True
         elif t & 0x20 == 0:
-            value = cast(int, BinaryStream._disp["I"].unpack(self.read(4))[0]) & 0x1FFF_FFFF
+            value = int.from_bytes(self.read(4)) & 0x1FFF_FFFF
             if value < 0x4000:
                 self.oversize_disp_found = True
         elif t & 0x1F == 0:
@@ -219,11 +209,11 @@ class BinaryStream(io.BytesIO):
             return self.write_sdisp(value, full=full)
         if not full:
             if value < 0x80:
-                return self.write(BinaryStream._disp["B"].pack(value & 0x7F))
+                return self.write((value & 0x7F).to_bytes())
             if value < 0x4000:
-                return self.write(BinaryStream._disp["H"].pack(value & 0x3FFF | 0x8000))
+                return self.write((value & 0x3FFF | 0x8000).to_bytes(2))
             if value < 0x2000_0000:
-                return self.write(BinaryStream._disp["I"].pack(value & 0x1FFF_FFFF | 0xC000_0000))
+                return self.write((value & 0x1FFF_FFFF | 0xC000_0000).to_bytes(4))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_uint32(value)
         return bytes_written
@@ -339,52 +329,13 @@ class BinaryStream(io.BytesIO):
         bytes_written += self.write(value)
         return bytes_written
 
-    def unpack(self, fmt: str) -> tuple[Any, ...]:  # pyright: ignore[reportExplicitAny]
-        """Read :class:`Struct` format data from stream.
-
-        :param fmt: :class:`Struct` format string
-        :type fmt: str
-        :return: tuple of data read
-        :rtype: tuple
-        """
-        if fmt not in BinaryStream._types:
-            BinaryStream._types[fmt] = Struct(fmt)
-        return BinaryStream._types[fmt].unpack(self.read(BinaryStream._types[fmt].size))
-
-    def pack(self, fmt: str, *values: tuple[Any, ...]) -> int:  # pyright: ignore[reportExplicitAny]
-        """Write :class:`Struct` format data to stream.
-
-        :param fmt: :class:`Struct` format string
-        :type fmt: str
-        :param values: tuple of data to write
-        :type values: tuple
-        :return: count of bytes written
-        :rtype: int
-        """
-        if fmt not in BinaryStream._types:
-            BinaryStream._types[fmt] = Struct(fmt)
-        return self.write(self._types[fmt].pack(*values))
-
-    @staticmethod
-    def calc_size(fmt: str) -> int:
-        """Return size of :class:`Struct` format.
-
-        :param fmt: :class:`Struct` format string
-        :type fmt: str
-        :return: size of :class:`Struct` format in bytes
-        :rtype: int
-        """
-        if fmt not in BinaryStream._types:
-            BinaryStream._types[fmt] = Struct(fmt)
-        return BinaryStream._types[fmt].size
-
     def read_int8(self) -> int:
         """Read signed 8-bit value from stream.
 
         :return: value read
         :rtype: int
         """
-        return cast(int, BinaryStream._types["b"].unpack(self.read(1))[0])
+        return int.from_bytes(self.read(1), byteorder="little", signed=True)
 
     def write_int8(self, value: int) -> int:
         """Write signed 8-bit value to stream.
@@ -394,7 +345,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["b"].pack(value))
+        return self.write(value.to_bytes(byteorder="little", signed=True))
 
     def read_uint8(self) -> int:
         """Read unsigned 8-bit value from stream.
@@ -402,7 +353,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return cast(int, BinaryStream._types["B"].unpack(self.read(1))[0])
+        return int.from_bytes(self.read(1), byteorder="little")
 
     def write_uint8(self, value: int) -> int:
         """Write unsigned 8-bit value to stream.
@@ -412,7 +363,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["B"].pack(value))
+        return self.write(value.to_bytes(byteorder="little"))
 
     def read_int16(self) -> int:
         """Read signed 16-bit little-endian value from stream.
@@ -420,7 +371,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return cast(int, BinaryStream._types["h"].unpack(self.read(2))[0])
+        return int.from_bytes(self.read(2), byteorder="little", signed=True)
 
     def write_int16(self, value: int) -> int:
         """Write signed 16-bit little-endian value to stream.
@@ -430,7 +381,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["h"].pack(value))
+        return self.write(value.to_bytes(2, byteorder="little", signed=True))
 
     def read_uint16(self) -> int:
         """Read unsigned 16-bit little-endian value from stream.
@@ -438,7 +389,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return cast(int, BinaryStream._types["H"].unpack(self.read(2))[0])
+        return int.from_bytes(self.read(2), byteorder="little")
 
     def write_uint16(self, value: int) -> int:
         """Write unsigned 16-bit little-endian value to stream.
@@ -448,7 +399,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["H"].pack(value))
+        return self.write(value.to_bytes(2, byteorder="little"))
 
     def read_int32(self) -> int:
         """Read signed 32-bit little-endian value from stream.
@@ -456,7 +407,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return cast(int, BinaryStream._types["i"].unpack(self.read(4))[0])
+        return int.from_bytes(self.read(4), byteorder="little", signed=True)
 
     def write_int32(self, value: int) -> int:
         """Write signed 32-bit little-endian value to stream.
@@ -466,7 +417,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["i"].pack(value))
+        return self.write(value.to_bytes(4, byteorder="little", signed=True))
 
     def read_uint32(self) -> int:
         """Read unsigned 32-bit little-endian value from stream.
@@ -474,7 +425,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return cast(int, BinaryStream._types["I"].unpack(self.read(4))[0])
+        return int.from_bytes(self.read(4), byteorder="little")
 
     def write_uint32(self, value: int) -> int:
         """Write unsigned 32-bit little-endian value to stream.
@@ -484,7 +435,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["I"].pack(value))
+        return self.write(value.to_bytes(4, byteorder="little"))
 
     def read_int64(self) -> int:
         """Read signed 64-bit little-endian value from stream.
@@ -492,7 +443,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return cast(int, BinaryStream._types["q"].unpack(self.read(8))[0])
+        return int.from_bytes(self.read(8), byteorder="little", signed=True)
 
     def write_int64(self, value: int) -> int:
         """Write signed 64-bit little-endian value to stream.
@@ -502,7 +453,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["q"].pack(value))
+        return self.write(value.to_bytes(8, byteorder="little", signed=True))
 
     def read_uint64(self) -> int:
         """Read unsigned 64-bit little-endian value from stream.
@@ -510,7 +461,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return cast(int, BinaryStream._types["Q"].unpack(self.read(8))[0])
+        return int.from_bytes(self.read(8), byteorder="little")
 
     def write_uint64(self, value: int) -> int:
         """Write unsigned 64-bit little-endian value to stream.
@@ -520,7 +471,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["Q"].pack(value))
+        return self.write(value.to_bytes(8, byteorder="little"))
 
     def read_single(self) -> float:
         """Read 32-bit little-endian float value from stream.
@@ -528,7 +479,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: float
         """
-        return cast(float, BinaryStream._types["f"].unpack(self.read(4))[0])
+        return cast(float, struct.unpack("<f", self.read(4))[0])
 
     def write_single(self, value: float) -> int:
         """Write 32-bit little-endian float value to stream.
@@ -538,7 +489,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype int
         """
-        return self.write(BinaryStream._types["f"].pack(value))
+        return self.write(struct.pack("<f", value))
 
     def read_double(self) -> float:
         """Read 64-bit little-endian float value from stream.
@@ -546,7 +497,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: float
         """
-        return cast(float, BinaryStream._types["d"].unpack(self.read(8))[0])
+        return cast(float, struct.unpack("<d", self.read(8))[0])
 
     def write_double(self, value: float) -> int:
         """Write 64-bit little-endian float value to stream.
@@ -556,4 +507,4 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(BinaryStream._types["d"].pack(value))
+        return self.write(struct.pack("<d", value))

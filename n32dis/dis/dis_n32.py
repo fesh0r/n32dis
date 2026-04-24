@@ -21,17 +21,9 @@ _DBLREG: dict[str, str] = {
     "W": "D",
     "D": "Q",
 }
-_IMM_UNPACK: dict[str, str] = {
-    "B": "b",
-    "W": "h",
-    "D": "i",
-    "Q": "q",
-    "F": "I",
-    "L": "Q",
-}
 _IMMF_UNPACK: dict[str, str] = {
-    "F": "f",
-    "L": "d",
+    "F": ">f",
+    "L": ">d",
 }
 _COND_STR: list[str] = [
     "EQ",
@@ -135,7 +127,7 @@ class GenMode(NamedTuple):
 
 
 class GenIndex(NamedTuple):
-    """namedtuple of Gen index mod fields."""
+    """namedtuple of Gen index mode fields."""
 
     reg: int
     scale: str
@@ -249,7 +241,7 @@ class DisN32:
         disp1: int
         disp2: int
         for i, m in enumerate(gen):
-            if m.gen > 0x1B:
+            if m.gen >= 28:
                 index8: int = self._byte()
                 indexed[i] = GenIndex(index8 & 0b111, _INDEXSCALE_STR[m.gen & 0b11])
                 if index8 >> 3 in {19, 20, 28, 29, 30, 31}:
@@ -257,7 +249,7 @@ class DisN32:
                     raise GenError(msg)
                 gen[i] = GenMode(index8 >> 3, m.size)
         for i, m in enumerate(gen):
-            assert 0 <= m.gen <= 31
+            assert 0 <= m.gen <= 27
             if 0 <= m.gen <= 7:
                 if m.size in {"F", "L"}:
                     op[i] = RegFGenOperand(m.size, m.gen & 0b111)
@@ -275,11 +267,13 @@ class DisN32:
                 raise GenError(msg)
             elif m.gen == 20:
                 b: bytes = bytes([self._byte() for _ in range(_REG_SIZE[m.size])])
-                vi: int = cast(int, struct.unpack(f">{_IMM_UNPACK[m.size]}", b)[0])
+                vi: int
                 if m.size in {"F", "L"}:
-                    vf: float = cast(float, struct.unpack(f">{_IMMF_UNPACK[m.size]}", b)[0])
+                    vi = int.from_bytes(b)
+                    vf: float = cast(float, struct.unpack(_IMMF_UNPACK[m.size], b)[0])
                     op[i] = ImmFGenOperand(m.size, vi, vf)
                 else:
+                    vi = int.from_bytes(b, signed=True)
                     op[i] = ImmGenOperand(m.size, vi)
             elif m.gen == 21:
                 disp1 = self._disp()
@@ -372,7 +366,7 @@ class DisN32:
             case 0xF:
                 inst = "BPT"
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode2(self, op8: int) -> "Opcode":
@@ -417,7 +411,7 @@ class DisN32:
                 inst = f"LPR{s}"
                 operands = [ProcRegOperand(op_short), gen[0]]
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode3(self, op8: int) -> "Opcode":
@@ -452,10 +446,10 @@ class DisN32:
                 inst = f"ADJSP{s}"
             case 0xC:
                 inst = "JSR"
-            case 0xA:
+            case 0xE:
                 inst = f"CASE{s}"
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode4(self, op8: int) -> "Opcode":
@@ -501,7 +495,7 @@ class DisN32:
             case 0xE:
                 inst = f"XOR{s}"
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode5(self, op8: int) -> "Opcode":
@@ -548,7 +542,7 @@ class DisN32:
                 inst = f"SKPS{s}"
                 operands = [StrOperand(op_short)]
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode6(self, op8: int) -> "Opcode":
@@ -604,7 +598,7 @@ class DisN32:
             case 0xF:
                 inst = f"ADDP{s}"
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode7(self, op8: int) -> "Opcode":
@@ -685,7 +679,7 @@ class DisN32:
             case 0xF:
                 inst = f"DIV{s}"
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode8(self, op8: int) -> "Opcode":
@@ -746,7 +740,7 @@ class DisN32:
                     inst = f"MOVSU{s}"
                 operands = [gen[0], gen[1]]
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode9(self, op8: int) -> "Opcode":
@@ -820,7 +814,7 @@ class DisN32:
                 inst = f"FLOOR{sf}{si}"
                 operands = [gen[0], gen[1]]
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode10(self, op8: int) -> "Opcode":
@@ -872,7 +866,7 @@ class DisN32:
             case 0xD:
                 inst = f"ABS{s}"
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode12(self, op8: int) -> "Opcode":
@@ -937,7 +931,7 @@ class DisN32:
                 inst = "SMR"
                 operands = [MMURegOperand(op_short), gen[0]]
             case _:
-                pass
+                raise UndError(op8, self.pc)
         return Opcode(inst, operands, self.offset)
 
     def _decode15(self, op8: int) -> "Opcode":
@@ -1315,7 +1309,8 @@ class AbsGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"@{self.value:#X}"
+        v: int = self.value & 0xFFFF_FFFF
+        return f"@{v:#X}"
 
 
 class ExtGenOperand(GenOperand):

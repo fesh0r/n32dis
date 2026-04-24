@@ -7,3 +7,7 @@ __pycache__/
 *.rif
 *.abs
 *.lib
+*.bin
+*.lst
+*.asm
+*.rom
