@@ -72,13 +72,13 @@ _MMUREG_STR: dict[int, str] = {
 
 def _short_off(value: int) -> str:
     if value:
-        return f"{value}"
+        return f"{value:#X}"
     return ""
 
 
 def _short_off_sign(value: int) -> str:
     if value:
-        return f"{value:+}"
+        return f"{value:+#X}"
     return ""
 
 
@@ -111,8 +111,8 @@ class UndError(DisError):
     @override
     def __str__(self) -> str:
         if self.msg:
-            return f"opcode:0x{self.op8:02X},pc:{self.pc},{self.msg}"
-        return f"opcode:0x{self.op8:02X},pc:{self.pc}"
+            return f"opcode:0x{self.op8:02X},pc:0x{self.pc:X},{self.msg}"
+        return f"opcode:0x{self.op8:02X},pc:0x{self.pc:X}"
 
 
 class MemError(DisError):
@@ -140,17 +140,21 @@ class GenIndex(NamedTuple):
 class DisN32:
     """N32 disassembler class."""
 
-    def __init__(self, memory: bytes) -> None:
+    def __init__(self, memory: bytes, base: int = 0) -> None:
         """Initialise DisN32, providing memory dump.
 
         :param memory: memory dump
         :type memory: bytes
+        :param base: base address of memory dump
+        :type base: int
         """
         self.memory: bytes = memory
+        self.base: int = base
         self.cfg_F: bool = True
         self.cfg_M: bool = False
         self.pc: int = 0
         self.offset: int = 0
+        self.debug: bool = False
 
     def disassemble(self, pc: int) -> "Opcode":
         """Disassemble single instuction at given address.
@@ -214,7 +218,11 @@ class DisN32:
         raise UndError(op8, self.pc, msg)
 
     def _byte(self) -> int:
-        val: int = self.memory[self.pc + self.offset]
+        msg: str
+        if self.pc < self.base or self.pc - self.base >= len(self.memory) - 1:
+            msg = f"PC outside memory:{self.pc:#X}"
+            raise MemError(msg)
+        val: int = self.memory[self.pc - self.base + self.offset]
         self.offset += 1
         return val
 
@@ -241,7 +249,7 @@ class DisN32:
                 index8: int = self._byte()
                 indexed[i] = GenIndex(index8 & 0b111, _INDEXSCALE_STR[m.gen & 0b11])
                 if index8 >> 3 in {19, 20, 28, 29, 30, 31}:
-                    msg = f"invalid basemode: {index8 >> 3}"
+                    msg = f"invalid basemode:{index8 >> 3}"
                     raise GenError(msg)
                 gen[i] = GenMode(index8 >> 3, m.size)
         for i, m in enumerate(gen):
@@ -287,6 +295,8 @@ class DisN32:
     def _decode0(self, op8: int) -> "Opcode":
         # format 0: cccc_1010
         op_cond: int = op8 >> 4 & 0b1111
+        if self.debug:
+            print(f"f0 cond:{op_cond:04b}")
         op_imp1: int = self._disp()
         inst: str = f"B{_COND_STR[op_cond]}"
         operands: list[Operand] = [PCDispOperand(op_imp1, self.pc)]
@@ -297,6 +307,8 @@ class DisN32:
         opcode: int = op8 >> 4 & 0b1111
         op_imp1: int
         op_imp2: int
+        if self.debug:
+            print(f"f1 opcode:{opcode:04b}")
         inst: str = ""
         operands: list[Operand] = []
         match opcode:
@@ -359,11 +371,13 @@ class DisN32:
         # format 2: gggg_gsss_sooo_11ii
         msg: str
         op16: int = op8 | self._byte() << 8
-        op_int: int = op16 >> 0 & 0b11
+        op_int: int = op16 & 0b11
         opcode: int = op16 >> 4 & 0b111
         op_short: int = op16 >> 7 & 0b1111
         op_gen1: int = op16 >> 11 & 0b11111
         op_imp1: int
+        if self.debug:
+            print(f"f2 opcode:{opcode:03b} int:{op_int:02b} short:{op_short} gen1:{op_gen1:05b}")
         if opcode in {2, 6} and op_short not in _PROCREG_STR:
             msg = f"invalid PROCREG in f2 opcode:{op_short:04b}"
             raise UndError(op8, self.pc, msg)
@@ -405,6 +419,8 @@ class DisN32:
         op_int: int = op16 & 0b11
         opcode: int = op16 >> 7 & 0b1111
         op_gen1: int = op16 >> 11 & 0b11111
+        if self.debug:
+            print(f"f3 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b}")
         if opcode in {0x1, 0x3, 0x5, 0x7, 0x8, 0x9, 0xB, 0xD, 0xF}:
             msg = f"invalid f3 opcode:{opcode:04b}"
             raise UndError(op8, self.pc, msg)
@@ -442,6 +458,8 @@ class DisN32:
         opcode: int = op16 >> 2 & 0b1111
         op_gen2: int = op16 >> 6 & 0b11111
         op_gen1: int = op16 >> 11 & 0b11111
+        if self.debug:
+            print(f"f4 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode == 0x9 and op_int != 0b11:
             msg = f"invalid size in f4 opcode:{op_int:02b}"
             raise UndError(op8, self.pc, msg)
@@ -485,11 +503,16 @@ class DisN32:
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
         op_short: int = op24 >> 15 & 0b1111
+        if self.debug:
+            print(f"f5 opcode:{opcode:04b} int:{op_int:02b} short:{op_short:04b}")
         if op24 & 0b1111_1000_0100_0000_0000_0000:
             msg = "invalid fixed bits in f5 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode > 3:
             msg = f"invalid f5 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
+        if op_int == 0b10:
+            msg = "invalid size in f5 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode != 2:
             if op_short & 0b1100 == 0b1000:
@@ -526,10 +549,15 @@ class DisN32:
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
-        op_gen2: int = op24 >> 15 & 0b11111
+        op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
+        if self.debug:
+            print(f"f6 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode in {0x4, 0xA}:
             msg = f"invalid f6 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
+        if op_int == 0b10:
+            msg = "invalid size in f6 opcode"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -577,11 +605,16 @@ class DisN32:
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
-        op_gen2: int = op24 >> 15 & 0b11111
+        op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
         op_imp1: int
+        if self.debug:
+            print(f"f7 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode == 0xA:
             msg = f"invalid f7 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
+        if op_int == 0b10:
+            msg = "invalid size in f7 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x4, 0x5} and op_int != 0b00:
             msg = f"invalid size in f7 opcode:{op_int:02b}"
@@ -651,14 +684,19 @@ class DisN32:
         # format 8: gggg_gggg_ggrr_roii_oo10_1110
         msg: str
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
-        opcode: int = op24 >> 8 & 0b100 | op24 >> 6 & 0b011
+        opcode: int = op24 >> 6 & 0b011 | op24 >> 8 & 0b100
         op_int: int = op24 >> 8 & 0b11
         op_reg: int = op24 >> 11 & 0b111
         op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
         op_imp1: int
+        if self.debug:
+            print(f"f8 opcode:{opcode:03b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b} reg:{op_reg:03b}")
         if opcode == 0x7:
             msg = f"invalid f8 opcode:{opcode:03b}"
+            raise UndError(op8, self.pc, msg)
+        if op_int == 0b10:
+            msg = "invalid size in f8 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode == 0x6 and op_reg not in {0b001, 0b011}:
             msg = f"invalid reg in f8 opcode:{op_reg:03b}"
@@ -710,10 +748,15 @@ class DisN32:
         op_int: int = op24 >> 8 & 0b11
         op_flt: int = op24 >> 10 & 0b1
         opcode: int = op24 >> 11 & 0b111
-        op_gen2: int = op24 >> 15 & 0b11111
+        op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
+        if self.debug:
+            print(f"f9 opcode:{opcode:03b} int:{op_int:02b} flt:{op_flt:01b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if not self.cfg_F:
             msg = "F not set in f9 opcode"
+            raise UndError(op8, self.pc, msg)
+        if opcode != 0x2 and op_int == 0b10:
+            msg = "invalid size in f9 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode == 0x1 and op_gen2 != 0b00000:
             msg = f"invalid gen2 in f9 opcode:{op_gen2:05b}"
@@ -775,6 +818,8 @@ class DisN32:
     def _decode10(self, op8: int) -> "Opcode":
         # format 10: 0111_1110
         msg: str
+        if self.debug:
+            print("f10 opcode")
         msg = "f10 opcode"
         raise UndError(op8, self.pc, msg)
 
@@ -784,8 +829,10 @@ class DisN32:
         op24: int = op8 | self._byte() << 8 | self._byte() << 16
         op_flt: int = op24 >> 8 & 0b1
         opcode: int = op24 >> 10 & 0b1111
-        op_gen2: int = op24 >> 15 & 0b11111
+        op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
+        if self.debug:
+            print(f"f11 opcode:{opcode:04b} flt:{op_flt:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if not self.cfg_F:
             msg = "F not set in f11 opcode"
             raise UndError(op8, self.pc, msg)
@@ -823,12 +870,16 @@ class DisN32:
     def _decode12(self, op8: int) -> "Opcode":
         # format 12: 1111_1110
         msg: str
+        if self.debug:
+            print("f12 opcode")
         msg = "f12 opcode"
         raise UndError(op8, self.pc, msg)
 
     def _decode13(self, op8: int) -> "Opcode":
         # format 13: 1001_1110
         msg: str
+        if self.debug:
+            print("f13 opcode")
         msg = "f13 opcode"
         raise UndError(op8, self.pc, msg)
 
@@ -839,12 +890,17 @@ class DisN32:
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
         op_short: int = op24 >> 15 & 0b1111
-        op_gen1: int = op24 >> 19 & 0xB11111
+        op_gen1: int = op24 >> 19 & 0b11111
+        if self.debug:
+            print(f"f14 opcode:{opcode:04b} int:{op_int:02b} short:{op_short:04b} gen1:{op_gen1:05b}")
         if not self.cfg_M:
             msg = "M not set in f14 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode > 3:
             msg = f"invalid f14 opcode:{opcode:04b}"
+            raise UndError(op8, self.pc, msg)
+        if op_int == 0b10:
+            msg = "invalid size in f14 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x0, 0x1} and op_short != 0:
             msg = f"invalid short in f14 opcode:{op_short:04b}"
@@ -880,24 +936,32 @@ class DisN32:
         # format 15: nnn1_0110
         msg: str
         op_form: int = op8 >> 5 & 0b111
+        if self.debug:
+            print(f"f15 opcode form:{op_form:03b}")
         msg = f"f15 opcode:{op_form:03b}"
         raise UndError(op8, self.pc, msg)
 
     def _decode16(self, op8: int) -> "Opcode":
         # format 16: 0101_1110
         msg: str
+        if self.debug:
+            print("f16 opcode")
         msg = "f16 opcode"
         raise UndError(op8, self.pc, msg)
 
     def _decode17(self, op8: int) -> "Opcode":
         # format 17: 1101_1110
         msg: str
+        if self.debug:
+            print("f17 opcode")
         msg = "f17 opcode"
         raise UndError(op8, self.pc, msg)
 
     def _decode18(self, op8: int) -> "Opcode":
         # format 18: 1000_1110
         msg: str
+        if self.debug:
+            print("f18 opcode")
         msg = "f18 opcode"
         raise UndError(op8, self.pc, msg)
 
@@ -905,6 +969,8 @@ class DisN32:
         # format 19: xxx0_0110
         msg: str
         op_ignored: int = op8 >> 5 & 0b111
+        if self.debug:
+            print(f"f19 opcode ign:{op_ignored:03b}")
         msg = f"f19 opcode:{op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
 
@@ -928,7 +994,7 @@ class Opcode:
     def __str__(self) -> str:
         if self.operands:
             operands: str = ", ".join([str(i) for i in self.operands])
-            return f"{self.inst:7} {operands}"
+            return f"{self.inst:7} {operands}".replace("0X", "0x")
         return self.inst
 
 
@@ -945,7 +1011,7 @@ class Operand:
 
     @override
     def __str__(self) -> str:
-        return str(self.value)
+        return f"{self.value:#X}"
 
 
 class PCDispOperand(Operand):
@@ -961,10 +1027,14 @@ class PCDispOperand(Operand):
         """
         super().__init__(value)
         self.pc: int = pc
+        self.pc_rel: bool = False
 
     @override
     def __str__(self) -> str:
-        return f"*{_short_off_sign(self.value)}"
+        if self.pc_rel:
+            return f"*{_short_off_sign(self.value)}"
+        v: int = self.pc + self.value
+        return f"{v:#X}"
 
 
 class RegListOperand(Operand):
@@ -1173,7 +1243,7 @@ class RegRelGenOperand(RegGenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"{self.offset}(R{self.value})"
+        return f"{_short_off(self.offset)}(R{self.value})"
 
 
 class MemRelGenOperand(GenOperand):
@@ -1206,7 +1276,7 @@ class ImmGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"0x{self.value:X}"
+        return f"={self.value:#X}"
 
 
 class AbsGenOperand(GenOperand):
@@ -1214,7 +1284,7 @@ class AbsGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"@{self.value}"
+        return f"@{self.value:#X}"
 
 
 class ExtGenOperand(GenOperand):
@@ -1235,9 +1305,7 @@ class ExtGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        if self.offset:
-            return f"EXT({self.value}){self.offset:+}"
-        return f"EXT({self.value})"
+        return f"EXT({self.value:#X}){_short_off_sign(self.offset)}"
 
 
 class TOSGenOperand(GenOperand):
@@ -1294,10 +1362,14 @@ class PCGenOperand(GenOperand):
         super().__init__(size, 3)
         self.offset: int = offset
         self.pc: int = pc
+        self.pc_rel: bool = False
 
     @override
     def __str__(self) -> str:
-        return f"*{_short_off_sign(self.offset)}"
+        if self.pc_rel:
+            return f"*{_short_off_sign(self.offset)}"
+        v: int = self.pc + self.offset
+        return f"{v:#X}"
 
 
 class IndexGenOperand(GenOperand):
