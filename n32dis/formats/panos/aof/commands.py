@@ -550,6 +550,8 @@ class LinkCmd(BaseCmd):
         if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
             details += f" area:{self.area_tag}"
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
+            assert self.module is not None
+            assert self.symbol is not None
             details += f" symbol:{full_sym(self.module, self.symbol)}"
         if self.mode != LinkType.GCODE:
             details += f" offset:{self.offset}"
@@ -686,6 +688,8 @@ class RelocCmd(BaseCmd):
         if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
             details += f" area:{self.area_tag}"
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
+            assert self.module is not None
+            assert self.symbol is not None
             details += f" symbol:{full_sym(self.module, self.symbol)}"
         if self.mode != LinkType.GCODE:
             details += f" offset:{self.offset}"
@@ -836,6 +840,8 @@ class SBCmd(BaseCmd):
         if self.mode == SBType.AREA:
             details += f" area:{self.area_tag}"
         if self.mode == SBType.SYMBOL:
+            assert self.module is not None
+            assert self.symbol is not None
             details += f" symbol:{full_sym(self.module, self.symbol)}"
         details += f" offset:{self.offset}"
         return f"{self._cls()} type:{self.mode.name}{details}"

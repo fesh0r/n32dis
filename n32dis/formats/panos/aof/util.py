@@ -9,7 +9,7 @@ class AOFError(Error):
     """Exception for aof file format errors."""
 
 
-def full_sym(module: str | None, symbol: str | None) -> str:
+def full_sym(module: str, symbol: str) -> str:
     """Convert module and symbol to full symbol name.
 
     :param module: module name
