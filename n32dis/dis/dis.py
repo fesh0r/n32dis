@@ -55,7 +55,7 @@ class Dis:
         self.base: int = base
         self.pc: int = 0
         self.offset: int = 0
-        self.pc_rel: bool = True
+        self.pc_rel: bool = False
         self.debug: bool = False
 
     def _byte(self) -> int:

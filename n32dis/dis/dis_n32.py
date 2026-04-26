@@ -79,6 +79,10 @@ def _short_off_sign(value: int) -> str:
     return ""
 
 
+def _short_off_pc(value: int) -> str:
+    return _short_off_sign(value).replace("+", " + ").replace("-", " - ")
+
+
 class GenError(DisError):
     """Invalid gen operand exception."""
 
@@ -276,7 +280,7 @@ class DisN32(Dis):
             case 0x2:
                 op_imp1 = self._disp()
                 inst = "CXP"
-                operands = [Operand(self, op_imp1)]
+                operands = [ExternalOperand(self, op_imp1)]
             case 0x3:
                 op_imp1 = self._disp()
                 inst = "RXP"
@@ -341,10 +345,10 @@ class DisN32(Dis):
         match opcode:
             case 0:
                 inst = f"ADDQ{s}"
-                operands = [Operand(self, sign_extend4(op_short)), gen[0]]
+                operands = [QuickOperand(self, sign_extend4(op_short)), gen[0]]
             case 1:
                 inst = f"CMPQ{s}"
-                operands = [Operand(self, sign_extend4(op_short)), gen[0]]
+                operands = [QuickOperand(self, sign_extend4(op_short)), gen[0]]
             case 2:
                 inst = f"SPR{s}"
                 operands = [ProcRegOperand(self, op_short), gen[0]]
@@ -354,10 +358,10 @@ class DisN32(Dis):
             case 4:
                 op_imp1 = self._disp()
                 inst = f"ACB{s}"
-                operands = [Operand(self, sign_extend4(op_short)), gen[0], PCDispOperand(self, op_imp1)]
+                operands = [QuickOperand(self, sign_extend4(op_short)), gen[0], PCDispOperand(self, op_imp1)]
             case 5:
                 inst = f"MOVQ{s}"
-                operands = [Operand(self, sign_extend4(op_short)), gen[0]]
+                operands = [QuickOperand(self, sign_extend4(op_short)), gen[0]]
             case 6:
                 inst = f"LPR{s}"
                 operands = [ProcRegOperand(self, op_short), gen[0]]
@@ -928,6 +932,22 @@ class DisN32(Dis):
         raise UndError(op8, self.pc, msg)
 
 
+class QuickOperand(Operand):
+    """Quick Operand class."""
+
+    @override
+    def __str__(self) -> str:
+        return f"={self.value}"
+
+
+class ExternalOperand(Operand):
+    """External Operand class."""
+
+    @override
+    def __str__(self) -> str:
+        return f"EXTERNAL({self.value})"
+
+
 class PCDispOperand(Operand):
     """PCDisp Operand class."""
 
@@ -938,8 +958,6 @@ class PCDispOperand(Operand):
         :type dis: Dis
         :param value: operand value
         :type value: int
-        :param pc: pc at instruction
-        :type pc: int
         """
         super().__init__(dis, value)
         self.pc: int = self.dis.pc
@@ -947,7 +965,7 @@ class PCDispOperand(Operand):
     @override
     def __str__(self) -> str:
         if self.dis.pc_rel:
-            return f"*{_short_off_sign(self.value)}"
+            return f"${_short_off_pc(self.value)}"
         v: int = self.pc + self.value
         return f"{v:#X}"
 
@@ -1335,7 +1353,7 @@ class PCGenOperand(GenOperand):
     @override
     def __str__(self) -> str:
         if self.dis.pc_rel:
-            return f"*{_short_off_sign(self.offset)}"
+            return f"${_short_off_pc(self.offset)}"
         v: int = self.pc + self.offset
         return f"{v:#X}"
 
