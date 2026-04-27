@@ -1,6 +1,7 @@
 """Disassembler base classes."""
 
-from typing import Final, override
+from abc import ABC, abstractmethod
+from typing import override
 
 
 class Error(Exception):
@@ -40,31 +41,93 @@ class MemError(DisError):
     """Invalid memory read exception."""
 
 
+class DisDataABC(ABC):
+    """DisData abstract base class."""
+
+    @abstractmethod
+    def fetch_byte(self, addr: int) -> int:
+        """Fetch single byte of data.
+
+        :param addr: addr to read
+        :type addr: int
+        :return: data at address
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def fetch_bytes(self, addr: int, count: int) -> bytes:
+        """Fetch range of bytes of data.
+
+        :param addr: addr to start read
+        :type addr: int
+        :param count: count of bytes to read
+        :type count: int
+        :return: data at address
+        :rtype: bytes
+        """
+        ...
+
+
 class Dis:
     """Disassembler base class."""
 
-    def __init__(self, memory: bytes, base: int = 0) -> None:
+    def __init__(self, dc: DisDataABC) -> None:
         """Initialise DisN32, providing memory dump.
 
-        :param memory: memory dump
-        :type memory: bytes
-        :param base: base address of memory dump
-        :type base: int
+        :param dc: instance of DisDataABC providing data
+        :type dc: DisDataABC
         """
-        self.memory: bytes = memory
-        self.base: int = base
+        self.dc: DisDataABC = dc
         self.pc: int = 0
         self.offset: int = 0
         self.pc_rel: bool = False
         self.debug: bool = False
 
-    def _byte(self) -> int:
+    def fetch_byte(self) -> int:
+        """Fetch single byte of data and increment current offset from pc.
+
+        :return: data at pc
+        :rtype: int
+        """
         msg: str
-        if self.pc < self.base or self.pc - self.base >= len(self.memory) - 1:
-            msg = f"PC outside memory:{self.pc:#X}"
-            raise MemError(msg)
-        val: int = self.memory[self.pc - self.base + self.offset]
+        try:
+            val: int = self.dc.fetch_byte(self.pc + self.offset)
+        except IndexError as exc:
+            msg = f"PC outside memory:{self.pc + self.offset:#X}"
+            raise MemError(msg) from exc
         self.offset += 1
+        return val
+
+    def fetch_bytes(self, count: int) -> bytes:
+        """Fetch range of bytes of data and increment current offset from pc.
+
+        :param count: count of bytes to read
+        :type count: int
+        :return: data for opcode
+        :rtype: bytes
+        """
+        msg: str
+        try:
+            val: bytes = self.dc.fetch_bytes(self.pc + self.offset, count)
+        except IndexError as exc:
+            msg = f"PC outside memory:{self.pc + self.offset:#X}:{self.pc + self.offset + count:#X}"
+            raise MemError(msg) from exc
+        self.offset += count
+        return val
+
+    def opcode_bytes(self) -> bytes:
+        """Fetch bytes of current opcode.
+
+        :return: data for opcode
+        :rtype: bytes
+        """
+        msg: str
+        try:
+            val: bytes = self.dc.fetch_bytes(self.pc, self.offset)
+        except IndexError as exc:
+            msg = f"PC outside memory:{self.pc:#X}:{self.pc + self.offset:#X}"
+            raise MemError(msg) from exc
         return val
 
 
@@ -86,6 +149,7 @@ class Opcode:
         self.dis: Dis = dis
         self.pc: int = self.dis.pc
         self.size: int = self.dis.offset
+        self.data: bytes = self.dis.opcode_bytes()
 
     @override
     def __str__(self) -> str:

@@ -3,7 +3,7 @@
 import struct
 from typing import NamedTuple, cast, override
 
-from n32dis.dis.dis import Dis, DisError, Opcode, Operand, UndError
+from n32dis.dis.dis import Dis, DisDataABC, DisError, Opcode, Operand, UndError
 from n32dis.util import sign_extend4, sign_extend7, sign_extend14, sign_extend30
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
@@ -104,15 +104,13 @@ class GenIndex(NamedTuple):
 class DisN32(Dis):
     """N32 disassembler class."""
 
-    def __init__(self, memory: bytes, base: int = 0) -> None:
+    def __init__(self, dc: DisDataABC) -> None:
         """Initialise DisN32, providing memory dump.
 
-        :param memory: memory dump
-        :type memory: bytes
-        :param base: base address of memory dump
-        :type base: int
+        :param dc: instance of DisDataABC providing data
+        :type dc: DisDataABC
         """
-        super().__init__(memory, base)
+        super().__init__(dc)
         self.cfg_F: bool = True
         self.cfg_M: bool = False
 
@@ -124,7 +122,7 @@ class DisN32(Dis):
         """
         self.pc: int = pc
         self.offset: int = 0
-        op8: int = self._byte()
+        op8: int = self.fetch_byte()
         if op8 & 0b11 != 0b10:
             if op8 & 0b0111_1100 == 0b0111_1100:
                 return self._decode3(op8)
@@ -178,12 +176,12 @@ class DisN32(Dis):
         raise UndError(op8, self.pc, msg)
 
     def _disp(self) -> int:
-        byte0: int = self._byte()
+        byte0: int = self.fetch_byte()
         if byte0 & 0b1000_0000:
-            byte1: int = self._byte()
+            byte1: int = self.fetch_byte()
             if byte0 & 0b0100_0000:
-                byte2: int = self._byte()
-                byte3: int = self._byte()
+                byte2: int = self.fetch_byte()
+                byte3: int = self.fetch_byte()
                 return sign_extend30((byte0 & 0b0011_1111) << 24 | byte1 << 16 | byte2 << 8 | byte3)
             return sign_extend14((byte0 & 0b0011_1111) << 8 | byte1)
         return sign_extend7(byte0 & 0b0111_1111)
@@ -197,7 +195,7 @@ class DisN32(Dis):
         disp2: int
         for i, m in enumerate(gen):
             if m.gen >= 28:
-                index8: int = self._byte()
+                index8: int = self.fetch_byte()
                 indexed[i] = GenIndex(index8 & 0b111, _INDEXSCALE_STR[m.gen & 0b11])
                 if index8 >> 3 in {19, 20, 28, 29, 30, 31}:
                     msg = f"invalid basemode:{index8 >> 3}"
@@ -221,7 +219,7 @@ class DisN32(Dis):
                 msg = "reserved mode"
                 raise GenError(msg)
             elif m.gen == 20:
-                b: bytes = bytes([self._byte() for _ in range(_REG_SIZE[m.size])])
+                b: bytes = self.fetch_bytes(_REG_SIZE[m.size])
                 vi: int
                 if m.size in {"F", "L"}:
                     vi = int.from_bytes(b)
@@ -292,20 +290,20 @@ class DisN32(Dis):
             case 0x5:
                 inst = "RETI"
             case 0x6:
-                op_imp1 = self._byte()
+                op_imp1 = self.fetch_byte()
                 inst = "SAVE"
                 operands = [RegListOperand(self, op_imp1)]
             case 0x7:
-                op_imp1 = self._byte()
+                op_imp1 = self.fetch_byte()
                 inst = "RESTORE"
                 operands = [RegListROperand(self, op_imp1)]
             case 0x8:
-                op_imp1 = self._byte()
+                op_imp1 = self.fetch_byte()
                 op_imp2 = self._disp()
                 inst = "ENTER"
                 operands = [RegListOperand(self, op_imp1), Operand(self, op_imp2)]
             case 0x9:
-                op_imp1 = self._byte()
+                op_imp1 = self.fetch_byte()
                 inst = "EXIT"
                 operands = [RegListROperand(self, op_imp1)]
             case 0xA:
@@ -327,7 +325,8 @@ class DisN32(Dis):
     def _decode2(self, op8: int) -> "Opcode":
         # format 2: gggg_gsss_sooo_11ii
         msg: str
-        op16: int = op8 | self._byte() << 8
+        byte1: int = self.fetch_byte()
+        op16: int = op8 | byte1 << 8
         op_int: int = op16 & 0b11
         opcode: int = op16 >> 4 & 0b111
         op_short: int = op16 >> 7 & 0b1111
@@ -372,7 +371,8 @@ class DisN32(Dis):
     def _decode3(self, op8: int) -> "Opcode":
         # format 3: gggg_gooo_o111_11ii
         msg: str
-        op16: int = op8 | self._byte() << 8
+        byte1: int = self.fetch_byte()
+        op16: int = op8 | byte1 << 8
         op_int: int = op16 & 0b11
         opcode: int = op16 >> 7 & 0b1111
         op_gen1: int = op16 >> 11 & 0b11111
@@ -410,7 +410,8 @@ class DisN32(Dis):
     def _decode4(self, op8: int) -> "Opcode":
         # format 4: gggg_gggg_ggoo_ooii
         msg: str
-        op16: int = op8 | self._byte() << 8
+        byte1: int = self.fetch_byte()
+        op16: int = op8 | byte1 << 8
         op_int: int = op16 & 0b11
         opcode: int = op16 >> 2 & 0b1111
         op_gen2: int = op16 >> 6 & 0b11111
@@ -456,7 +457,9 @@ class DisN32(Dis):
     def _decode5(self, op8: int) -> "Opcode":
         # format 5: 0000_0sss_s0oo_ooii_0000_1110
         msg: str
-        op24: int = op8 | self._byte() << 8 | self._byte() << 16
+        byte1: int = self.fetch_byte()
+        byte2: int = self.fetch_byte()
+        op24: int = op8 | byte1 << 8 | byte2 << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
         op_short: int = op24 >> 15 & 0b1111
@@ -503,7 +506,9 @@ class DisN32(Dis):
     def _decode6(self, op8: int) -> "Opcode":
         # format 6: gggg_gggg_ggoo_ooii_0100_1110
         msg: str
-        op24: int = op8 | self._byte() << 8 | self._byte() << 16
+        byte1: int = self.fetch_byte()
+        byte2: int = self.fetch_byte()
+        op24: int = op8 | byte1 << 8 | byte2 << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
         op_gen2: int = op24 >> 14 & 0b11111
@@ -559,7 +564,9 @@ class DisN32(Dis):
     def _decode7(self, op8: int) -> "Opcode":
         # format 7: gggg_gggg_ggoo_ooii_1100_1110
         msg: str
-        op24: int = op8 | self._byte() << 8 | self._byte() << 16
+        byte1: int = self.fetch_byte()
+        byte2: int = self.fetch_byte()
+        op24: int = op8 | byte1 << 8 | byte2 << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
         op_gen2: int = op24 >> 14 & 0b11111
@@ -602,12 +609,12 @@ class DisN32(Dis):
                 inst = f"CMPM{s}"
                 operands.append(Operand(self, op_imp1 // _REG_SIZE[s] + 1))
             case 0x2:
-                op_imp1 = self._byte()
+                op_imp1 = self.fetch_byte()
                 inst = f"INSS{s}"
                 operands.append(Operand(self, op_imp1 >> 5))
                 operands.append(Operand(self, op_imp1 & 0b11111 + 1))
             case 0x3:
-                op_imp1 = self._byte()
+                op_imp1 = self.fetch_byte()
                 inst = f"EXTS{s}"
                 operands.append(Operand(self, op_imp1 >> 5))
                 operands.append(Operand(self, op_imp1 & 0b11111 + 1))
@@ -640,7 +647,9 @@ class DisN32(Dis):
     def _decode8(self, op8: int) -> "Opcode":
         # format 8: gggg_gggg_ggrr_roii_oo10_1110
         msg: str
-        op24: int = op8 | self._byte() << 8 | self._byte() << 16
+        byte1: int = self.fetch_byte()
+        byte2: int = self.fetch_byte()
+        op24: int = op8 | byte1 << 8 | byte2 << 16
         opcode: int = op24 >> 6 & 0b011 | op24 >> 8 & 0b100
         op_int: int = op24 >> 8 & 0b11
         op_reg: int = op24 >> 11 & 0b111
@@ -701,7 +710,9 @@ class DisN32(Dis):
     def _decode9(self, op8: int) -> "Opcode":
         # format 9: gggg_gggg_ggoo_ofii_0011_1110
         msg: str
-        op24: int = op8 | self._byte() << 8 | self._byte() << 16
+        byte1: int = self.fetch_byte()
+        byte2: int = self.fetch_byte()
+        op24: int = op8 | byte1 << 8 | byte2 << 16
         op_int: int = op24 >> 8 & 0b11
         op_flt: int = op24 >> 10 & 0b1
         opcode: int = op24 >> 11 & 0b111
@@ -783,7 +794,9 @@ class DisN32(Dis):
     def _decode11(self, op8: int) -> "Opcode":
         # format 11: gggg_gggg_ggoo_oo0f_1011_1110
         msg: str
-        op24: int = op8 | self._byte() << 8 | self._byte() << 16
+        byte1: int = self.fetch_byte()
+        byte2: int = self.fetch_byte()
+        op24: int = op8 | byte1 << 8 | byte2 << 16
         op_flt: int = op24 >> 8 & 0b1
         opcode: int = op24 >> 10 & 0b1111
         op_gen2: int = op24 >> 14 & 0b11111
@@ -843,7 +856,9 @@ class DisN32(Dis):
     def _decode14(self, op8: int) -> "Opcode":
         # format 14: gggg_gsss_s0oo_ooii_0001_1110
         msg: str
-        op24: int = op8 | self._byte() << 8 | self._byte() << 16
+        byte1: int = self.fetch_byte()
+        byte2: int = self.fetch_byte()
+        op24: int = op8 | byte1 << 8 | byte2 << 16
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
         op_short: int = op24 >> 15 & 0b1111

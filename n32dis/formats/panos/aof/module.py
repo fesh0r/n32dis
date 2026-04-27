@@ -7,6 +7,7 @@ from operator import attrgetter
 from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
+from n32dis.dis.dis import DisDataABC
 
 from .commands import (
     AreaCmd,
@@ -43,7 +44,7 @@ class TypeFlag(enum.IntFlag, boundary=enum.STRICT):
     RELOC = enum.auto()
 
 
-class Module:
+class Module(DisDataABC):
     """Class implementing single :class:`Module` of aof file."""
 
     # build mapping of command byte to class
@@ -145,19 +146,6 @@ class Module:
         if equate not in self.equates[offset]:
             self.equates[offset].append(equate)
 
-    def parse(self) -> None:
-        """Parse all commands from command list in module.
-
-        Will throw an exception if module already parsed.
-        """
-        if self.parsed:
-            msg: str = "Already parsed"
-            raise AOFError(msg)
-        self._process_header()
-        self._process_areas()
-        self._process_full()
-        self.parsed = True
-
     def area_address(self, addr: int) -> "tuple[Area, int]":
         """Return tuple of Area and offset for given absolute address.
 
@@ -172,13 +160,61 @@ class Module:
             raise AOFError(msg)
         if addr < 0 or addr > len(self.data):
             msg = "Address outside of module"
-            raise AOFError(msg)
+            raise IndexError(msg)
         for area_tag in self.area_order:
             area: Area = self.areas[area_tag]
             if area.size > 0 and area.base <= addr < area.base + area.size:
                 return area, addr - area.base
         msg = "Area not found for address"
         raise AOFError(msg)
+
+    @override
+    def fetch_byte(self, addr: int) -> int:
+        """Fetch single byte of module data.
+
+        :param addr: addr to read
+        :type addr: int
+        :return: data at address
+        :rtype: int
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        return self.data[addr]
+
+    @override
+    def fetch_bytes(self, addr: int, count: int) -> bytes:
+        """Fetch range of bytes of module data.
+
+        :param addr: addr to start read
+        :type addr: int
+        :param count: count of bytes to read
+        :type count: int
+        :return: data at address
+        :rtype: bytes
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        if addr + count > len(self.data):
+            msg = "Past end of data"
+            raise IndexError(msg)
+        return bytes(self.data[addr : addr + count])
+
+    def parse(self) -> None:
+        """Parse all commands from command list in module.
+
+        Will throw an exception if module already parsed.
+        """
+        if self.parsed:
+            msg: str = "Already parsed"
+            raise AOFError(msg)
+        self._process_header()
+        self._process_areas()
+        self._process_full()
+        self.parsed = True
 
     def _process_header(self) -> None:
         seen_header: bool = False
