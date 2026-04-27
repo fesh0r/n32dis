@@ -113,6 +113,9 @@ class Dis:
         except IndexError as exc:
             msg = f"PC outside memory:{self.pc + self.offset:#X}:{self.pc + self.offset + count:#X}"
             raise MemError(msg) from exc
+        if len(val) < count:
+            msg = f"PC outside memory:{self.pc + self.offset:#X}:{self.pc + self.offset + count:#X}"
+            raise MemError(msg)
         self.offset += count
         return val
 

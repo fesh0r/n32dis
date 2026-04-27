@@ -198,10 +198,8 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        if addr + count > len(self.data):
-            msg = "Past end of data"
-            raise IndexError(msg)
-        return bytes(self.data[addr : addr + count])
+        assert isinstance(self.data, bytes)
+        return self.data[addr : addr + count]
 
     def parse(self) -> None:
         """Parse all commands from command list in module.
