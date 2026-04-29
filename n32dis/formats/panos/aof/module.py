@@ -3,6 +3,7 @@
 import datetime as dt
 import enum
 from collections import defaultdict
+from copy import deepcopy
 from operator import attrgetter
 from typing import ClassVar, override
 
@@ -82,6 +83,8 @@ class Module(DisDataABC):
         """When True command list of module has already been parsed."""
         self.symbols: dict[str, BaseSymbol] = {}
         """Dict of symbols in module, keyed by symbol name."""
+        self.labels: dict[int, list[str]] = {}
+        """Dict of labels in module, keyed by full address."""
         self.linktable: dict[int, BaseLink] = {}
         """Dict of linktable entries in module, keyed by external number."""
         self.sb: BaseSB | None = None
@@ -169,8 +172,61 @@ class Module(DisDataABC):
         raise AOFError(msg)
 
     @override
-    def fetch_byte(self, addr: int) -> int:
-        """Fetch single byte of module data.
+    def get_base(self) -> int:
+        """Get base address of data.
+
+        :return: base address
+        :rtype: int
+        """
+        return 0
+
+    @override
+    def get_length(self) -> int:
+        """Get length of data.
+
+        :return: data length
+        :rtype: int
+        """
+        return len(self.data)
+
+    @override
+    def get_entry_points(self) -> list[int]:
+        """Get list of entry points.
+
+        :return: list of entry points
+        :rtype: list[int]
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        entries: set[int] = set()
+        if self.code_area is not None:
+            if self.code_area.entry is not None:
+                entries.add(self.code_area.entry + self.code_area.base)
+            if self.code_area.handler is not None:
+                entries.add(self.code_area.handler + self.code_area.base)
+            for v in self.code_area.symbols.values():
+                if isinstance(v, CodeSymbol):
+                    entries.add(v.offset + v.area.base)
+        return list(entries)
+
+    @override
+    def get_labels(self) -> dict[int, list[str]]:
+        """Get dict of labels.
+
+        :return: dict of labels
+        :rtpe: dict[int, list[str]]
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        return deepcopy(self.labels)
+
+    @override
+    def get_byte(self, addr: int) -> int:
+        """Get single byte of module data.
 
         :param addr: addr to read
         :type addr: int
@@ -184,8 +240,8 @@ class Module(DisDataABC):
         return self.data[addr]
 
     @override
-    def fetch_bytes(self, addr: int, count: int) -> bytes:
-        """Fetch range of bytes of module data.
+    def get_bytes(self, addr: int, count: int) -> bytes:
+        """Get range of bytes of module data.
 
         :param addr: addr to start read
         :type addr: int
@@ -340,6 +396,9 @@ class Module(DisDataABC):
                     cur_offset += 4
                 case _:
                     pass
+        for a in self.areas.values():
+            for k, v in a.labels.items():
+                self.labels[k + a.base] = v
         self.data = bytes(self.data)
 
     def _store(self, area: "Area", data: bytes, offset: int, type_: TypeFlag | None = None) -> None:

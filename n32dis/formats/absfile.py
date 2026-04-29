@@ -58,8 +58,44 @@ class ABSFile(DisDataABC):
         self.entry: int = entry
 
     @override
-    def fetch_byte(self, addr: int) -> int:
-        """Fetch single byte of data.
+    def get_base(self) -> int:
+        """Get base address of data.
+
+        :return: base address
+        :rtype: int
+        """
+        return self.base
+
+    @override
+    def get_length(self) -> int:
+        """Get length of data.
+
+        :return: data length
+        :rtype: int
+        """
+        return len(self.data)
+
+    @override
+    def get_entry_points(self) -> list[int]:
+        """Get list of entry points.
+
+        :return: list of entry points
+        :rtype: list[int]
+        """
+        return [self.entry]
+
+    @override
+    def get_labels(self) -> dict[int, list[str]]:
+        """Get dict of labels.
+
+        :return: dict of labels
+        :rtpe: dict[int, list[str]]
+        """
+        return {self.entry: ["entry_"]}
+
+    @override
+    def get_byte(self, addr: int) -> int:
+        """Get single byte of data.
 
         :param addr: addr to read
         :type addr: int
@@ -70,8 +106,8 @@ class ABSFile(DisDataABC):
         return self.data[offset]
 
     @override
-    def fetch_bytes(self, addr: int, count: int) -> bytes:
-        """Fetch range of bytes of data.
+    def get_bytes(self, addr: int, count: int) -> bytes:
+        """Get range of bytes of data.
 
         :param addr: addr to start read
         :type addr: int
