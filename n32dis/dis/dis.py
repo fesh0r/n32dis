@@ -121,15 +121,6 @@ class CfABC(ABC):
         """
         ...
 
-    @abstractmethod
-    def get_bytes(self) -> bytes:
-        """Get bytes for classification.
-
-        :return: data bytes
-        :rtype: bytes
-        """
-        ...
-
 
 class Dis:
     """Disassembler base class."""
@@ -143,7 +134,6 @@ class Dis:
         self.dc: DisDataABC = dc
         self.pc: int = 0
         self.offset: int = 0
-        self.pc_rel: bool = False
         self.debug: bool = False
 
     def get_byte(self, address: int) -> int:
@@ -209,21 +199,19 @@ class Dis:
 class Opcode(CfABC):
     """Base Opcode class."""
 
-    def __init__(self, dis: Dis, inst: str, operands: "list[Operand]") -> None:
+    def __init__(self, length: int, inst: str, operands: "list[Operand]") -> None:
         """Initialise Opcode.
 
-        :param dis: parent disassembler
-        :type dis: Dis
+        :param length: length of instruction in bytes
+        :type length: int
         :param inst: instruction
         :param inst: str
         :param operands: operands
         :param operands: list[BaseOperand]
         """
-        self.dis: Dis = dis
         self.inst: str = inst
         self.operands: list[Operand] = operands
-        self.address: int = self.dis.pc
-        self._length: int = self.dis.offset
+        self._length: int = length
 
     @override
     def get_length(self) -> int:
@@ -233,15 +221,6 @@ class Opcode(CfABC):
         :rtype: int
         """
         return self._length
-
-    @override
-    def get_bytes(self) -> bytes:
-        """Get bytes for classification.
-
-        :return: data bytes
-        :rtype: bytes
-        """
-        return self.dis.get_bytes(self.address, self._length)
 
     @override
     def __str__(self) -> str:
@@ -254,15 +233,12 @@ class Opcode(CfABC):
 class Operand:
     """Base Operand class."""
 
-    def __init__(self, dis: Dis, value: int) -> None:
+    def __init__(self, value: int) -> None:
         """Initialise Operand class.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param value: operand value
         :type value: int
         """
-        self.dis: Dis = dis
         self.value: int = value
 
     @override
@@ -273,19 +249,13 @@ class Operand:
 class DataCf(CfABC):
     """Data Cf base class."""
 
-    def __init__(self, dis: Dis, address: int, length: int, *, width: int, has_data: bool = True) -> None:
+    def __init__(self, length: int, width: int) -> None:
         """Initialise DataCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of data
-        :type address: int
         :param length: length of data in bytes
         :type length: int
         :param width: width of data element in bytes
         :type width: int
-        :param has_data: data present in output
-        :type has_data: bool, optional
         """
         msg: str
         if width not in {1, 2, 4, 8}:
@@ -297,11 +267,8 @@ class DataCf(CfABC):
         if length % width != 0:
             msg = f"Data length not multiple of width:{length}"
             raise CfError(msg)
-        self.dis: Dis = dis
         self.width: int = width
-        self.address: int = address
         self._length: int = length
-        self.has_data: bool = has_data
 
     @override
     def get_length(self) -> int:
@@ -311,112 +278,77 @@ class DataCf(CfABC):
         :rtype: int
         """
         return self._length
-
-    @override
-    def get_bytes(self) -> bytes:
-        """Get bytes for classification.
-
-        :return: data bytes
-        :rtype: bytes
-        """
-        return self.dis.get_bytes(self.address, self._length)
 
 
 class ByteCf(DataCf):
     """Byte Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise ByteCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of data
-        :type address: int
         :param length: length of data in bytes
         :type length: int
         """
-        super().__init__(dis, address, length, width=1)
+        super().__init__(length, 1)
 
 
 class WordCf(DataCf):
     """Word Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise WordCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of data
-        :type address: int
         :param length: length of data in bytes
         :type length: int
         """
-        super().__init__(dis, address, length, width=2)
+        super().__init__(length, 2)
 
 
 class DWordCf(DataCf):
     """DWord Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise DWordCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of data
-        :type address: int
         :param length: length of data in bytes
         :type length: int
         """
-        super().__init__(dis, address, length, width=4)
+        super().__init__(length, 4)
 
 
 class FloatCf(DataCf):
     """Float Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise FloatCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of data
-        :type address: int
         :param length: length of data in bytes
         :type length: int
         """
-        super().__init__(dis, address, length, width=4)
+        super().__init__(length, 4)
 
 
 class DoubleCf(DataCf):
     """Double Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise DoubleCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of data
-        :type address: int
         :param length: length of data in bytes
         :type length: int
         """
-        super().__init__(dis, address, length, width=8)
+        super().__init__(length, 8)
 
 
 class StringCf(CfABC):
     """String Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise StringCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of string
-        :type address: int
         :param length: length of string in bytes
         :type length: int
         """
-        self.dis: Dis = dis
-        self.address: int = address
         self._length: int = length
 
     @override
@@ -428,59 +360,42 @@ class StringCf(CfABC):
         """
         return self._length
 
-    @override
-    def get_bytes(self) -> bytes:
-        """Get bytes for classification.
 
-        :return: data bytes
-        :rtype: bytes
-        """
-        return self.dis.get_bytes(self.address, self._length)
+class UninitCf(DataCf):
+    """Base Uninit Cf class."""
 
 
-class ByteUninitCf(DataCf):
+class ByteUninitCf(UninitCf):
     """Byte Uninit Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise ByteUninitCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of uninited data
-        :type address: int
         :param length: length of uninited data in bytes
         :type length: int
         """
-        super().__init__(dis, address, length, width=1, has_data=False)
+        super().__init__(length, 1)
 
 
-class WordUninitCf(DataCf):
+class WordUninitCf(UninitCf):
     """Word Uninit Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise WordUninitCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of uninited data
-        :type address: int
         :param length: length of uninited data in bytes
         :type length: int
         """
-        super().__init__(dis, address, length, width=2, has_data=False)
+        super().__init__(length, 2)
 
 
-class DWordUninitCf(DataCf):
+class DWordUninitCf(UninitCf):
     """DWord Uninit Cf class."""
 
-    def __init__(self, dis: Dis, address: int, length: int) -> None:
+    def __init__(self, length: int) -> None:
         """Initialise DWordUninitCf.
 
-        :param dis: parent disassembler
-        :type dis: Dis
-        :param address: address of uninited data
-        :type address: int
         :param length: length of uninited data in bytes
         :type length: int
         """
-        super().__init__(dis, address, length, width=4, has_data=False)
+        super().__init__(length, 4)

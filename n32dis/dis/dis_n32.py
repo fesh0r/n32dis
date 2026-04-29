@@ -189,7 +189,7 @@ class DisN32(Dis):
     def _gen(self, gen: list[GenMode]) -> "list[GenOperand]":
         assert 0 < len(gen) <= 2
         msg: str
-        op: list[GenOperand] = [GenOperand(self, m.size, m.gen) for m in gen]
+        op: list[GenOperand] = [GenOperand(m.size, m.gen) for m in gen]
         indexed: dict[int, GenIndex] = {}
         disp1: int
         disp2: int
@@ -205,16 +205,16 @@ class DisN32(Dis):
             assert 0 <= m.gen <= 27
             if 0 <= m.gen <= 7:
                 if m.size in {"F", "L"}:
-                    op[i] = RegFGenOperand(self, m.size, m.gen & 0b111)
+                    op[i] = RegFGenOperand(m.size, m.gen & 0b111)
                 else:
-                    op[i] = RegGenOperand(self, m.size, m.gen & 0b111)
+                    op[i] = RegGenOperand(m.size, m.gen & 0b111)
             elif 8 <= m.gen <= 15:
                 disp1 = self._disp()
-                op[i] = RegRelGenOperand(self, m.size, m.gen & 0b111, disp1)
+                op[i] = RegRelGenOperand(m.size, m.gen & 0b111, disp1)
             elif 16 <= m.gen <= 18:
                 disp1 = self._disp()
                 disp2 = self._disp()
-                op[i] = MemRelGenOperand(self, m.size, m.gen & 0b11, disp1, disp2)
+                op[i] = MemRelGenOperand(m.size, m.gen & 0b11, disp1, disp2)
             elif m.gen == 19:
                 msg = "reserved mode"
                 raise GenError(msg)
@@ -224,27 +224,27 @@ class DisN32(Dis):
                 if m.size in {"F", "L"}:
                     vi = int.from_bytes(b)
                     vf: float = cast(float, struct.unpack(_IMMF_UNPACK[m.size], b)[0])
-                    op[i] = ImmFGenOperand(self, m.size, vi, vf)
+                    op[i] = ImmFGenOperand(m.size, vi, vf)
                 else:
                     vi = int.from_bytes(b, signed=True)
-                    op[i] = ImmGenOperand(self, m.size, vi)
+                    op[i] = ImmGenOperand(m.size, vi)
             elif m.gen == 21:
                 disp1 = self._disp()
-                op[i] = AbsGenOperand(self, m.size, disp1)
+                op[i] = AbsGenOperand(m.size, disp1)
             elif m.gen == 22:
                 disp1 = self._disp()
                 disp2 = self._disp()
-                op[i] = ExtGenOperand(self, m.size, disp1, disp2)
+                op[i] = ExtGenOperand(m.size, disp1, disp2)
             elif m.gen == 23:
-                op[i] = TOSGenOperand(self, m.size)
+                op[i] = TOSGenOperand(m.size)
             elif 24 <= m.gen <= 26:
                 disp1 = self._disp()
-                op[i] = MemGenOperand(self, m.size, m.gen & 0b11, disp1)
+                op[i] = MemGenOperand(m.size, m.gen & 0b11, disp1)
             elif m.gen == 27:
                 disp1 = self._disp()
-                op[i] = PCGenOperand(self, m.size, disp1)
+                op[i] = PCGenOperand(m.size, disp1, self.pc)
             if i in indexed:
-                op[i] = IndexGenOperand(self, m.size, indexed[i].reg, indexed[i].scale, op[i])
+                op[i] = IndexGenOperand(m.size, indexed[i].reg, indexed[i].scale, op[i])
         return op
 
     def _decode0(self, op8: int) -> "Opcode":
@@ -254,8 +254,8 @@ class DisN32(Dis):
             print(f"f0 cond:{op_cond:04b}")
         op_imp1: int = self._disp()
         inst: str = f"B{_COND_STR[op_cond]}"
-        operands: list[Operand] = [PCDispOperand(self, op_imp1)]
-        return Opcode(self, inst, operands)
+        operands: list[Operand] = [PCDispOperand(op_imp1, self.pc)]
+        return Opcode(self.offset, inst, operands)
 
     def _decode1(self, op8: int) -> "Opcode":
         # format 1: oooo_0010
@@ -270,42 +270,42 @@ class DisN32(Dis):
             case 0x0:
                 op_imp1 = self._disp()
                 inst = "BSR"
-                operands = [PCDispOperand(self, op_imp1)]
+                operands = [PCDispOperand(op_imp1, self.pc)]
             case 0x1:
                 op_imp1 = self._disp()
                 inst = "RET"
-                operands = [Operand(self, op_imp1)]
+                operands = [Operand(op_imp1)]
             case 0x2:
                 op_imp1 = self._disp()
                 inst = "CXP"
-                operands = [ExternalOperand(self, op_imp1)]
+                operands = [ExternalOperand(op_imp1)]
             case 0x3:
                 op_imp1 = self._disp()
                 inst = "RXP"
-                operands = [Operand(self, op_imp1)]
+                operands = [Operand(op_imp1)]
             case 0x4:
                 op_imp1 = self._disp()
                 inst = "RETT"
-                operands = [Operand(self, op_imp1)]
+                operands = [Operand(op_imp1)]
             case 0x5:
                 inst = "RETI"
             case 0x6:
                 op_imp1 = self.fetch_byte()
                 inst = "SAVE"
-                operands = [RegListOperand(self, op_imp1)]
+                operands = [RegListOperand(op_imp1)]
             case 0x7:
                 op_imp1 = self.fetch_byte()
                 inst = "RESTORE"
-                operands = [RegListROperand(self, op_imp1)]
+                operands = [RegListROperand(op_imp1)]
             case 0x8:
                 op_imp1 = self.fetch_byte()
                 op_imp2 = self._disp()
                 inst = "ENTER"
-                operands = [RegListOperand(self, op_imp1), Operand(self, op_imp2)]
+                operands = [RegListOperand(op_imp1), Operand(op_imp2)]
             case 0x9:
                 op_imp1 = self.fetch_byte()
                 inst = "EXIT"
-                operands = [RegListROperand(self, op_imp1)]
+                operands = [RegListROperand(op_imp1)]
             case 0xA:
                 inst = "NOP"
             case 0xB:
@@ -320,7 +320,7 @@ class DisN32(Dis):
                 inst = "BPT"
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode2(self, op8: int) -> "Opcode":
         # format 2: gggg_gsss_sooo_11ii
@@ -344,29 +344,29 @@ class DisN32(Dis):
         match opcode:
             case 0:
                 inst = f"ADDQ{s}"
-                operands = [QuickOperand(self, sign_extend4(op_short)), gen[0]]
+                operands = [QuickOperand(sign_extend4(op_short)), gen[0]]
             case 1:
                 inst = f"CMPQ{s}"
-                operands = [QuickOperand(self, sign_extend4(op_short)), gen[0]]
+                operands = [QuickOperand(sign_extend4(op_short)), gen[0]]
             case 2:
                 inst = f"SPR{s}"
-                operands = [ProcRegOperand(self, op_short), gen[0]]
+                operands = [ProcRegOperand(op_short), gen[0]]
             case 3:
                 inst = f"S{_COND_STR[op_short]}{s}"
                 operands = [gen[0]]
             case 4:
                 op_imp1 = self._disp()
                 inst = f"ACB{s}"
-                operands = [QuickOperand(self, sign_extend4(op_short)), gen[0], PCDispOperand(self, op_imp1)]
+                operands = [QuickOperand(sign_extend4(op_short)), gen[0], PCDispOperand(op_imp1, self.pc)]
             case 5:
                 inst = f"MOVQ{s}"
-                operands = [QuickOperand(self, sign_extend4(op_short)), gen[0]]
+                operands = [QuickOperand(sign_extend4(op_short)), gen[0]]
             case 6:
                 inst = f"LPR{s}"
-                operands = [ProcRegOperand(self, op_short), gen[0]]
+                operands = [ProcRegOperand(op_short), gen[0]]
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode3(self, op8: int) -> "Opcode":
         # format 3: gggg_gooo_o111_11ii
@@ -405,7 +405,7 @@ class DisN32(Dis):
                 inst = f"CASE{s}"
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode4(self, op8: int) -> "Opcode":
         # format 4: gggg_gggg_ggoo_ooii
@@ -452,7 +452,7 @@ class DisN32(Dis):
                 inst = f"XOR{s}"
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode5(self, op8: int) -> "Opcode":
         # format 5: 0000_0sss_s0oo_ooii_0000_1110
@@ -489,19 +489,19 @@ class DisN32(Dis):
         match opcode:
             case 0x0:
                 inst = f"MOVS{s}"
-                operands = [StrOperand(self, op_short)]
+                operands = [StrOperand(op_short)]
             case 0x1:
                 inst = f"CMPSI{s}"
-                operands = [StrOperand(self, op_short)]
+                operands = [StrOperand(op_short)]
             case 0x2:
                 inst = "SETCFG"
-                operands = [CfgListOperand(self, op_short)]
+                operands = [CfgListOperand(op_short)]
             case 0x3:
                 inst = f"SKPS{s}"
-                operands = [StrOperand(self, op_short)]
+                operands = [StrOperand(op_short)]
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode6(self, op8: int) -> "Opcode":
         # format 6: gggg_gggg_ggoo_ooii_0100_1110
@@ -559,7 +559,7 @@ class DisN32(Dis):
                 inst = f"ADDP{s}"
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode7(self, op8: int) -> "Opcode":
         # format 7: gggg_gggg_ggoo_ooii_1100_1110
@@ -603,21 +603,21 @@ class DisN32(Dis):
             case 0x0:
                 op_imp1 = self._disp()
                 inst = f"MOVM{s}"
-                operands.append(Operand(self, op_imp1 // _REG_SIZE[s] + 1))
+                operands.append(Operand(op_imp1 // _REG_SIZE[s] + 1))
             case 0x1:
                 op_imp1 = self._disp()
                 inst = f"CMPM{s}"
-                operands.append(Operand(self, op_imp1 // _REG_SIZE[s] + 1))
+                operands.append(Operand(op_imp1 // _REG_SIZE[s] + 1))
             case 0x2:
                 op_imp1 = self.fetch_byte()
                 inst = f"INSS{s}"
-                operands.append(Operand(self, op_imp1 >> 5))
-                operands.append(Operand(self, op_imp1 & 0b11111 + 1))
+                operands.append(Operand(op_imp1 >> 5))
+                operands.append(Operand(op_imp1 & 0b11111 + 1))
             case 0x3:
                 op_imp1 = self.fetch_byte()
                 inst = f"EXTS{s}"
-                operands.append(Operand(self, op_imp1 >> 5))
-                operands.append(Operand(self, op_imp1 & 0b11111 + 1))
+                operands.append(Operand(op_imp1 >> 5))
+                operands.append(Operand(op_imp1 & 0b11111 + 1))
             case 0x4:
                 inst = f"MOVX{s1}{s2}"
             case 0x5:
@@ -642,7 +642,7 @@ class DisN32(Dis):
                 inst = f"DIV{s}"
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode8(self, op8: int) -> "Opcode":
         # format 8: gggg_gggg_ggrr_roii_oo10_1110
@@ -680,20 +680,20 @@ class DisN32(Dis):
             case 0x0:
                 op_imp1 = self._disp()
                 inst = f"EXT{s}"
-                operands = [RegOperand(self, op_reg), gen[0], gen[1], Operand(self, op_imp1)]
+                operands = [RegOperand(op_reg), gen[0], gen[1], Operand(op_imp1)]
             case 0x1:
                 inst = "CVTP"
-                operands = [RegOperand(self, op_reg), gen[0], gen[1]]
+                operands = [RegOperand(op_reg), gen[0], gen[1]]
             case 0x2:
                 op_imp1 = self._disp()
                 inst = f"INS{s}"
-                operands = [RegOperand(self, op_reg), gen[0], gen[1], Operand(self, op_imp1)]
+                operands = [RegOperand(op_reg), gen[0], gen[1], Operand(op_imp1)]
             case 0x3:
                 inst = f"CHECK{s}"
-                operands = [RegOperand(self, op_reg), gen[0], gen[1]]
+                operands = [RegOperand(op_reg), gen[0], gen[1]]
             case 0x4:
                 inst = f"INDEX{s}"
-                operands = [RegOperand(self, op_reg), gen[0], gen[1]]
+                operands = [RegOperand(op_reg), gen[0], gen[1]]
             case 0x5:
                 inst = f"FFS{s}"
                 operands = [gen[0], gen[1]]
@@ -705,7 +705,7 @@ class DisN32(Dis):
                 operands = [gen[0], gen[1]]
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode9(self, op8: int) -> "Opcode":
         # format 9: gggg_gggg_ggoo_ofii_0011_1110
@@ -781,7 +781,7 @@ class DisN32(Dis):
                 operands = [gen[0], gen[1]]
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode10(self, op8: int) -> "Opcode":
         # format 10: 0111_1110
@@ -835,7 +835,7 @@ class DisN32(Dis):
                 inst = f"ABS{s}"
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode12(self, op8: int) -> "Opcode":
         # format 12: 1111_1110
@@ -896,13 +896,13 @@ class DisN32(Dis):
                 operands = [gen[0]]
             case 0x2:
                 inst = "LMR"
-                operands = [MMURegOperand(self, op_short), gen[0]]
+                operands = [MMURegOperand(op_short), gen[0]]
             case 0x3:
                 inst = "SMR"
-                operands = [MMURegOperand(self, op_short), gen[0]]
+                operands = [MMURegOperand(op_short), gen[0]]
             case _:
                 raise UndError(op8, self.pc)
-        return Opcode(self, inst, operands)
+        return Opcode(self.offset, inst, operands)
 
     def _decode15(self, op8: int) -> "Opcode":
         # format 15: nnn1_0110
@@ -966,20 +966,21 @@ class ExternalOperand(Operand):
 class PCDispOperand(Operand):
     """PCDisp Operand class."""
 
-    def __init__(self, dis: Dis, value: int) -> None:
+    def __init__(self, value: int, pc: int) -> None:
         """Initialise PCDispOperand class.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param value: operand value
         :type value: int
+        :param pc: current pc
+        :type pc: int
         """
-        super().__init__(dis, value)
-        self.pc: int = self.dis.pc
+        super().__init__(value)
+        self.pc: int = pc
+        self.pc_rel: bool = False
 
     @override
     def __str__(self) -> str:
-        if self.dis.pc_rel:
+        if self.pc_rel:
             return f"${_short_off_pc(self.value)}"
         v: int = self.pc + self.value
         return f"{v:#X}"
@@ -988,16 +989,14 @@ class PCDispOperand(Operand):
 class RegListOperand(Operand):
     """RegList Operand class."""
 
-    def __init__(self, dis: Dis, value: int) -> None:
+    def __init__(self, value: int) -> None:
         """Initialise RegListOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param value: reglist
         :type value: int
         """
         assert 0x00 <= value <= 0xFF
-        super().__init__(dis, value)
+        super().__init__(value)
 
     @override
     def __str__(self) -> str:
@@ -1017,16 +1016,14 @@ class RegListROperand(RegListOperand):
 class ProcRegOperand(Operand):
     """ProcReg Operand class."""
 
-    def __init__(self, dis: Dis, value: int) -> None:
+    def __init__(self, value: int) -> None:
         """Initialise ProcRegOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param value: procreg
         :type value: int
         """
         assert value in _PROCREG_STR
-        super().__init__(dis, value)
+        super().__init__(value)
 
     @override
     def __str__(self) -> str:
@@ -1036,16 +1033,14 @@ class ProcRegOperand(Operand):
 class StrOperand(Operand):
     """Str Operand class."""
 
-    def __init__(self, dis: Dis, value: int) -> None:
+    def __init__(self, value: int) -> None:
         """Initialise StrOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param value: str operand
         :type value: int
         """
         assert 0b0000 <= value <= 0b1111
-        super().__init__(dis, value)
+        super().__init__(value)
 
     @override
     def __str__(self) -> str:
@@ -1064,16 +1059,14 @@ class StrOperand(Operand):
 class CfgListOperand(Operand):
     """CfgList Operand class."""
 
-    def __init__(self, dis: Dis, value: int) -> None:
+    def __init__(self, value: int) -> None:
         """Initialise CfgListOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param value: cfglist
         :type value: int
         """
         assert 0b0000 <= value <= 0b1111
-        super().__init__(dis, value)
+        super().__init__(value)
 
     @override
     def __str__(self) -> str:
@@ -1092,16 +1085,14 @@ class CfgListOperand(Operand):
 class RegOperand(Operand):
     """Register Operand class."""
 
-    def __init__(self, dis: Dis, value: int) -> None:
+    def __init__(self, value: int) -> None:
         """Initialise RegOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param value: register
         :type value: int
         """
         assert 0 <= value <= 7
-        super().__init__(dis, value)
+        super().__init__(value)
 
     @override
     def __str__(self) -> str:
@@ -1111,16 +1102,14 @@ class RegOperand(Operand):
 class MMURegOperand(Operand):
     """MMUReg Operand class."""
 
-    def __init__(self, dis: Dis, value: int) -> None:
+    def __init__(self, value: int) -> None:
         """Initialise MMURegOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param value: mmureg
         :type value: int
         """
         assert value in _MMUREG_STR
-        super().__init__(dis, value)
+        super().__init__(value)
 
     @override
     def __str__(self) -> str:
@@ -1130,18 +1119,16 @@ class MMURegOperand(Operand):
 class GenOperand(Operand):
     """Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int) -> None:
+    def __init__(self, size: str, value: int) -> None:
         """Initialise GenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: gen mode
         :type value: int
         """
         assert size in _REG_SIZE
-        super().__init__(dis, value)
+        super().__init__(value)
         self.size: str = size
 
     @override
@@ -1152,18 +1139,16 @@ class GenOperand(Operand):
 class RegGenOperand(GenOperand):
     """Register Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int) -> None:
+    def __init__(self, size: str, value: int) -> None:
         """Initialise RegGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: register
         :type value: int
         """
         assert 0 <= value <= 7
-        super().__init__(dis, size, value)
+        super().__init__(size, value)
 
     @override
     def __str__(self) -> str:
@@ -1173,18 +1158,16 @@ class RegGenOperand(GenOperand):
 class RegFGenOperand(RegGenOperand):
     """Float Register Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int) -> None:
+    def __init__(self, size: str, value: int) -> None:
         """Initialise RegFGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: register
         :type value: int
         """
         assert size in {"F", "L"}
-        super().__init__(dis, size, value)
+        super().__init__(size, value)
 
     @override
     def __str__(self) -> str:
@@ -1194,11 +1177,9 @@ class RegFGenOperand(RegGenOperand):
 class RegRelGenOperand(RegGenOperand):
     """Register Relative Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int) -> None:
         """Initialise RegRelGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: register
@@ -1206,7 +1187,7 @@ class RegRelGenOperand(RegGenOperand):
         :param offset: relative offset
         :type offset: int
         """
-        super().__init__(dis, size, value)
+        super().__init__(size, value)
         self.offset: int = offset
 
     @override
@@ -1217,11 +1198,9 @@ class RegRelGenOperand(RegGenOperand):
 class MemRelGenOperand(GenOperand):
     """Memory Relative Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int, offset1: int, offset2: int) -> None:
+    def __init__(self, size: str, value: int, offset1: int, offset2: int) -> None:
         """Initialise MemRelGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: proc reg
@@ -1232,7 +1211,7 @@ class MemRelGenOperand(GenOperand):
         :type offset2: int
         """
         assert 0 <= value <= 2
-        super().__init__(dis, size, value)
+        super().__init__(size, value)
         self.offset1: int = offset1
         self.offset2: int = offset2
 
@@ -1252,18 +1231,16 @@ class ImmGenOperand(GenOperand):
 class ImmFGenOperand(GenOperand):
     """Immediate Float Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int, value_flt: float) -> None:
+    def __init__(self, size: str, value: int, value_flt: float) -> None:
         """Initialise ImmFGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: gen mode
         :type value: int
         """
         assert size in _REG_SIZE
-        super().__init__(dis, size, value)
+        super().__init__(size, value)
         self.value_flt: float = value_flt
         self.show_float: bool = True
 
@@ -1286,11 +1263,9 @@ class AbsGenOperand(GenOperand):
 class ExtGenOperand(GenOperand):
     """External Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int) -> None:
         """Initialise ExtGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: link entry
@@ -1298,7 +1273,7 @@ class ExtGenOperand(GenOperand):
         :param offset: offset from link entry
         :type offset: int
         """
-        super().__init__(dis, size, value)
+        super().__init__(size, value)
         self.offset: int = offset
 
     @override
@@ -1309,15 +1284,13 @@ class ExtGenOperand(GenOperand):
 class TOSGenOperand(GenOperand):
     """TOS Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str) -> None:
+    def __init__(self, size: str) -> None:
         """Initialise TOSGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         """
-        super().__init__(dis, size, 0)
+        super().__init__(size, 0)
 
     @override
     def __str__(self) -> str:
@@ -1327,11 +1300,9 @@ class TOSGenOperand(GenOperand):
 class MemGenOperand(GenOperand):
     """Memory Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int) -> None:
         """Initialise MemGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: proc reg
@@ -1340,7 +1311,7 @@ class MemGenOperand(GenOperand):
         :type offset: int
         """
         assert 0 <= value <= 3
-        super().__init__(dis, size, value)
+        super().__init__(size, value)
         self.offset: int = offset
 
     @override
@@ -1351,23 +1322,24 @@ class MemGenOperand(GenOperand):
 class PCGenOperand(GenOperand):
     """PC Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, offset: int) -> None:
+    def __init__(self, size: str, offset: int, pc: int) -> None:
         """Initialise MemGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param offset: offset
         :type offset: int
+        :param pc: current pc
+        :type pc: int
         """
-        super().__init__(dis, size, 3)
+        super().__init__(size, 3)
         self.offset: int = offset
-        self.pc: int = self.dis.pc
+        self.pc: int = pc
+        self.pc_rel: bool = False
 
     @override
     def __str__(self) -> str:
-        if self.dis.pc_rel:
+        if self.pc_rel:
             return f"${_short_off_pc(self.offset)}"
         v: int = self.pc + self.offset
         return f"{v:#X}"
@@ -1376,11 +1348,9 @@ class PCGenOperand(GenOperand):
 class IndexGenOperand(GenOperand):
     """Indexed Gen Operand class."""
 
-    def __init__(self, dis: Dis, size: str, value: int, scale: str, operand: GenOperand) -> None:
+    def __init__(self, size: str, value: int, scale: str, operand: GenOperand) -> None:
         """Initialise IndexGenOperand.
 
-        :param dis: parent disassembler
-        :type dis: Dis
         :param size: gen size
         :type size: str
         :param value: index register
@@ -1392,7 +1362,7 @@ class IndexGenOperand(GenOperand):
         """
         assert 0 <= value <= 7
         assert scale in _INDEXSCALE_STR
-        super().__init__(dis, size, value)
+        super().__init__(size, value)
         self.scale: str = scale
         self.operand: GenOperand = operand
 
