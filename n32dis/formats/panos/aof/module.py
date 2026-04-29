@@ -656,6 +656,13 @@ class Area:
         """Base address of area."""
 
     @override
+    def __repr__(self) -> str:
+        return (
+            f"{self.__class__.__name__}(area_tag={self.area_tag},flags={self.flags!r},name={self.name!r},"
+            f"align={self.align},size={self.size},int_name={self.int_name!r})"
+        )
+
+    @override
     def __str__(self) -> str:
         if AreaFlag.COMDEF in self.flags:
             details = "COMDEF"
@@ -796,6 +803,10 @@ class BaseSymbol:
         """Type description."""
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(offset={self.offset},name={self.name!r},type_info={self.type_info!r})"
+
+    @override
     def __str__(self) -> str:
         return f"{self._cls()} name:{self.name!r} offset:{self.offset}"
 
@@ -832,6 +843,10 @@ class DataSymbol(BaseSymbol):
         """Symbol :class:`Area`."""
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(offset={self.offset},name={self.name!r},area={self.area!r},type_info={self.type_info!r})"
+
+    @override
     def __str__(self) -> str:
         return f"{self._cls()} name:{self.name!r} offset:{self.offset} area:{self.area.int_name}"
 
@@ -855,6 +870,10 @@ class CodeSymbol(BaseSymbol):
         self.area: CodeArea = area
         """Symbol :class:`CodeArea`."""
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(offset={self.offset},name={self.name!r},area={self.area!r},type_info={self.type_info!r})"
+
 
 class BaseSB:
     """Base class of defsb."""
@@ -867,6 +886,10 @@ class BaseSB:
         """
         self.offset: int = offset
         """SB offset."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(offset={self.offset})"
 
     @override
     def __str__(self) -> str:
@@ -897,6 +920,10 @@ class AbsoluteSB(BaseSB):
         """SB label."""
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(offset={self.offset},label={self.label!r})"
+
+    @override
     def __str__(self) -> str:
         return f"{self._cls()} offset:{self.offset} label:{self.label}"
 
@@ -919,6 +946,10 @@ class AreaSB(BaseSB):
         """SB area."""
         self.label: str = label
         """SB label."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(offset={self.offset},area={self.area!r},label={self.label!r})"
 
     @override
     def __str__(self) -> str:
@@ -945,6 +976,10 @@ class SymbolSB(BaseSB):
         """SB symbol."""
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(offset={self.offset},module={self.module!r},symbol={self.symbol!r})"
+
+    @override
     def __str__(self) -> str:
         return f"{self._cls()} symbol:{full_sym(self.module, self.symbol)} offset:{self.offset}"
 
@@ -960,6 +995,10 @@ class BaseLink:
         """
         self.ext_no: int = ext_no
         """Link index."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(ext_no={self.ext_no})"
 
     @override
     def __str__(self) -> str:
@@ -994,6 +1033,10 @@ class ConstLink(BaseLink):
         """Entry label."""
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},label={self.label!r})"
+
+    @override
     def __str__(self) -> str:
         return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} label:{self.label}"
 
@@ -1020,6 +1063,10 @@ class AreaLink(BaseLink):
         """Entry offset."""
         self.label: str = label
         """Entry label."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(ext_no={self.ext_no},area={self.area!r},offset={self.offset},label={self.label!r})"
 
     @override
     def __str__(self) -> str:
@@ -1050,6 +1097,10 @@ class SymbolLink(BaseLink):
         """Symbol offset."""
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(ext_no={self.ext_no},module={self.module!r},symbol={self.symbol!r},offset={self.offset})"
+
+    @override
     def __str__(self) -> str:
         return f"{self._cls()} ext_no:{self.ext_no} symbol:{full_sym(self.module, self.symbol)} offset:{self.offset}"
 
@@ -1072,6 +1123,10 @@ class GlobalCodeLink(BaseLink):
         """Symbol module."""
         self.symbol: str = symbol
         """Symbol name."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(ext_no={self.ext_no},module={self.module!r},symbol={self.symbol!r})"
 
     @override
     def __str__(self) -> str:
@@ -1102,6 +1157,10 @@ class LocalCodeLink(BaseLink):
         """Link label."""
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(ext_no={self.ext_no},area={self.area!r},offset={self.offset},label={self.label!r})"
+
+    @override
     def __str__(self) -> str:
         return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} label:{self.label}"
 
@@ -1128,6 +1187,10 @@ class AreaLenLink(BaseLink):
         """Link offset."""
         self.label: str = label
         """Link label."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(ext_no={self.ext_no},area={self.area!r},offset={self.offset},label={self.label!r})"
 
     @override
     def __str__(self) -> str:
@@ -1158,6 +1221,10 @@ class AreaLastLink(BaseLink):
         """Link label."""
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(ext_no={self.ext_no},area={self.area!r},offset={self.offset},label={self.label!r})"
+
+    @override
     def __str__(self) -> str:
         return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name} offset:{self.offset} label:{self.label}"
 
@@ -1177,6 +1244,10 @@ class BaseReloc:
         """:class:`Area` containing reloc."""
         self.reloc_offset: int = reloc_offset
         """offset of reloc within area."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset})"
 
     @override
     def __str__(self) -> str:
@@ -1213,6 +1284,13 @@ class ConstReloc(BaseReloc):
         """Entry label."""
 
     @override
+    def __repr__(self) -> str:
+        return (
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
+            f"offset={self.offset},label={self.label!r})"
+        )
+
+    @override
     def __str__(self) -> str:
         return (
             f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
@@ -1244,6 +1322,13 @@ class AreaReloc(BaseReloc):
         """Entry offset."""
         self.label: str = label
         """Entry label."""
+
+    @override
+    def __repr__(self) -> str:
+        return (
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
+            f"area={self.area!r},offset={self.offset},label={self.label!r})"
+        )
 
     @override
     def __str__(self) -> str:
@@ -1279,6 +1364,13 @@ class SymbolReloc(BaseReloc):
         """Symbol offset."""
 
     @override
+    def __repr__(self) -> str:
+        return (
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
+            f"module={self.module!r},symbol={self.symbol!r},offset={self.offset})"
+        )
+
+    @override
     def __str__(self) -> str:
         return (
             f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
@@ -1306,6 +1398,13 @@ class GlobalCodeReloc(BaseReloc):
         """Symbol module."""
         self.symbol: str = symbol
         """Symbol name."""
+
+    @override
+    def __repr__(self) -> str:
+        return (
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
+            f"module={self.module!r},symbol={self.symbol!r})"
+        )
 
     @override
     def __str__(self) -> str:
@@ -1341,6 +1440,13 @@ class LocalCodeReloc(BaseReloc):
         """Link label."""
 
     @override
+    def __repr__(self) -> str:
+        return (
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
+            f"area={self.area!r},offset={self.offset},label={self.label!r})"
+        )
+
+    @override
     def __str__(self) -> str:
         return (
             f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
@@ -1374,6 +1480,13 @@ class AreaLenReloc(BaseReloc):
         """Link label."""
 
     @override
+    def __repr__(self) -> str:
+        return (
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
+            f"area={self.area!r},offset={self.offset},label={self.label!r})"
+        )
+
+    @override
     def __str__(self) -> str:
         return (
             f"{self._cls()} r_area:{self.reloc_area.int_name} r_offset:{self.reloc_offset}"
@@ -1405,6 +1518,13 @@ class AreaLastReloc(BaseReloc):
         """Link offset."""
         self.label: str = label
         """Link label."""
+
+    @override
+    def __repr__(self) -> str:
+        return (
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
+            f"area={self.area!r},offset={self.offset},label={self.label!r})"
+        )
 
     @override
     def __str__(self) -> str:
