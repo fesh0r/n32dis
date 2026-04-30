@@ -1,7 +1,6 @@
 """N32 disassembler."""
 
-import struct
-from typing import NamedTuple, cast, override
+from typing import NamedTuple, override
 
 from n32dis.dis.dis import Dis, DisDataABC, DisError, Opcode, Operand, UndError
 from n32dis.util import sign_extend4, sign_extend7, sign_extend14, sign_extend30
@@ -223,8 +222,7 @@ class DisN32(Dis):
                 vi: int
                 if m.size in {"F", "L"}:
                     vi = int.from_bytes(b)
-                    vf: float = cast(float, struct.unpack(_IMMF_UNPACK[m.size], b)[0])
-                    op[i] = ImmFGenOperand(m.size, vi, vf)
+                    op[i] = ImmFGenOperand(m.size, vi)
                 else:
                     vi = int.from_bytes(b, signed=True)
                     op[i] = ImmGenOperand(m.size, vi)
@@ -242,7 +240,7 @@ class DisN32(Dis):
                 op[i] = MemGenOperand(m.size, m.gen & 0b11, disp1)
             elif m.gen == 27:
                 disp1 = self._disp()
-                op[i] = PCGenOperand(m.size, disp1, self.pc)
+                op[i] = PCGenOperand(m.size, disp1)
             if i in indexed:
                 op[i] = IndexGenOperand(m.size, indexed[i].reg, indexed[i].scale, op[i])
         return op
@@ -254,7 +252,7 @@ class DisN32(Dis):
             print(f"f0 cond:{op_cond:04b}")
         op_imp1: int = self._disp()
         inst: str = f"B{_COND_STR[op_cond]}"
-        operands: list[Operand] = [PCDispOperand(op_imp1, self.pc)]
+        operands: list[Operand] = [PCDispOperand(op_imp1)]
         return Opcode(self.offset, inst, operands)
 
     def _decode1(self, op8: int) -> "Opcode":
@@ -270,7 +268,7 @@ class DisN32(Dis):
             case 0x0:
                 op_imp1 = self._disp()
                 inst = "BSR"
-                operands = [PCDispOperand(op_imp1, self.pc)]
+                operands = [PCDispOperand(op_imp1)]
             case 0x1:
                 op_imp1 = self._disp()
                 inst = "RET"
@@ -357,7 +355,7 @@ class DisN32(Dis):
             case 4:
                 op_imp1 = self._disp()
                 inst = f"ACB{s}"
-                operands = [QuickOperand(sign_extend4(op_short)), gen[0], PCDispOperand(op_imp1, self.pc)]
+                operands = [QuickOperand(sign_extend4(op_short)), gen[0], PCDispOperand(op_imp1)]
             case 5:
                 inst = f"MOVQ{s}"
                 operands = [QuickOperand(sign_extend4(op_short)), gen[0]]
@@ -966,24 +964,9 @@ class ExternalOperand(Operand):
 class PCDispOperand(Operand):
     """PCDisp Operand class."""
 
-    def __init__(self, value: int, pc: int) -> None:
-        """Initialise PCDispOperand class.
-
-        :param value: operand value
-        :type value: int
-        :param pc: current pc
-        :type pc: int
-        """
-        super().__init__(value)
-        self.pc: int = pc
-        self.pc_rel: bool = False
-
     @override
     def __str__(self) -> str:
-        if self.pc_rel:
-            return f"${_short_off_pc(self.value)}"
-        v: int = self.pc + self.value
-        return f"{v:#X}"
+        return f"${_short_off_pc(self.value)}"
 
 
 class RegListOperand(Operand):
@@ -1124,7 +1107,7 @@ class GenOperand(Operand):
 
         :param size: gen size
         :type size: str
-        :param value: gen mode
+        :param value: operand value
         :type value: int
         """
         assert size in _REG_SIZE
@@ -1132,8 +1115,12 @@ class GenOperand(Operand):
         self.size: str = size
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r},value={self.value})"
+
+    @override
     def __str__(self) -> str:
-        return f"gen{self.size}({self.value:05b})"
+        return f"gen{self.size}({self.value})"
 
 
 class RegGenOperand(GenOperand):
@@ -1191,6 +1178,10 @@ class RegRelGenOperand(RegGenOperand):
         self.offset: int = offset
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset})"
+
+    @override
     def __str__(self) -> str:
         return f"{_short_off(self.offset)}(R{self.value})"
 
@@ -1216,6 +1207,10 @@ class MemRelGenOperand(GenOperand):
         self.offset2: int = offset2
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r},value={self.value},offset1={self.offset1},offset2={self.offset2})"
+
+    @override
     def __str__(self) -> str:
         return f"{_short_off(self.offset2)}({_short_off(self.offset1)}({_GENPR_STR[self.value]}))"
 
@@ -1231,24 +1226,13 @@ class ImmGenOperand(GenOperand):
 class ImmFGenOperand(GenOperand):
     """Immediate Float Gen Operand class."""
 
-    def __init__(self, size: str, value: int, value_flt: float) -> None:
-        """Initialise ImmFGenOperand.
-
-        :param size: gen size
-        :type size: str
-        :param value: gen mode
-        :type value: int
-        """
-        assert size in _REG_SIZE
-        super().__init__(size, value)
-        self.value_flt: float = value_flt
-        self.show_float: bool = True
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r},value=0x{self.value:X})"
 
     @override
     def __str__(self) -> str:
-        if self.show_float:
-            return f"={self.value_flt}"
-        return f"={self.value}"
+        return f"=:{self.value:X}"
 
 
 class AbsGenOperand(GenOperand):
@@ -1257,7 +1241,7 @@ class AbsGenOperand(GenOperand):
     @override
     def __str__(self) -> str:
         v: int = self.value & 0xFFFF_FFFF
-        return f"@{v:#X}"
+        return f"@:{v:X}"
 
 
 class ExtGenOperand(GenOperand):
@@ -1277,6 +1261,10 @@ class ExtGenOperand(GenOperand):
         self.offset: int = offset
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset})"
+
+    @override
     def __str__(self) -> str:
         return f"EXT({self.value}){_short_off_sign(self.offset)}"
 
@@ -1291,6 +1279,10 @@ class TOSGenOperand(GenOperand):
         :type size: str
         """
         super().__init__(size, 0)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r})"
 
     @override
     def __str__(self) -> str:
@@ -1310,9 +1302,13 @@ class MemGenOperand(GenOperand):
         :param offset: offset
         :type offset: int
         """
-        assert 0 <= value <= 3
+        assert 0 <= value <= 2
         super().__init__(size, value)
         self.offset: int = offset
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset})"
 
     @override
     def __str__(self) -> str:
@@ -1322,27 +1318,24 @@ class MemGenOperand(GenOperand):
 class PCGenOperand(GenOperand):
     """PC Gen Operand class."""
 
-    def __init__(self, size: str, offset: int, pc: int) -> None:
+    def __init__(self, size: str, offset: int) -> None:
         """Initialise MemGenOperand.
 
         :param size: gen size
         :type size: str
         :param offset: offset
         :type offset: int
-        :param pc: current pc
-        :type pc: int
         """
         super().__init__(size, 3)
         self.offset: int = offset
-        self.pc: int = pc
-        self.pc_rel: bool = False
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r},offset={self.offset})"
 
     @override
     def __str__(self) -> str:
-        if self.pc_rel:
-            return f"${_short_off_pc(self.offset)}"
-        v: int = self.pc + self.offset
-        return f"{v:#X}"
+        return f"${_short_off_pc(self.offset)}"
 
 
 class IndexGenOperand(GenOperand):
@@ -1365,6 +1358,10 @@ class IndexGenOperand(GenOperand):
         super().__init__(size, value)
         self.scale: str = scale
         self.operand: GenOperand = operand
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(size={self.size!r},value={self.value},scale={self.scale!r},operand={self.operand!r})"
 
     @override
     def __str__(self) -> str:

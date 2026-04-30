@@ -121,6 +121,14 @@ class CfABC(ABC):
         """
         ...
 
+    def _cls(self) -> str:
+        """Return class name.
+
+        :return: class name
+        :rtype: str
+        """
+        return self.__class__.__name__
+
 
 class Dis:
     """Disassembler base class."""
@@ -223,6 +231,10 @@ class Opcode(CfABC):
         return self._length
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length},inst={self.inst!r},operands={self.operands!r})"
+
+    @override
     def __str__(self) -> str:
         if self.operands:
             operands: str = ", ".join([str(i) for i in self.operands])
@@ -242,8 +254,20 @@ class Operand:
         self.value: int = value
 
     @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(value={self.value})"
+
+    @override
     def __str__(self) -> str:
         return f"{self.value}"
+
+    def _cls(self) -> str:
+        """Return class name.
+
+        :return: class name
+        :rtype: str
+        """
+        return self.__class__.__name__
 
 
 class DataCf(CfABC):
@@ -279,6 +303,10 @@ class DataCf(CfABC):
         """
         return self._length
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length},width={self.width})"
+
 
 class ByteCf(DataCf):
     """Byte Cf class."""
@@ -290,6 +318,10 @@ class ByteCf(DataCf):
         :type length: int
         """
         super().__init__(length, 1)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
 
 
 class WordCf(DataCf):
@@ -303,6 +335,10 @@ class WordCf(DataCf):
         """
         super().__init__(length, 2)
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
+
 
 class DWordCf(DataCf):
     """DWord Cf class."""
@@ -314,6 +350,10 @@ class DWordCf(DataCf):
         :type length: int
         """
         super().__init__(length, 4)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
 
 
 class FloatCf(DataCf):
@@ -327,6 +367,10 @@ class FloatCf(DataCf):
         """
         super().__init__(length, 4)
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
+
 
 class DoubleCf(DataCf):
     """Double Cf class."""
@@ -338,6 +382,10 @@ class DoubleCf(DataCf):
         :type length: int
         """
         super().__init__(length, 8)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
 
 
 class StringCf(CfABC):
@@ -360,6 +408,10 @@ class StringCf(CfABC):
         """
         return self._length
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
+
 
 class UninitCf(DataCf):
     """Base Uninit Cf class."""
@@ -376,6 +428,10 @@ class ByteUninitCf(UninitCf):
         """
         super().__init__(length, 1)
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
+
 
 class WordUninitCf(UninitCf):
     """Word Uninit Cf class."""
@@ -388,6 +444,10 @@ class WordUninitCf(UninitCf):
         """
         super().__init__(length, 2)
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
+
 
 class DWordUninitCf(UninitCf):
     """DWord Uninit Cf class."""
@@ -399,3 +459,7 @@ class DWordUninitCf(UninitCf):
         :type length: int
         """
         super().__init__(length, 4)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(length={self._length})"
