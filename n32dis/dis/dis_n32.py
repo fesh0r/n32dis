@@ -2,8 +2,10 @@
 
 from typing import NamedTuple, override
 
-from n32dis.dis.dis import Dis, DisDataABC, DisError, Opcode, Operand, UndError
 from n32dis.util import sign_extend4, sign_extend7, sign_extend14, sign_extend30
+
+from .dis import Dis, DisDataABC, DisError, Opcode, Operand, StopOpcode, UndError
+from .dis import JumpOpcode as BaseJumpOpcode
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
@@ -30,7 +32,7 @@ _COND_STR: list[str] = [
     "NE",
     "CS",
     "CC",
-    "H",
+    "HI",
     "LS",
     "GT",
     "LE",
@@ -253,7 +255,13 @@ class DisN32(Dis):
         op_imp1: int = self._disp()
         inst: str = f"B{_COND_STR[op_cond]}"
         operands: list[Operand] = [PCDispOperand(op_imp1)]
-        return Opcode(self.offset, inst, operands)
+        match op_cond:
+            case 14:
+                return JumpOpcode(self.offset, inst, operands, jump_target=0)
+            case 15:
+                return Opcode(self.offset, inst, operands)
+            case _:
+                return CondJumpOpcode(self.offset, inst, operands, jump_target=0)
 
     def _decode1(self, op8: int) -> "Opcode":
         # format 1: oooo_0010
@@ -269,24 +277,30 @@ class DisN32(Dis):
                 op_imp1 = self._disp()
                 inst = "BSR"
                 operands = [PCDispOperand(op_imp1)]
+                return JsrOpcode(self.offset, inst, operands, jump_target=0)
             case 0x1:
                 op_imp1 = self._disp()
                 inst = "RET"
                 operands = [Operand(op_imp1)]
+                return StopOpcode(self.offset, inst, operands)
             case 0x2:
                 op_imp1 = self._disp()
                 inst = "CXP"
                 operands = [ExternalOperand(op_imp1)]
+                return CxpOpcode(self.offset, inst, operands, jump_target=0)
             case 0x3:
                 op_imp1 = self._disp()
                 inst = "RXP"
                 operands = [Operand(op_imp1)]
+                return RxpOpcode(self.offset, inst, operands)
             case 0x4:
                 op_imp1 = self._disp()
                 inst = "RETT"
                 operands = [Operand(op_imp1)]
+                return StopOpcode(self.offset, inst, operands)
             case 0x5:
                 inst = "RETI"
+                return StopOpcode(self.offset, inst, operands)
             case 0x6:
                 op_imp1 = self.fetch_byte()
                 inst = "SAVE"
@@ -310,12 +324,15 @@ class DisN32(Dis):
                 inst = "WAIT"
             case 0xC:
                 inst = "DIA"
+                return StopOpcode(self.offset, inst, operands)
             case 0xD:
                 inst = "FLAG"
             case 0xE:
                 inst = "SVC"
+                return SvcOpcode(self.offset, inst, operands)
             case 0xF:
                 inst = "BPT"
+                return StopOpcode(self.offset, inst, operands)
             case _:
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
@@ -356,6 +373,7 @@ class DisN32(Dis):
                 op_imp1 = self._disp()
                 inst = f"ACB{s}"
                 operands = [QuickOperand(sign_extend4(op_short)), gen[0], PCDispOperand(op_imp1)]
+                return CondJumpOpcode(self.offset, inst, operands, jump_target=2)
             case 5:
                 inst = f"MOVQ{s}"
                 operands = [QuickOperand(sign_extend4(op_short)), gen[0]]
@@ -389,18 +407,22 @@ class DisN32(Dis):
         match opcode:
             case 0x0:
                 inst = "CXPD"
+                return CxpdOpcode(self.offset, inst, operands, jump_target=0)
             case 0x2:
                 inst = f"BICPSR{s}"
             case 0x4:
                 inst = "JUMP"
+                return JumpOpcode(self.offset, inst, operands, jump_target=0)
             case 0x6:
                 inst = f"BISPSR{s}"
             case 0xA:
                 inst = f"ADJSP{s}"
             case 0xC:
                 inst = "JSR"
+                return CondJumpOpcode(self.offset, inst, operands, jump_target=0)
             case 0xE:
                 inst = f"CASE{s}"
+                return CaseOpcode(self.offset, inst, operands, jump_target=0)
             case _:
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
@@ -943,6 +965,126 @@ class DisN32(Dis):
             print(f"f19 opcode ign:{op_ignored:03b}")
         msg = f"f19 opcode:{op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
+
+
+class JumpOpcode(BaseJumpOpcode):
+    """Jump Opcode class."""
+
+    @override
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        val: list[int | None] = [None]
+        o: Operand = self.operands[self.jump_target]
+        if isinstance(o, (PCDispOperand, PCGenOperand)):
+            val.append(address + o.value)
+        elif isinstance(o, AbsGenOperand):
+            val.append(o.value)
+        return val
+
+
+class JsrOpcode(BaseJumpOpcode):
+    """Subroutine jump Opcode class."""
+
+    @override
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        val: list[int | None] = [address + self.get_length()]
+        o: Operand = self.operands[self.jump_target]
+        if isinstance(o, (PCDispOperand, PCGenOperand)):
+            val.append(address + o.value)
+        elif isinstance(o, AbsGenOperand):
+            val.append(o.value)
+        return val
+
+
+class CondJumpOpcode(BaseJumpOpcode):
+    """Conditional jump Opcode class."""
+
+    @override
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        val: list[int | None] = [address + self.get_length()]
+        o: Operand = self.operands[self.jump_target]
+        if isinstance(o, (PCDispOperand, PCGenOperand)):
+            val.append(address + o.value)
+        elif isinstance(o, AbsGenOperand):
+            val.append(o.value)
+        return val
+
+
+class CxpOpcode(BaseJumpOpcode):
+    """CXP jump Opcode class."""
+
+    @override
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        return [address + self.get_length()]
+
+
+class CxpdOpcode(BaseJumpOpcode):
+    """CXPD jump Opcode class."""
+
+    @override
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        return [address + self.get_length()]
+
+
+class RxpOpcode(StopOpcode):
+    """RXP return Opcode class."""
+
+
+class SvcOpcode(StopOpcode):
+    """SVC Opcode class."""
+
+
+class CaseOpcode(BaseJumpOpcode):
+    """CASE jump Opcode class."""
+
+    @override
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        val: list[int | None] = [None]
+        o: Operand = self.operands[self.jump_target]
+        if isinstance(o, ImmGenOperand):
+            val.append(address + o.value)
+        return val
 
 
 class QuickOperand(Operand):

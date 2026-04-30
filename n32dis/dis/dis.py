@@ -3,6 +3,8 @@
 from abc import ABC, abstractmethod
 from typing import override
 
+INSIDE_A_CLASSIFICATION: int = 0
+
 
 class Error(Exception):
     """Base class for DisN32 exceptions."""
@@ -140,6 +142,7 @@ class Dis:
         :type dc: DisDataABC
         """
         self.dc: DisDataABC = dc
+        self.cf: list[CfABC | int | None] = [None] * dc.get_length()
         self.pc: int = 0
         self.offset: int = 0
         self.debug: bool = False
@@ -203,6 +206,69 @@ class Dis:
         self.offset += count
         return val
 
+    def add_classification(self, address: int, c: CfABC) -> None:
+        """Add classification to given address.
+
+        :param address: address of classification
+        :type address: int
+        :param c: classification
+        :type c: CfABC
+        """
+        msg: str
+        if self.is_classified(address, c.get_length()):
+            msg = f"Already classified:{address:#X}-{address + c.get_length():#X}"
+            raise CfError(msg)
+        self.set_classification(address, c)
+        for i in range(1, c.get_length()):
+            self.set_classification(address + i, INSIDE_A_CLASSIFICATION)
+
+    def get_classification(self, address: int) -> CfABC | int | None:
+        """Get classification of given address.
+
+        :param address: address of classification
+        :type address: int
+        :return: classification
+        :type: CfABC|int|None
+        """
+        msg: str
+        try:
+            val: CfABC | int | None = self.cf[address - self.dc.get_base()]
+        except IndexError as exc:
+            msg = f"PC outside memory:{address:#X}"
+            raise MemError(msg) from exc
+        return val
+
+    def set_classification(self, address: int, c: CfABC | int) -> None:
+        """Set classification of given address.
+
+        :param address: address of classification
+        :type address: int
+        :param c: classification
+        :type c: CfABC|int
+        """
+        msg: str
+        if isinstance(c, int) and c != INSIDE_A_CLASSIFICATION:
+            msg = "Invalid classification"
+            raise CfError(msg)
+        try:
+            self.cf[address - self.dc.get_base()] = c
+        except IndexError as exc:
+            msg = f"PC outside memory:{address:#X}"
+            raise MemError(msg) from exc
+
+    def is_classified(self, address: int, count: int = 1) -> bool:
+        """Check if any addresses in range are classified.
+
+        :param address: start address
+        :type address: int
+        :param count: count of addresses to check
+        :type count: int,optional
+        :return: status of range of addresses
+        :rtype: bool
+        """
+        start: int = address - self.dc.get_base()
+        return any(x is not None for x in self.cf[start : start + count])
+
 
 class Opcode(CfABC):
     """Base Opcode class."""
@@ -213,9 +279,9 @@ class Opcode(CfABC):
         :param length: length of instruction in bytes
         :type length: int
         :param inst: instruction
-        :param inst: str
+        :type inst: str
         :param operands: operands
-        :param operands: list[BaseOperand]
+        :type operands: list[BaseOperand]
         """
         self.inst: str = inst
         self.operands: list[Operand] = operands
@@ -232,7 +298,7 @@ class Opcode(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length},inst={self.inst!r},operands={self.operands!r})"
+        return f"{self._cls()}(length={self._length},inst={self.inst!r},operands={self.operands!r}"
 
     @override
     def __str__(self) -> str:
@@ -240,6 +306,72 @@ class Opcode(CfABC):
             operands: str = ", ".join([str(i) for i in self.operands])
             return f"{self.inst:7} {operands}".replace("0X", "0x")
         return self.inst
+
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        return [address + self.get_length()]
+
+
+class JumpOpcode(Opcode):
+    """Jump Opcode class."""
+
+    def __init__(self, length: int, inst: str, operands: "list[Operand]", jump_target: int) -> None:
+        """Initialise Opcode.
+
+        :param length: length of instruction in bytes
+        :type length: int
+        :param inst: instruction
+        :type inst: str
+        :param operands: operands
+        :type operands: list[BaseOperand]
+        :param jump_target: operand index of jump target
+        :type jump_target: int
+        """
+        msg: str
+        if jump_target < 0 or jump_target >= len(operands):
+            msg = f"Invalid jump_target:{jump_target}"
+            raise CfError(msg)
+        super().__init__(length, inst, operands)
+        self.jump_target: int = jump_target
+
+    @override
+    def __repr__(self) -> str:
+        return (
+            f"{self._cls()}(length={self._length},inst={self.inst!r},operands={self.operands!r},"
+            f"jump_target={self.jump_target!r})"
+        )
+
+    @override
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        return [None]
+
+
+class StopOpcode(Opcode):
+    """Stop Opcode class."""
+
+    @override
+    def next_pc(self, address: int) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        return [None]
 
 
 class Operand:
