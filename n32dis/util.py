@@ -1,5 +1,11 @@
 """General utility functions."""
 
+from struct import Struct
+from typing import cast
+
+_FLT_s: Struct = Struct("<f")
+_DBL_s: Struct = Struct("<d")
+
 
 def sign_extend(value: int, bits: int) -> int:
     """Return sign extended value of the given bit size.
@@ -108,3 +114,93 @@ def chunk_bytes(v: bytes, s: int = 4) -> list[bytes]:
     if v == b"":
         return [b""]
     return [v[i : i + s] for i in range(0, len(v), s)]
+
+
+def to_float(v: bytes | bytearray | int) -> float:
+    """Convert bytes or int to little-endian float.
+
+    :param v: input bytes or int
+    :type v: bytes|bytearray|int
+    :return: float value
+    :rtype: float
+    """
+    b: bytes
+    if isinstance(v, int):
+        b = v.to_bytes(length=4, byteorder="little")
+    elif isinstance(v, bytearray):
+        b = bytes(v)
+    elif isinstance(v, bytes):
+        b = v
+    else:
+        raise TypeError
+    if len(b) != 4:
+        raise ValueError
+    return cast(float, _FLT_s.unpack(b)[0])
+
+
+def to_double(v: bytes | bytearray | int) -> float:
+    """Convert bytes or int to little-endian double.
+
+    :param v: input bytes or int
+    :type v: bytes|bytearray|int
+    :return: double value
+    :rtype: float
+    """
+    b: bytes
+    if isinstance(v, int):
+        b = v.to_bytes(length=8, byteorder="little")
+    elif isinstance(v, bytearray):
+        b = bytes(v)
+    elif isinstance(v, bytes):
+        b = v
+    else:
+        raise TypeError
+    if len(b) != 8:
+        raise ValueError
+    return cast(float, _FLT_s.unpack(b)[0])
+
+
+def from_float_bytes(v: float) -> bytes:
+    """Convert float to little-endian bytes.
+
+    :param v: input float
+    :type v: float
+    :return: little-endian bytes
+    :rtype: bytes
+    """
+    return _FLT_s.pack(v)
+
+
+def from_double_bytes(v: float) -> bytes:
+    """Convert double to little-endian bytes.
+
+    :param v: input double
+    :type v: float
+    :return: little-endian bytes
+    :rtype: bytes
+    """
+    return _DBL_s.pack(v)
+
+
+def from_float(v: float) -> int:
+    """Convert float to little-endian int.
+
+    :param v: input float
+    :type v: float
+    :return: little-endian int
+    :rtype: int
+    """
+    b: bytes = _FLT_s.pack(v)
+    return int.from_bytes(b, byteorder="little")
+
+
+def from_double(v: float) -> int:
+    """Convert double to little-endian int.
+
+    :param v: input double
+    :type v: float
+    :return: little-endian int
+    :rtype: int
+    """
+    b: bytes = _DBL_s.pack(v)
+    return int.from_bytes(b, byteorder="little")

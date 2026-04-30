@@ -1,11 +1,17 @@
 """N32 binary reader/writer."""
 
 import io
-import struct
 from pathlib import Path
-from typing import cast
 
-from n32dis.util import sign_extend7, sign_extend14, sign_extend29
+from n32dis.util import (
+    from_double_bytes,
+    from_float_bytes,
+    sign_extend7,
+    sign_extend14,
+    sign_extend29,
+    to_double,
+    to_float,
+)
 
 
 class BinaryStream(io.BytesIO):
@@ -479,7 +485,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: float
         """
-        return cast(float, struct.unpack("<f", self.read(4))[0])
+        return to_float(self.read(4))
 
     def write_single(self, value: float) -> int:
         """Write 32-bit little-endian float value to stream.
@@ -489,7 +495,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype int
         """
-        return self.write(struct.pack("<f", value))
+        return self.write(from_float_bytes(value))
 
     def read_double(self) -> float:
         """Read 64-bit little-endian float value from stream.
@@ -497,7 +503,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: float
         """
-        return cast(float, struct.unpack("<d", self.read(8))[0])
+        return to_double(self.read(8))
 
     def write_double(self, value: float) -> int:
         """Write 64-bit little-endian float value to stream.
@@ -507,4 +513,4 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(struct.pack("<d", value))
+        return self.write(from_double_bytes(value))
