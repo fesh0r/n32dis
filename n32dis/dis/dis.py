@@ -1,7 +1,10 @@
 """Disassembler base classes."""
 
 from abc import ABC, abstractmethod
+from collections import defaultdict
 from typing import override
+
+from n32dis.util import bytes_to_ascii, chunk_bytes
 
 INSIDE_A_CLASSIFICATION: int = 0
 
@@ -123,6 +126,19 @@ class CfABC(ABC):
         """
         ...
 
+    @abstractmethod
+    def emit(self, address: int, d: "Dis") -> list[str]:
+        """Get string lines for classifcation.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        ...
+
     def _cls(self) -> str:
         """Return class name.
 
@@ -146,6 +162,134 @@ class Dis:
         self.pc: int = 0
         self.offset: int = 0
         self.debug: bool = False
+        self.traced: bool = False
+        self.labels: dict[int, list[str]] = defaultdict(list)
+        self.labels.update(dc.get_labels())
+        self.entry_points: list[int] = dc.get_entry_points()
+        self.traced_entry_points: set[int] = set()
+
+    def dis(self) -> str:
+        """Do full disassembly.
+
+        :return: disassembly
+        :rtype: str
+        """
+        self.trace()
+        self.classify_bytes()
+
+        out: str = self.emit()
+        return out
+
+    def trace(self) -> None:
+        """Trace code at each entry point."""
+        msg: str
+        if self.traced:
+            msg = "Already traced"
+            raise DisError(msg)
+        while self.entry_points:
+            address: int = self.entry_points.pop()
+            if address not in self.traced_entry_points:
+                self.traced_entry_points.add(address)
+                try:
+                    o: Opcode = self.disassemble_single(address)
+                    self.add_classification(address, o)
+                    new_entry_points: list[int | None] = o.next_pc(address)
+                    next_pc: int | None = new_entry_points.pop(0)
+                    for a in new_entry_points:
+                        if a is not None:
+                            self.add_entry(a)
+                    if next_pc is not None:
+                        self.entry_points.append(next_pc)
+                except DisError:
+                    # stop on bad opcode
+                    pass
+        self.traced = True
+
+    def classify_bytes(self) -> None:
+        """Classify all remaining bytes."""
+        address: int = self.dc.get_base()
+        end_address: int = address + self.dc.get_length()
+        while address < end_address:
+            c: int = 0
+            while (address + c) < end_address and not self.is_classified(address + c):
+                c += 1
+                if (address + c) in self.labels:
+                    break
+            if c:
+                self.add_classification(address, ByteCf(c))
+                address += c
+            else:
+                address += 1
+
+    def emit(self) -> str:
+        """Emit disassembly for all bytes."""
+        msg: str
+        out: list[str] = []
+
+        address: int = self.dc.get_base()
+        end_address: int = address + self.dc.get_length()
+
+        while address < end_address:
+            c: CfABC | int | None = self.get_classification(address)
+            if not isinstance(c, CfABC):
+                msg = f"Unclassified address:{address:#X}"
+                raise DisError(msg)
+            if address in self.labels:
+                out.extend(self.labels[address])
+            out.extend(c.emit(address, self))
+            if c.get_length() > 1:
+                for i in range(address + 1, address + c.get_length()):
+                    if i in self.labels:
+                        out.extend(f"; {x}=0x{i:04X}" for x in self.labels[i])
+            address += c.get_length()
+
+        result: str = "\n".join(out)
+        return result
+
+    def disassemble_single(self, pc: int) -> "Opcode":
+        """Disassemble single instuction at given address.
+
+        :param pc: address to disassemble
+        :type pc: int
+        """
+        _ = pc
+        raise NotImplementedError
+
+    def add_label(self, address: int, label: str) -> None:
+        """Add label to address.
+
+        :param address: label offset
+        :type address: int
+        :param label: label name
+        :type label: str
+        """
+        if label not in self.labels[address]:
+            self.labels[address].append(label)
+
+    def get_label(self, address: int) -> str | None:
+        """Get first label for address.
+
+        :param address: address
+        :type address: int
+        :return: first label at adress
+        :rtype: str|None
+        """
+        if address in self.labels:
+            return self.labels[address][0]
+        return None
+
+    def add_entry(self, address: int, name: str | None = None) -> None:
+        """Add entry point.
+
+        :param address: entry address
+        :type address: int
+        :param name: entry name
+        :type name: str|None
+        """
+        self.entry_points.append(address)
+        if name is None:
+            name = f"j_{address:04X}"
+        self.add_label(address, name)
 
     def get_byte(self, address: int) -> int:
         """Get single byte at given address.
@@ -303,9 +447,32 @@ class Opcode(CfABC):
     @override
     def __str__(self) -> str:
         if self.operands:
-            operands: str = ", ".join([str(i) for i in self.operands])
+            operands: str = ", ".join(str(i) for i in self.operands)
             return f"{self.inst:7} {operands}".replace("0X", "0x")
         return self.inst
+
+    @override
+    def emit(self, address: int, d: Dis) -> list[str]:
+        """Get string lines for classifcation.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
+        line: str = f"{address:04x}: {bytes_to_ascii(bc[0]):8} {bc[0].hex():16} "
+        if self.operands:
+            operands: str = ", ".join(i.emit(address, d) for i in self.operands)
+            line += f"{self.inst:7} {operands}".replace("0X", "0x")
+        else:
+            line += self.inst
+        out.append(line)
+        out.extend(f"...   {bytes_to_ascii(r):8} {r.hex()}" for r in bc[1:])
+        return out
 
     def next_pc(self, address: int) -> list[int | None]:
         """Get list of possible next pc addresses.
@@ -393,6 +560,20 @@ class Operand:
     def __str__(self) -> str:
         return f"{self.value}"
 
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: pc at opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        _ = address
+        _ = d
+        return str(self)
+
     def _cls(self) -> str:
         """Return class name.
 
@@ -438,6 +619,24 @@ class DataCf(CfABC):
     @override
     def __repr__(self) -> str:
         return f"{self._cls()}(length={self._length},width={self.width})"
+
+    @override
+    def emit(self, address: int, d: Dis) -> list[str]:
+        """Get string lines for classifcation.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
+        for b in bc:
+            out.append(f"{address:04x}: {bytes_to_ascii(b):8} {b.hex():16}")
+            address += 8
+        return out
 
 
 class ByteCf(DataCf):
@@ -543,6 +742,24 @@ class StringCf(CfABC):
     @override
     def __repr__(self) -> str:
         return f"{self._cls()}(length={self._length})"
+
+    @override
+    def emit(self, address: int, d: Dis) -> list[str]:
+        """Get string lines for classifcation.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
+        for b in bc:
+            out.append(f"{address:04x}: {bytes_to_ascii(b):8} {b.hex():16}")
+            address += 8
+        return out
 
 
 class UninitCf(DataCf):

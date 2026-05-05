@@ -115,15 +115,23 @@ class DisN32(Dis):
         self.cfg_F: bool = True
         self.cfg_M: bool = False
 
+    @override
     def disassemble_single(self, pc: int) -> "Opcode":
         """Disassemble single instuction at given address.
 
         :param pc: address to disassemble
-        :param pc: int
+        :type pc: int
         """
+        msg: str
         self.pc: int = pc
         self.offset: int = 0
         op8: int = self.fetch_byte()
+        if op8 == 0x00:
+            # temp hack to stop at double 0 bytes
+            next_byte: int = self.get_byte(pc + 1)
+            if next_byte == 0x00:
+                msg = "Hit 0x0000"
+                raise UndError(op8, self.pc, msg)
         if op8 & 0b11 != 0b10:
             if op8 & 0b0111_1100 == 0b0111_1100:
                 return self._decode3(op8)
@@ -173,7 +181,7 @@ class DisN32(Dis):
             case _:
                 # can't get here
                 pass
-        msg: str = "unknown opcode"
+        msg = "unknown opcode"
         raise UndError(op8, self.pc, msg)
 
     def _disp(self) -> int:
@@ -1110,6 +1118,23 @@ class PCDispOperand(Operand):
     def __str__(self) -> str:
         return f"${_short_off_pc(self.value)}"
 
+    @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: pc at opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        dest: int = address + self.value
+        label: str | None = d.get_label(dest)
+        if label:
+            return label
+        return f"{dest:#X}"
+
 
 class RegListOperand(Operand):
     """RegList Operand class."""
@@ -1478,6 +1503,23 @@ class PCGenOperand(GenOperand):
     @override
     def __str__(self) -> str:
         return f"${_short_off_pc(self.offset)}"
+
+    @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: pc at opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        dest: int = address + self.offset
+        label: str | None = d.get_label(dest)
+        if label:
+            return label
+        return f"{dest:#X}"
 
 
 class IndexGenOperand(GenOperand):

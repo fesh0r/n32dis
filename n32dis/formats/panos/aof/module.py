@@ -208,8 +208,12 @@ class Module(DisDataABC):
                 entries.add(self.code_area.handler + self.code_area.base)
             for v in self.code_area.symbols.values():
                 if isinstance(v, CodeSymbol):
-                    entries.add(v.offset + v.area.base)
-        return list(entries)
+                    if v.name == self.name and v.offset == 0 and "F_MAIN" in self.code_area.symbols:
+                        # skip base of area code symbol in main f77 module
+                        pass
+                    else:
+                        entries.add(v.offset + v.area.base)
+        return sorted(entries, reverse=True)
 
     @override
     def get_labels(self) -> dict[int, list[str]]:
