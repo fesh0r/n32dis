@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from typing import override
 
-from n32dis.util import bytes_to_ascii, chunk_bytes
+from n32dis.util import chunk_bytes, hexdump
 
 INSIDE_A_CLASSIFICATION: int = 0
 
@@ -139,6 +139,17 @@ class CfABC(ABC):
         """
         ...
 
+    def update_references(self, address: int, d: "Dis") -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        _ = address
+        _ = d
+
     def _cls(self) -> str:
         """Return class name.
 
@@ -152,7 +163,7 @@ class Dis:
     """Disassembler base class."""
 
     def __init__(self, dc: DisDataABC) -> None:
-        """Initialise DisN32, providing memory dump.
+        """Initialise Dis, providing memory dump.
 
         :param dc: instance of DisDataABC providing data
         :type dc: DisDataABC
@@ -193,7 +204,8 @@ class Dis:
                 try:
                     o: Opcode = self.disassemble_single(address)
                     self.add_classification(address, o)
-                    new_entry_points: list[int | None] = o.next_pc(address)
+                    self.update_references(address)
+                    new_entry_points: list[int | None] = o.next_pc(address, self)
                     next_pc: int | None = new_entry_points.pop(0)
                     for a in new_entry_points:
                         if a is not None:
@@ -245,6 +257,17 @@ class Dis:
 
         result: str = "\n".join(out)
         return result
+
+    def update_references(self, address: int) -> None:
+        """Generate references for address.
+
+        :param address: address
+        :type address: int
+        """
+        c: CfABC | int | None = self.get_classification(address)
+        if not isinstance(c, CfABC):
+            return
+        c.update_references(address, self)
 
     def disassemble_single(self, pc: int) -> "Opcode":
         """Disassemble single instuction at given address.
@@ -414,10 +437,75 @@ class Dis:
         return any(x is not None for x in self.cf[start : start + count])
 
 
+class Operand:
+    """Base Operand class."""
+
+    def __init__(self, value: int) -> None:
+        """Initialise Operand class.
+
+        :param value: operand value
+        :type value: int
+        """
+        self.value: int = value
+        self.is_jump_target: bool = False
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._cls()}(value={self.value})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.value}"
+
+    def set_jump_target(self, *, is_jump_target: bool = True) -> None:
+        """Set if this operand is a jump target.
+
+        :param is_jump_target: is this a jump target
+        :type is_jump_target: bool
+        """
+        self.is_jump_target = is_jump_target
+
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        _ = address
+        _ = d
+        return None
+
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        _ = address
+        _ = d
+        return str(self)
+
+    def _cls(self) -> str:
+        """Return class name.
+
+        :return: class name
+        :rtype: str
+        """
+        return self.__class__.__name__
+
+
 class Opcode(CfABC):
     """Base Opcode class."""
 
-    def __init__(self, length: int, inst: str, operands: "list[Operand]") -> None:
+    def __init__(self, length: int, inst: str, operands: list[Operand]) -> None:
         """Initialise Opcode.
 
         :param length: length of instruction in bytes
@@ -425,7 +513,7 @@ class Opcode(CfABC):
         :param inst: instruction
         :type inst: str
         :param operands: operands
-        :type operands: list[BaseOperand]
+        :type operands: list[Operand]
         """
         self.inst: str = inst
         self.operands: list[Operand] = operands
@@ -464,31 +552,30 @@ class Opcode(CfABC):
         """
         out: list[str] = []
         bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
-        line: str = f"{address:04x}: {bytes_to_ascii(bc[0]):8} {bc[0].hex():16} "
-        if self.operands:
-            operands: str = ", ".join(i.emit(address, d) for i in self.operands)
-            line += f"{self.inst:7} {operands}".replace("0X", "0x")
-        else:
-            line += self.inst
-        out.append(line)
-        out.extend(f"...   {bytes_to_ascii(r):8} {r.hex()}" for r in bc[1:])
+        operands: str = ", ".join(i.emit(address, d) for i in self.operands)
+        line: str = hexdump(address, bc[0]) + f" {self.inst:7} {operands}"
+        out.append(line.replace("0X", "0x").rstrip())
+        out.extend(hexdump(address, r, cont=True) for r in bc[1:])
         return out
 
-    def next_pc(self, address: int) -> list[int | None]:
+    def next_pc(self, address: int, d: Dis) -> list[int | None]:
         """Get list of possible next pc addresses.
 
         :param address: instruction address
         :type address: int
+        :param d: disassembler instance
+        :type d: Dis
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
+        _ = d
         return [address + self.get_length()]
 
 
 class JumpOpcode(Opcode):
     """Jump Opcode class."""
 
-    def __init__(self, length: int, inst: str, operands: "list[Operand]", jump_target: int) -> None:
+    def __init__(self, length: int, inst: str, operands: list[Operand], target_operand: int) -> None:
         """Initialise Opcode.
 
         :param length: length of instruction in bytes
@@ -496,91 +583,114 @@ class JumpOpcode(Opcode):
         :param inst: instruction
         :type inst: str
         :param operands: operands
-        :type operands: list[BaseOperand]
-        :param jump_target: operand index of jump target
-        :type jump_target: int
+        :type operands: list[Operand]
+        :param target_operand: operand index of jump target
+        :type target_operand: int
         """
         msg: str
-        if jump_target < 0 or jump_target >= len(operands):
-            msg = f"Invalid jump_target:{jump_target}"
+        if target_operand < 0 or target_operand >= len(operands):
+            msg = f"Invalid target_operand:{target_operand}"
             raise CfError(msg)
         super().__init__(length, inst, operands)
-        self.jump_target: int = jump_target
+        self.target_operand: int = target_operand
+        self.operands[target_operand].set_jump_target()
 
     @override
     def __repr__(self) -> str:
         return (
             f"{self._cls()}(length={self._length},inst={self.inst!r},operands={self.operands!r},"
-            f"jump_target={self.jump_target!r})"
+            f"target_operand={self.target_operand!r})"
         )
 
     @override
-    def next_pc(self, address: int) -> list[int | None]:
+    def update_references(self, address: int, d: Dis) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        super().update_references(address, d)
+        target: int | None = self.jump_target(address, d)
+        if target is not None:
+            d.add_label(target, f"j_{target:04X}")
+
+    def jump_target(self, address: int, d: Dis) -> int | None:
+        """Return jump target address.
+
+        :param address: opcode address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: jump address
+        :rtype: int|None
+        """
+        return self.operands[self.target_operand].target(address, d)
+
+    @override
+    def next_pc(self, address: int, d: Dis) -> list[int | None]:
         """Get list of possible next pc addresses.
 
         :param address: instruction address
         :type address: int
+        :param d: disassembler instance
+        :type d: Dis
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        return [None]
+        return [None, self.jump_target(address, d)]
+
+
+class CondJumpOpcode(JumpOpcode):
+    """Conditional Jump Opcode class."""
+
+    @override
+    def next_pc(self, address: int, d: Dis) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        return [address + self.get_length(), self.jump_target(address, d)]
+
+
+class JsrOpcode(JumpOpcode):
+    """Subroutine Jump Opcode class."""
+
+    @override
+    def next_pc(self, address: int, d: Dis) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        return [address + self.get_length(), self.jump_target(address, d)]
 
 
 class StopOpcode(Opcode):
     """Stop Opcode class."""
 
     @override
-    def next_pc(self, address: int) -> list[int | None]:
+    def next_pc(self, address: int, d: Dis) -> list[int | None]:
         """Get list of possible next pc addresses.
 
         :param address: instruction address
         :type address: int
+        :param d: disassembler instance
+        :type d: Dis
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
         return [None]
-
-
-class Operand:
-    """Base Operand class."""
-
-    def __init__(self, value: int) -> None:
-        """Initialise Operand class.
-
-        :param value: operand value
-        :type value: int
-        """
-        self.value: int = value
-
-    @override
-    def __repr__(self) -> str:
-        return f"{self._cls()}(value={self.value})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.value}"
-
-    def emit(self, address: int, d: Dis) -> str:
-        """Emit string representation of operand.
-
-        :param address: pc at opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: Dis
-        :return: string representation of operand
-        :rtype: str
-        """
-        _ = address
-        _ = d
-        return str(self)
-
-    def _cls(self) -> str:
-        """Return class name.
-
-        :return: class name
-        :rtype: str
-        """
-        return self.__class__.__name__
 
 
 class DataCf(CfABC):
@@ -634,7 +744,7 @@ class DataCf(CfABC):
         out: list[str] = []
         bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
         for b in bc:
-            out.append(f"{address:04x}: {bytes_to_ascii(b):8} {b.hex():16}")
+            out.append(hexdump(address, b))
             address += 8
         return out
 
@@ -757,7 +867,7 @@ class StringCf(CfABC):
         out: list[str] = []
         bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
         for b in bc:
-            out.append(f"{address:04x}: {bytes_to_ascii(b):8} {b.hex():16}")
+            out.append(hexdump(address, b))
             address += 8
         return out
 

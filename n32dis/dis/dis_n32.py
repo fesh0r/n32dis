@@ -4,8 +4,19 @@ from typing import NamedTuple, override
 
 from n32dis.util import sign_extend4, sign_extend7, sign_extend14, sign_extend30
 
-from .dis import Dis, DisDataABC, DisError, Opcode, Operand, StopOpcode, UndError
-from .dis import JumpOpcode as BaseJumpOpcode
+from .dis import (
+    CfABC,
+    CondJumpOpcode,
+    Dis,
+    DisDataABC,
+    DisError,
+    JsrOpcode,
+    JumpOpcode,
+    Opcode,
+    Operand,
+    StopOpcode,
+    UndError,
+)
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
@@ -116,7 +127,24 @@ class DisN32(Dis):
         self.cfg_M: bool = False
 
     @override
-    def disassemble_single(self, pc: int) -> "Opcode":
+    def update_references(self, address: int) -> None:
+        """Generate references for address.
+
+        :param address: address
+        :type address: int
+        """
+        super().update_references(address)
+        c: CfABC | int | None = self.get_classification(address)
+        if not isinstance(c, Opcode):
+            return
+        target: int
+        for o in c.operands:
+            if not o.is_jump_target and isinstance(o, PCGenOperand):
+                target = address + o.offset
+                self.add_label(target, f"l_{target:04X}")
+
+    @override
+    def disassemble_single(self, pc: int) -> Opcode:
         """Disassemble single instuction at given address.
 
         :param pc: address to disassemble
@@ -255,7 +283,7 @@ class DisN32(Dis):
                 op[i] = IndexGenOperand(m.size, indexed[i].reg, indexed[i].scale, op[i])
         return op
 
-    def _decode0(self, op8: int) -> "Opcode":
+    def _decode0(self, op8: int) -> Opcode:
         # format 0: cccc_1010
         op_cond: int = op8 >> 4 & 0b1111
         if self.debug:
@@ -265,13 +293,13 @@ class DisN32(Dis):
         operands: list[Operand] = [PCDispOperand(op_imp1)]
         match op_cond:
             case 14:
-                return JumpOpcode(self.offset, inst, operands, jump_target=0)
+                return JumpOpcode(self.offset, inst, operands, target_operand=0)
             case 15:
                 return Opcode(self.offset, inst, operands)
             case _:
-                return CondJumpOpcode(self.offset, inst, operands, jump_target=0)
+                return CondJumpOpcode(self.offset, inst, operands, target_operand=0)
 
-    def _decode1(self, op8: int) -> "Opcode":
+    def _decode1(self, op8: int) -> Opcode:
         # format 1: oooo_0010
         opcode: int = op8 >> 4 & 0b1111
         op_imp1: int
@@ -285,7 +313,7 @@ class DisN32(Dis):
                 op_imp1 = self._disp()
                 inst = "BSR"
                 operands = [PCDispOperand(op_imp1)]
-                return JsrOpcode(self.offset, inst, operands, jump_target=0)
+                return JsrOpcode(self.offset, inst, operands, target_operand=0)
             case 0x1:
                 op_imp1 = self._disp()
                 inst = "RET"
@@ -295,7 +323,7 @@ class DisN32(Dis):
                 op_imp1 = self._disp()
                 inst = "CXP"
                 operands = [ExternalOperand(op_imp1)]
-                return CxpOpcode(self.offset, inst, operands, jump_target=0)
+                return CxpOpcode(self.offset, inst, operands, target_operand=0)
             case 0x3:
                 op_imp1 = self._disp()
                 inst = "RXP"
@@ -345,7 +373,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode2(self, op8: int) -> "Opcode":
+    def _decode2(self, op8: int) -> Opcode:
         # format 2: gggg_gsss_sooo_11ii
         msg: str
         byte1: int = self.fetch_byte()
@@ -381,7 +409,7 @@ class DisN32(Dis):
                 op_imp1 = self._disp()
                 inst = f"ACB{s}"
                 operands = [QuickOperand(sign_extend4(op_short)), gen[0], PCDispOperand(op_imp1)]
-                return CondJumpOpcode(self.offset, inst, operands, jump_target=2)
+                return CondJumpOpcode(self.offset, inst, operands, target_operand=2)
             case 5:
                 inst = f"MOVQ{s}"
                 operands = [QuickOperand(sign_extend4(op_short)), gen[0]]
@@ -392,7 +420,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode3(self, op8: int) -> "Opcode":
+    def _decode3(self, op8: int) -> Opcode:
         # format 3: gggg_gooo_o111_11ii
         msg: str
         byte1: int = self.fetch_byte()
@@ -415,27 +443,27 @@ class DisN32(Dis):
         match opcode:
             case 0x0:
                 inst = "CXPD"
-                return CxpdOpcode(self.offset, inst, operands, jump_target=0)
+                return CxpdOpcode(self.offset, inst, operands, target_operand=0)
             case 0x2:
                 inst = f"BICPSR{s}"
             case 0x4:
                 inst = "JUMP"
-                return JumpOpcode(self.offset, inst, operands, jump_target=0)
+                return JumpOpcode(self.offset, inst, operands, target_operand=0)
             case 0x6:
                 inst = f"BISPSR{s}"
             case 0xA:
                 inst = f"ADJSP{s}"
             case 0xC:
                 inst = "JSR"
-                return CondJumpOpcode(self.offset, inst, operands, jump_target=0)
+                return CondJumpOpcode(self.offset, inst, operands, target_operand=0)
             case 0xE:
                 inst = f"CASE{s}"
-                return CaseOpcode(self.offset, inst, operands, jump_target=0)
+                return CaseOpcode(self.offset, inst, operands, target_operand=0)
             case _:
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode4(self, op8: int) -> "Opcode":
+    def _decode4(self, op8: int) -> Opcode:
         # format 4: gggg_gggg_ggoo_ooii
         msg: str
         byte1: int = self.fetch_byte()
@@ -482,7 +510,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode5(self, op8: int) -> "Opcode":
+    def _decode5(self, op8: int) -> Opcode:
         # format 5: 0000_0sss_s0oo_ooii_0000_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -531,7 +559,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode6(self, op8: int) -> "Opcode":
+    def _decode6(self, op8: int) -> Opcode:
         # format 6: gggg_gggg_ggoo_ooii_0100_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -589,7 +617,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode7(self, op8: int) -> "Opcode":
+    def _decode7(self, op8: int) -> Opcode:
         # format 7: gggg_gggg_ggoo_ooii_1100_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -672,7 +700,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode8(self, op8: int) -> "Opcode":
+    def _decode8(self, op8: int) -> Opcode:
         # format 8: gggg_gggg_ggrr_roii_oo10_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -735,7 +763,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode9(self, op8: int) -> "Opcode":
+    def _decode9(self, op8: int) -> Opcode:
         # format 9: gggg_gggg_ggoo_ofii_0011_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -811,7 +839,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode10(self, op8: int) -> "Opcode":
+    def _decode10(self, op8: int) -> Opcode:
         # format 10: 0111_1110
         msg: str
         if self.debug:
@@ -819,7 +847,7 @@ class DisN32(Dis):
         msg = "f10 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode11(self, op8: int) -> "Opcode":
+    def _decode11(self, op8: int) -> Opcode:
         # format 11: gggg_gggg_ggoo_oo0f_1011_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -865,7 +893,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode12(self, op8: int) -> "Opcode":
+    def _decode12(self, op8: int) -> Opcode:
         # format 12: 1111_1110
         msg: str
         if self.debug:
@@ -873,7 +901,7 @@ class DisN32(Dis):
         msg = "f12 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode13(self, op8: int) -> "Opcode":
+    def _decode13(self, op8: int) -> Opcode:
         # format 13: 1001_1110
         msg: str
         if self.debug:
@@ -881,7 +909,7 @@ class DisN32(Dis):
         msg = "f13 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode14(self, op8: int) -> "Opcode":
+    def _decode14(self, op8: int) -> Opcode:
         # format 14: gggg_gsss_s0oo_ooii_0001_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -932,7 +960,7 @@ class DisN32(Dis):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode15(self, op8: int) -> "Opcode":
+    def _decode15(self, op8: int) -> Opcode:
         # format 15: nnn1_0110
         msg: str
         op_form: int = op8 >> 5 & 0b111
@@ -941,7 +969,7 @@ class DisN32(Dis):
         msg = f"f15 opcode:{op_form:03b}"
         raise UndError(op8, self.pc, msg)
 
-    def _decode16(self, op8: int) -> "Opcode":
+    def _decode16(self, op8: int) -> Opcode:
         # format 16: 0101_1110
         msg: str
         if self.debug:
@@ -949,7 +977,7 @@ class DisN32(Dis):
         msg = "f16 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode17(self, op8: int) -> "Opcode":
+    def _decode17(self, op8: int) -> Opcode:
         # format 17: 1101_1110
         msg: str
         if self.debug:
@@ -957,7 +985,7 @@ class DisN32(Dis):
         msg = "f17 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode18(self, op8: int) -> "Opcode":
+    def _decode18(self, op8: int) -> Opcode:
         # format 18: 1000_1110
         msg: str
         if self.debug:
@@ -965,7 +993,7 @@ class DisN32(Dis):
         msg = "f18 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode19(self, op8: int) -> "Opcode":
+    def _decode19(self, op8: int) -> Opcode:
         # format 19: xxx0_0110
         msg: str
         op_ignored: int = op8 >> 5 & 0b111
@@ -973,126 +1001,6 @@ class DisN32(Dis):
             print(f"f19 opcode ign:{op_ignored:03b}")
         msg = f"f19 opcode:{op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
-
-
-class JumpOpcode(BaseJumpOpcode):
-    """Jump Opcode class."""
-
-    @override
-    def next_pc(self, address: int) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        val: list[int | None] = [None]
-        o: Operand = self.operands[self.jump_target]
-        if isinstance(o, (PCDispOperand, PCGenOperand)):
-            val.append(address + o.value)
-        elif isinstance(o, AbsGenOperand):
-            val.append(o.value)
-        return val
-
-
-class JsrOpcode(BaseJumpOpcode):
-    """Subroutine jump Opcode class."""
-
-    @override
-    def next_pc(self, address: int) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        val: list[int | None] = [address + self.get_length()]
-        o: Operand = self.operands[self.jump_target]
-        if isinstance(o, (PCDispOperand, PCGenOperand)):
-            val.append(address + o.value)
-        elif isinstance(o, AbsGenOperand):
-            val.append(o.value)
-        return val
-
-
-class CondJumpOpcode(BaseJumpOpcode):
-    """Conditional jump Opcode class."""
-
-    @override
-    def next_pc(self, address: int) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        val: list[int | None] = [address + self.get_length()]
-        o: Operand = self.operands[self.jump_target]
-        if isinstance(o, (PCDispOperand, PCGenOperand)):
-            val.append(address + o.value)
-        elif isinstance(o, AbsGenOperand):
-            val.append(o.value)
-        return val
-
-
-class CxpOpcode(BaseJumpOpcode):
-    """CXP jump Opcode class."""
-
-    @override
-    def next_pc(self, address: int) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        return [address + self.get_length()]
-
-
-class CxpdOpcode(BaseJumpOpcode):
-    """CXPD jump Opcode class."""
-
-    @override
-    def next_pc(self, address: int) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        return [address + self.get_length()]
-
-
-class RxpOpcode(StopOpcode):
-    """RXP return Opcode class."""
-
-
-class SvcOpcode(StopOpcode):
-    """SVC Opcode class."""
-
-
-class CaseOpcode(BaseJumpOpcode):
-    """CASE jump Opcode class."""
-
-    @override
-    def next_pc(self, address: int) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        val: list[int | None] = [None]
-        o: Operand = self.operands[self.jump_target]
-        if isinstance(o, ImmGenOperand):
-            val.append(address + o.value)
-        return val
 
 
 class QuickOperand(Operand):
@@ -1119,21 +1027,34 @@ class PCDispOperand(Operand):
         return f"${_short_off_pc(self.value)}"
 
     @override
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        return address + self.value
+
+    @override
     def emit(self, address: int, d: Dis) -> str:
         """Emit string representation of operand.
 
-        :param address: pc at opcode
+        :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
         :type d: Dis
         :return: string representation of operand
         :rtype: str
         """
-        dest: int = address + self.value
-        label: str | None = d.get_label(dest)
-        if label:
+        target: int | None = self.target(address, d)
+        assert target is not None
+        if label := d.get_label(target):
             return label
-        return f"{dest:#X}"
+        return f"{target:#X}"
 
 
 class RegListOperand(Operand):
@@ -1410,6 +1331,39 @@ class AbsGenOperand(GenOperand):
         v: int = self.value & 0xFFFF_FFFF
         return f"@:{v:X}"
 
+    @override
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        _ = address
+        _ = d
+        return self.value
+
+    @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        if self.is_jump_target:
+            target: int | None = self.target(address, d)
+            assert target is not None
+            if label := d.get_label(target):
+                return f"@{label}"
+        return str(self)
+
 
 class ExtGenOperand(GenOperand):
     """External Gen Operand class."""
@@ -1486,7 +1440,7 @@ class PCGenOperand(GenOperand):
     """PC Gen Operand class."""
 
     def __init__(self, size: str, offset: int) -> None:
-        """Initialise MemGenOperand.
+        """Initialise PCGenOperand.
 
         :param size: gen size
         :type size: str
@@ -1505,21 +1459,34 @@ class PCGenOperand(GenOperand):
         return f"${_short_off_pc(self.offset)}"
 
     @override
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        return address + self.offset
+
+    @override
     def emit(self, address: int, d: Dis) -> str:
         """Emit string representation of operand.
 
-        :param address: pc at opcode
+        :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
         :type d: Dis
         :return: string representation of operand
         :rtype: str
         """
-        dest: int = address + self.offset
-        label: str | None = d.get_label(dest)
-        if label:
+        target: int | None = self.target(address, d)
+        assert target is not None
+        if label := d.get_label(target):
             return label
-        return f"{dest:#X}"
+        return f"{target:#X}"
 
 
 class IndexGenOperand(GenOperand):
@@ -1550,3 +1517,52 @@ class IndexGenOperand(GenOperand):
     @override
     def __str__(self) -> str:
         return f"{self.operand!s}[R{self.value}:{self.scale}]"
+
+    @override
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        return self.operand.target(address, d)
+
+
+class CxpOpcode(JsrOpcode):
+    """CXP jump Opcode class."""
+
+
+class CxpdOpcode(JsrOpcode):
+    """CXPD jump Opcode class."""
+
+
+class RxpOpcode(StopOpcode):
+    """RXP return Opcode class."""
+
+
+class SvcOpcode(StopOpcode):
+    """SVC Opcode class."""
+
+
+class CaseOpcode(JumpOpcode):
+    """CASE jump Opcode class."""
+
+    @override
+    def jump_target(self, address: int, d: Dis) -> int | None:
+        """Return jump target address.
+
+        :param address: opcode address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: jump address
+        :rtype: int|None
+        """
+        o: Operand = self.operands[self.target_operand]
+        if isinstance(o, ImmGenOperand):
+            return address + o.value
+        return None
