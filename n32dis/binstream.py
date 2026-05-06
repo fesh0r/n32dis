@@ -4,13 +4,11 @@ import io
 from pathlib import Path
 
 from n32dis.util import (
-    from_double_bytes,
-    from_float_bytes,
+    float_from_bytes,
+    float_to_bytes,
     sign_extend7,
     sign_extend14,
     sign_extend29,
-    to_double,
-    to_float,
 )
 
 
@@ -485,7 +483,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: float
         """
-        return to_float(self.read(4))
+        return float_from_bytes(self.read(4))
 
     def write_single(self, value: float) -> int:
         """Write 32-bit little-endian float value to stream.
@@ -495,7 +493,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype int
         """
-        return self.write(from_float_bytes(value))
+        return self.write(float_to_bytes(value, 4))
 
     def read_double(self) -> float:
         """Read 64-bit little-endian float value from stream.
@@ -503,7 +501,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: float
         """
-        return to_double(self.read(8))
+        return float_from_bytes(self.read(8))
 
     def write_double(self, value: float) -> int:
         """Write 64-bit little-endian float value to stream.
@@ -513,4 +511,4 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(from_double_bytes(value))
+        return self.write(float_to_bytes(value, 8))

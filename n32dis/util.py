@@ -132,91 +132,46 @@ def hexdump(address: int, v: bytes, *, cont: bool = False) -> str:
     return f"{s} {bytes_to_ascii(v):8} {v.hex():16}"
 
 
-def to_float(v: bytes | bytearray | int) -> float:
-    """Convert bytes or int to little-endian float.
+def float_from_bytes(v: bytes | bytearray) -> float:
+    """Convert bytes to little-endian float.
 
-    :param v: input bytes or int
-    :type v: bytes|bytearray|int
+    :param v: input bytes
+    :type v: bytes|bytearray
     :return: float value
     :rtype: float
     """
-    b: bytes
-    if isinstance(v, int):
-        b = v.to_bytes(length=4, byteorder="little")
-    elif isinstance(v, bytearray):
-        b = bytes(v)
-    elif isinstance(v, bytes):
-        b = v
-    else:
-        raise TypeError
-    if len(b) != 4:
-        raise ValueError
-    return cast(float, _FLT_s.unpack(b)[0])
+    if len(v) == 4:
+        return cast(float, _FLT_s.unpack(v)[0])
+    if len(v) == 8:
+        return cast(float, _DBL_s.unpack(v)[0])
+    raise ValueError
 
 
-def to_double(v: bytes | bytearray | int) -> float:
-    """Convert bytes or int to little-endian double.
+def int_to_float(v: int, width: int) -> float:
+    """Convert int to little-endian float.
 
-    :param v: input bytes or int
-    :type v: bytes|bytearray|int
-    :return: double value
+    :param v: input int
+    :type v: int
+    :param width: width of float in bytes
+    :type width: int
+    :return: float value
     :rtype: float
     """
-    b: bytes
-    if isinstance(v, int):
-        b = v.to_bytes(length=8, byteorder="little")
-    elif isinstance(v, bytearray):
-        b = bytes(v)
-    elif isinstance(v, bytes):
-        b = v
-    else:
-        raise TypeError
-    if len(b) != 8:
-        raise ValueError
-    return cast(float, _FLT_s.unpack(b)[0])
+    return float_from_bytes(v.to_bytes(length=width, byteorder="little"))
 
 
-def from_float_bytes(v: float) -> bytes:
+def float_to_bytes(v: float, width: int) -> bytes:
     """Convert float to little-endian bytes.
 
     :param v: input float
     :type v: float
+    :param width: width of float in bytes
+    :type width: int
     :return: little-endian bytes
     :rtype: bytes
     """
-    return _FLT_s.pack(v)
-
-
-def from_double_bytes(v: float) -> bytes:
-    """Convert double to little-endian bytes.
-
-    :param v: input double
-    :type v: float
-    :return: little-endian bytes
-    :rtype: bytes
-    """
-    return _DBL_s.pack(v)
-
-
-def from_float(v: float) -> int:
-    """Convert float to little-endian int.
-
-    :param v: input float
-    :type v: float
-    :return: little-endian int
-    :rtype: int
-    """
-    b: bytes = _FLT_s.pack(v)
-    return int.from_bytes(b, byteorder="little")
-
-
-def from_double(v: float) -> int:
-    """Convert double to little-endian int.
-
-    :param v: input double
-    :type v: float
-    :return: little-endian int
-    :rtype: int
-    """
-    b: bytes = _DBL_s.pack(v)
-    return int.from_bytes(b, byteorder="little")
+    if width == 4:
+        return _FLT_s.pack(v)
+    if width == 8:
+        return _DBL_s.pack(v)
+    raise ValueError
