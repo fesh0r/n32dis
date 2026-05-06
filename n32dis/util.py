@@ -76,6 +76,20 @@ def sign_extend30(value: int) -> int:
     return (value & 0x1FFF_FFFF) - (value & 0x2000_0000)
 
 
+def to_unsigned(value: int, width: int) -> int:
+    """Return unsigned value of given width.
+
+    :param value: value
+    :type value: int
+    :param width: width in bytes
+    :type width: int
+    :return: unsigned value
+    :rtype: int
+    """
+    all_bits: int = (1 << (width * 8)) - 1
+    return value & all_bits
+
+
 def _make_ascii_trans() -> bytes:
     a: list[int] = list(range(256))
     b: list[int] = []

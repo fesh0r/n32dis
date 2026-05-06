@@ -2,7 +2,7 @@
 
 from typing import NamedTuple, override
 
-from n32dis.util import sign_extend4, sign_extend7, sign_extend14, sign_extend30
+from n32dis.util import int_to_float, sign_extend4, sign_extend7, sign_extend14, sign_extend30, to_unsigned
 
 from .dis import (
     CfABC,
@@ -77,6 +77,24 @@ _MMUREG_STR: dict[int, str] = {
     13: "PTB1",
     15: "EIA",
 }
+_ASM_DATA: dict[str, dict[int, str]] = {
+    "data": {
+        1: "DCB",
+        2: "DCW",
+        4: "DCD",
+    },
+    "uninit": {
+        1: "ALLOCB",
+        2: "ALLOCW",
+        4: "ALLOCD",
+    },
+    "reloc": {
+        4: "ADDRESS",
+    },
+    "string": {
+        1: "DCB",
+    },
+}
 
 
 def _short_off(value: int) -> str:
@@ -142,6 +160,23 @@ class DisN32(Dis):
             if not o.is_jump_target and isinstance(o, PCGenOperand):
                 target = address + o.offset
                 self.add_label(target, f"l_{target:04X}")
+
+    @override
+    def get_data_directive(self, type_: str, width: int) -> str | None:
+        """Get the assembler directive for given data type and size.
+
+        :param type_: data type
+        :type type_: str
+        :param width: data width in bytes
+        :type width: int
+        :return: assembler directive
+        :rtype: str|None
+        """
+        msg: str
+        if type_ not in _ASM_DATA:
+            msg = f"Invalid data directive type:{type_!r}"
+            raise ValueError(msg)
+        return _ASM_DATA[type_].get(width)
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:
@@ -1204,7 +1239,7 @@ class GenOperand(Operand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value})"
+        return f"{self._cls()}(size={self.size!r},value={self.value:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1267,7 +1302,7 @@ class RegRelGenOperand(RegGenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset})"
+        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1296,7 +1331,9 @@ class MemRelGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value},offset1={self.offset1},offset2={self.offset2})"
+        return (
+            f"{self._cls()}(size={self.size!r},value={self.value},offset1={self.offset1:#X},offset2={self.offset2:#X})"
+        )
 
     @override
     def __str__(self) -> str:
@@ -1315,12 +1352,9 @@ class ImmFGenOperand(GenOperand):
     """Immediate Float Gen Operand class."""
 
     @override
-    def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value=0x{self.value:X})"
-
-    @override
     def __str__(self) -> str:
-        return f"=:{self.value:X}"
+        v: float = int_to_float(self.value, _REG_SIZE[self.size])
+        return f"={v}"
 
 
 class AbsGenOperand(GenOperand):
@@ -1328,7 +1362,7 @@ class AbsGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        v: int = self.value & 0xFFFF_FFFF
+        v: int = to_unsigned(self.value, 4)
         return f"@:{v:X}"
 
     @override
@@ -1383,7 +1417,7 @@ class ExtGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset})"
+        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1429,7 +1463,7 @@ class MemGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset})"
+        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1452,7 +1486,7 @@ class PCGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},offset={self.offset})"
+        return f"{self._cls()}(size={self.size!r},offset={self.offset:#X})"
 
     @override
     def __str__(self) -> str:

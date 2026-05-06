@@ -173,6 +173,8 @@ class Dis:
         self.pc: int = 0
         self.offset: int = 0
         self.debug: bool = False
+        self.include_hexdump: bool = True
+        self.dump_cf: bool = True
         self.traced: bool = False
         self.labels: dict[int, list[str]] = defaultdict(list)
         self.labels.update(dc.get_labels())
@@ -268,6 +270,20 @@ class Dis:
         if not isinstance(c, CfABC):
             return
         c.update_references(address, self)
+
+    def get_data_directive(self, type_: str, width: int) -> str | None:
+        """Get the assembler directive for given data type and size.
+
+        :param type_: data type
+        :type type_: str
+        :param width: data width in bytes
+        :type width: int
+        :return: assembler directive
+        :rtype: str|None
+        """
+        _ = type_
+        _ = width
+        return None
 
     def disassemble_single(self, pc: int) -> "Opcode":
         """Disassemble single instuction at given address.
@@ -451,7 +467,7 @@ class Operand:
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(value={self.value})"
+        return f"{self._cls()}(value={self.value:#X})"
 
     @override
     def __str__(self) -> str:
@@ -551,11 +567,20 @@ class Opcode(CfABC):
         :rtype: list[str]
         """
         out: list[str] = []
-        bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
         operands: str = ", ".join(i.emit(address, d) for i in self.operands)
-        line: str = hexdump(address, bc[0]) + f" {self.inst:7} {operands}"
-        out.append(line.replace("0X", "0x").rstrip())
-        out.extend(hexdump(address, r, cont=True) for r in bc[1:])
+        line: str = f"{self.inst:7} {operands}".replace("0X", "0x").rstrip()
+        if d.include_hexdump:
+            bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
+            line = hexdump(address, bc[0]) + " " + line
+            if d.dump_cf:
+                line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
+            out.append(line)
+            out.extend(hexdump(address, r, cont=True) for r in bc[1:])
+        else:
+            line = "        " + line
+            if d.dump_cf:
+                line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
+            out.append(line)
         return out
 
     def next_pc(self, address: int, d: Dis) -> list[int | None]:
@@ -741,11 +766,24 @@ class DataCf(CfABC):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        msg: str
         out: list[str] = []
-        bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
-        for b in bc:
-            out.append(hexdump(address, b))
-            address += 8
+        directive: str | None = d.get_data_directive("data", self.width)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
+        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.get_length()), 8)):
+            vals: list[int] = [int.from_bytes(v, byteorder="little") for v in chunk_bytes(b, self.width)]
+            line: str = directive + " " + ", ".join(f"{v:3}" for v in vals)
+            if d.include_hexdump:
+                line = hexdump(address + i * 8, b) + " " + line.rstrip()
+                if i == 0 and d.dump_cf:
+                    line = line.ljust(80) + "; " + repr(self)
+            else:
+                line = "        " + line.rstrip()
+                if i == 0 and d.dump_cf:
+                    line = line.ljust(60) + "; " + repr(self)
+            out.append(line)
         return out
 
 
@@ -797,7 +835,11 @@ class DWordCf(DataCf):
         return f"{self._cls()}(length={self._length})"
 
 
-class FloatCf(DataCf):
+class BaseFloatCf(DataCf):
+    """Base of Float Cf classes."""
+
+
+class FloatCf(BaseFloatCf):
     """Float Cf class."""
 
     def __init__(self, length: int) -> None:
@@ -813,7 +855,7 @@ class FloatCf(DataCf):
         return f"{self._cls()}(length={self._length})"
 
 
-class DoubleCf(DataCf):
+class DoubleCf(BaseFloatCf):
     """Double Cf class."""
 
     def __init__(self, length: int) -> None:
@@ -866,9 +908,13 @@ class StringCf(CfABC):
         """
         out: list[str] = []
         bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
-        for b in bc:
-            out.append(hexdump(address, b))
+        line: str = hexdump(address, bc[0])
+        if d.dump_cf:
+            line = line.ljust(70) + "; " + repr(self)
+        out.append(line)
+        for b in bc[1:]:
             address += 8
+            out.append(hexdump(address, b))
         return out
 
 
