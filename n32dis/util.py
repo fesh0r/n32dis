@@ -90,6 +90,19 @@ def to_unsigned(value: int, width: int) -> int:
     return value & all_bits
 
 
+def round_up(value: int, multiple: int = 4) -> int:
+    """Round up an integer to the next multiple of the specified number.
+
+    :param value: value to round
+    :type value: int
+    :param multiple: multiple
+    :type multiple: int
+    :return: rounded up number
+    :rtype: int
+    """
+    return ((value + (multiple - 1)) // multiple) * multiple
+
+
 def _make_ascii_trans() -> bytes:
     a: list[int] = list(range(256))
     b: list[int] = []

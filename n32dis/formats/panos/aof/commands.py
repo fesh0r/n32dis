@@ -182,6 +182,7 @@ class ModuleHeaderCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
+        msg: str
         if HeaderFlag.PACKED in self.flags and self.length is None:
             msg = "Header PACKED flag requires length"
             raise AOFError(msg)
@@ -278,6 +279,7 @@ class AreaCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
+        msg: str
         if AreaFlag.COMMON in self.flags:
             if self.name == "":
                 msg = "Area type COMMON requires name"
@@ -303,6 +305,7 @@ class AreaCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
+        details: str
         if AreaFlag.COMDEF in self.flags:
             details = "COMDEF"
         elif AreaFlag.COMMON in self.flags:
@@ -360,6 +363,7 @@ class SymbolCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
+        msg: str
         if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T} and self.area_tag is None:
             msg = "Symbol type DATA requires area_tag"
             raise AOFError(msg)
@@ -534,6 +538,7 @@ class LinkCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
+        msg: str
         if self.mode != LinkType.GCODE and self.offset is None:
             msg = "Link type requires offset"
             raise AOFError(msg)
@@ -672,6 +677,7 @@ class RelocCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
+        msg: str
         if self.mode != LinkType.GCODE and self.offset is None:
             msg = "Reloc type requires offset"
             raise AOFError(msg)
@@ -827,6 +833,7 @@ class SBCmd(BaseCmd):
 
     def __post_init__(self) -> None:
         """Dataclass post-init validating command data."""
+        msg: str
         if self.mode == SBType.AREA and self.area_tag is None:
             msg = "SB type AREA requires area"
             raise AOFError(msg)

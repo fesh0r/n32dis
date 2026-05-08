@@ -25,8 +25,9 @@ class BinaryStream(io.BytesIO):
         :param file_path: filename to read initial stream content from
         :type file_path: Path | str, optional
         """
+        msg: str
         if data is not None and file_path is not None:
-            msg: str = "data and file_path both provided"
+            msg = "Data and file_path both provided"
             raise ValueError(msg)
         if file_path is not None:
             if isinstance(file_path, str):
@@ -108,6 +109,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
+        msg: str
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
@@ -129,7 +131,7 @@ class BinaryStream(io.BytesIO):
             if -0x1000_0000 <= value < 0x1000_0000 and not allow_full:
                 self.oversize_disp_found = True
         else:
-            msg = f"bad sdisp initial byte read: {t}"
+            msg = f"Bad sdisp initial byte read: {t}"
             raise ValueError(msg)
         return value
 
@@ -169,6 +171,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
+        msg: str
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
@@ -187,7 +190,7 @@ class BinaryStream(io.BytesIO):
             if value < 0x2000_0000 and not allow_full:
                 self.oversize_disp_found = True
         else:
-            msg = f"bad udisp initial byte read: {t}"
+            msg = f"Bad udisp initial byte read: {t}"
             raise ValueError(msg)
         return value
 
@@ -206,8 +209,9 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
+        msg: str
         if value < 0:
-            msg = f"bad udisp write: {value}"
+            msg = f"Bad udisp write: {value}"
             raise ValueError(msg)
         if self.force_sdisp_write:
             return self.write_sdisp(value, full=full)

@@ -153,13 +153,12 @@ class DisN32(Dis):
         """
         super().update_references(address)
         c: CfABC | int | None = self.get_classification(address)
-        if not isinstance(c, Opcode):
-            return
-        target: int
-        for o in c.operands:
-            if not o.is_jump_target and isinstance(o, PCGenOperand):
-                target = address + o.offset
-                self.add_label(target, f"l_{target:04X}")
+        if isinstance(c, Opcode):
+            target: int
+            for o in c.operands:
+                if not o.is_jump_target and isinstance(o, PCGenOperand):
+                    target = address + o.offset
+                    self.add_label(target, f"l_{target:04X}")
 
     @override
     def get_data_directive(self, type_: str, width: int) -> str | None:
@@ -174,7 +173,7 @@ class DisN32(Dis):
         """
         msg: str
         if type_ not in _ASM_DATA:
-            msg = f"Invalid data directive type:{type_!r}"
+            msg = f"Invalid data directive type: {type_!r}"
             raise ValueError(msg)
         return _ASM_DATA[type_].get(width)
 
@@ -244,7 +243,7 @@ class DisN32(Dis):
             case _:
                 # can't get here
                 pass
-        msg = "unknown opcode"
+        msg = "Unknown opcode"
         raise UndError(op8, self.pc, msg)
 
     def _disp(self) -> int:
@@ -259,8 +258,8 @@ class DisN32(Dis):
         return sign_extend7(byte0 & 0b0111_1111)
 
     def _gen(self, gen: list[GenMode]) -> "list[GenOperand]":
-        assert 0 < len(gen) <= 2
         msg: str
+        assert 0 < len(gen) <= 2
         op: list[GenOperand] = [GenOperand(m.size, m.gen) for m in gen]
         indexed: dict[int, GenIndex] = {}
         disp1: int
@@ -270,7 +269,7 @@ class DisN32(Dis):
                 index8: int = self.fetch_byte()
                 indexed[i] = GenIndex(index8 & 0b111, _INDEXSCALE_STR[m.gen & 0b11])
                 if index8 >> 3 in {19, 20, 28, 29, 30, 31}:
-                    msg = f"invalid basemode:{index8 >> 3}"
+                    msg = f"Invalid basemode: {index8 >> 3}"
                     raise GenError(msg)
                 gen[i] = GenMode(index8 >> 3, m.size)
         for i, m in enumerate(gen):
@@ -288,7 +287,7 @@ class DisN32(Dis):
                 disp2 = self._disp()
                 op[i] = MemRelGenOperand(m.size, m.gen & 0b11, disp1, disp2)
             elif m.gen == 19:
-                msg = "reserved mode"
+                msg = "Reserved mode"
                 raise GenError(msg)
             elif m.gen == 20:
                 b: bytes = self.fetch_bytes(_REG_SIZE[m.size])
@@ -421,7 +420,7 @@ class DisN32(Dis):
         if self.debug:
             print(f"f2 opcode:{opcode:03b} int:{op_int:02b} short:{op_short} gen1:{op_gen1:05b}")
         if opcode in {2, 6} and op_short not in _PROCREG_STR:
-            msg = f"invalid PROCREG in f2 opcode:{op_short:04b}"
+            msg = f"Invalid PROCREG in f2 opcode: {op_short:04b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -466,10 +465,10 @@ class DisN32(Dis):
         if self.debug:
             print(f"f3 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b}")
         if opcode in {0x1, 0x3, 0x5, 0x7, 0x8, 0x9, 0xB, 0xD, 0xF}:
-            msg = f"invalid f3 opcode:{opcode:04b}"
+            msg = f"Invalid f3 opcode: {opcode:04b}"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x0, 0x4, 0xC} and op_int != 0b11:
-            msg = f"invalid size in f3 opcode:{op_int:02b}"
+            msg = f"Invalid size in f3 opcode: {op_int:02b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -510,7 +509,7 @@ class DisN32(Dis):
         if self.debug:
             print(f"f4 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode == 0x9 and op_int != 0b11:
-            msg = f"invalid size in f4 opcode:{op_int:02b}"
+            msg = f"Invalid size in f4 opcode: {op_int:02b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -557,20 +556,20 @@ class DisN32(Dis):
         if self.debug:
             print(f"f5 opcode:{opcode:04b} int:{op_int:02b} short:{op_short:04b}")
         if op24 & 0b1111_1000_0100_0000_0000_0000:
-            msg = "invalid fixed bits in f5 opcode"
+            msg = "Invalid fixed bits in f5 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode > 3:
-            msg = f"invalid f5 opcode:{opcode:04b}"
+            msg = f"Invalid f5 opcode: {opcode:04b}"
             raise UndError(op8, self.pc, msg)
         if op_int == 0b10:
-            msg = "invalid size in f5 opcode"
+            msg = "Invalid size in f5 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode != 2:
             if op_short & 0b1100 == 0b1000:
-                msg = f"invalid uw in f5 opcode:{op_short:04b}"
+                msg = f"Invalid uw in f5 opcode: {op_short:04b}"
                 raise UndError(op8, self.pc, msg)
             if op_short & 0b0001 and op_int != 0b00:
-                msg = f"invalid size in f5 T opcode:{op_int:02b}"
+                msg = f"Invalid size in f5 T opcode: {op_int:02b}"
                 raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -607,10 +606,10 @@ class DisN32(Dis):
         if self.debug:
             print(f"f6 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode in {0x4, 0xA}:
-            msg = f"invalid f6 opcode:{opcode:04b}"
+            msg = f"Invalid f6 opcode: {opcode:04b}"
             raise UndError(op8, self.pc, msg)
         if op_int == 0b10:
-            msg = "invalid size in f6 opcode"
+            msg = "Invalid size in f6 opcode"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -666,16 +665,16 @@ class DisN32(Dis):
         if self.debug:
             print(f"f7 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode == 0xA:
-            msg = f"invalid f7 opcode:{opcode:04b}"
+            msg = f"Invalid f7 opcode: {opcode:04b}"
             raise UndError(op8, self.pc, msg)
         if op_int == 0b10:
-            msg = "invalid size in f7 opcode"
+            msg = "Invalid size in f7 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x4, 0x5} and op_int != 0b00:
-            msg = f"invalid size in f7 opcode:{op_int:02b}"
+            msg = f"Invalid size in f7 opcode: {op_int:02b}"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x6, 0x7} and op_int == 0b11:
-            msg = f"invalid size in f7 opcode:{op_int:02b}"
+            msg = f"Invalid size in f7 opcode: {op_int:02b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -750,13 +749,13 @@ class DisN32(Dis):
         if self.debug:
             print(f"f8 opcode:{opcode:03b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b} reg:{op_reg:03b}")
         if opcode == 0x7:
-            msg = f"invalid f8 opcode:{opcode:03b}"
+            msg = f"Invalid f8 opcode: {opcode:03b}"
             raise UndError(op8, self.pc, msg)
         if op_int == 0b10:
-            msg = "invalid size in f8 opcode"
+            msg = "Invalid size in f8 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode == 0x6 and op_reg not in {0b001, 0b011}:
-            msg = f"invalid reg in f8 opcode:{op_reg:03b}"
+            msg = f"Invalid reg in f8 opcode: {op_reg:03b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -815,22 +814,22 @@ class DisN32(Dis):
             msg = "F not set in f9 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode != 0x2 and op_int == 0b10:
-            msg = "invalid size in f9 opcode"
+            msg = "Invalid size in f9 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode == 0x1 and op_gen2 != 0b00000:
-            msg = f"invalid gen2 in f9 opcode:{op_gen2:05b}"
+            msg = f"Invalid gen2 in f9 opcode: {op_gen2:05b}"
             raise UndError(op8, self.pc, msg)
         if opcode == 0x6 and op_gen1 != 0b00000:
-            msg = f"invalid gen1 in f9 opcode:{op_gen1:05b}"
+            msg = f"Invalid gen1 in f9 opcode: {op_gen1:05b}"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x1, 0x6} and (op_int != 0b11 or op_flt != 0b1):
-            msg = f"invalid size in f9 opcode:{op_int:2b},{op_flt:01b}"
+            msg = f"Invalid size in f9 opcode: {op_int:2b},{op_flt:01b}"
             raise UndError(op8, self.pc, msg)
         if opcode == 0x2 and (op_int != 0b10 or op_flt != 0b1):
-            msg = f"invalid size in f9 opcode:{op_int:2b},{op_flt:01b}"
+            msg = f"Invalid size in f9 opcode: {op_int:2b},{op_flt:01b}"
             raise UndError(op8, self.pc, msg)
         if opcode == 0x3 and (op_int != 0b11 or op_flt != 0b0):
-            msg = f"invalid size in f9 opcode:{op_int:2b},{op_flt:01b}"
+            msg = f"Invalid size in f9 opcode: {op_int:2b},{op_flt:01b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         si: str = _INT_STR[op_int]
@@ -898,10 +897,10 @@ class DisN32(Dis):
             msg = "F not set in f11 opcode"
             raise UndError(op8, self.pc, msg)
         if op24 & 0b0000_0000_0000_0010_0000_0000:
-            msg = "invalid fixed bits in f11 opcode"
+            msg = "Invalid fixed bits in f11 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x3, 0x6, 0x7, 0x9, 0xA, 0xB, 0xE, 0xF}:
-            msg = f"invalid f11 opcode:{opcode:04b}"
+            msg = f"Invalid f11 opcode: {opcode:04b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _FLT_STR[op_flt]
@@ -960,19 +959,19 @@ class DisN32(Dis):
             msg = "M not set in f14 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode > 3:
-            msg = f"invalid f14 opcode:{opcode:04b}"
+            msg = f"Invalid f14 opcode: {opcode:04b}"
             raise UndError(op8, self.pc, msg)
         if op_int == 0b10:
-            msg = "invalid size in f14 opcode"
+            msg = "Invalid size in f14 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x0, 0x1} and op_short != 0:
-            msg = f"invalid short in f14 opcode:{op_short:04b}"
+            msg = f"Invalid short in f14 opcode: {op_short:04b}"
             raise UndError(op8, self.pc, msg)
         if opcode in {0x2, 0x3} and op_short not in _MMUREG_STR:
-            msg = f"invalid mmureg in f14 opcode:{op_short:04b}"
+            msg = f"Invalid mmureg in f14 opcode: {op_short:04b}"
             raise UndError(op8, self.pc, msg)
         if op_int != 0b11:
-            msg = f"invalid size in f14 opcode:{op_int:02b}"
+            msg = f"Invalid size in f14 opcode: {op_int:02b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
@@ -1001,7 +1000,7 @@ class DisN32(Dis):
         op_form: int = op8 >> 5 & 0b111
         if self.debug:
             print(f"f15 opcode form:{op_form:03b}")
-        msg = f"f15 opcode:{op_form:03b}"
+        msg = f"f15 opcode: {op_form:03b}"
         raise UndError(op8, self.pc, msg)
 
     def _decode16(self, op8: int) -> Opcode:
@@ -1034,7 +1033,7 @@ class DisN32(Dis):
         op_ignored: int = op8 >> 5 & 0b111
         if self.debug:
             print(f"f19 opcode ign:{op_ignored:03b}")
-        msg = f"f19 opcode:{op_ignored:03b}"
+        msg = f"f19 opcode: {op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
 
 

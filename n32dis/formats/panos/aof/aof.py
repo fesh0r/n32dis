@@ -95,10 +95,11 @@ class AOF:
         :param file_path: filename to read aof content from
         :type file_path: Path | str, optional
         """
+        msg: str
         stream: BinaryStream = BinaryStream(data=data, file_path=file_path)
         sig: bytes = stream.peek(len(AOF_FULL_SIG))
         if sig != AOF_FULL_SIG:
-            msg = f"bad aof sig: {sig!r}"
+            msg = f"Bad aof sig: {sig!r}"
             raise ValueError(msg)
         eof: bool = False
         while not eof:
@@ -108,7 +109,7 @@ class AOF:
             if len(name) == 0 or len(name) > 16:
                 name = f"module_{len(self.modules)}"
             if name in self.modules:
-                msg = f"duplicate module name: {name!r}"
+                msg = f"Duplicate module name: {name!r}"
                 raise AOFError(msg)
             self.modules[name] = cur_module
         if stream.oversize_disp_found:

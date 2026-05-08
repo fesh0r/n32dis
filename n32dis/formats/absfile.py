@@ -35,10 +35,10 @@ class ABSFile(DisDataABC):
         """
         msg: str
         if data is not None and file_path is not None:
-            msg = "data and file_path both provided"
+            msg = "Data and file_path both provided"
             raise ValueError(msg)
         if data is None and file_path is None:
-            msg = "neither data or file_path provided"
+            msg = "Neither data or file_path provided"
             raise ValueError(msg)
         if file_path is not None:
             if isinstance(file_path, str):
@@ -48,10 +48,10 @@ class ABSFile(DisDataABC):
                 data = file_handle.read()
         assert data is not None
         if base < 0 or base + len(data) >= 0x1_0000_0000:
-            msg = "Invalid base"
+            msg = f"Invalid base: {base}"
             raise ABSError(msg)
         if entry - base < 0 or entry - base >= len(data):
-            msg = "Invalid entry point"
+            msg = f"Invalid entry point: {entry}"
             raise ABSError(msg)
         self.data: bytes = data
         self.base: int = base
@@ -94,27 +94,27 @@ class ABSFile(DisDataABC):
         return {self.entry: ["entry_"]}
 
     @override
-    def get_byte(self, addr: int) -> int:
+    def get_byte(self, address: int) -> int:
         """Get single byte of data.
 
-        :param addr: addr to read
-        :type addr: int
+        :param address: address to read
+        :type address: int
         :return: data at address
         :rtype: int
         """
-        offset: int = addr - self.base
+        offset: int = address - self.base
         return self.data[offset]
 
     @override
-    def get_bytes(self, addr: int, count: int) -> bytes:
+    def get_bytes(self, address: int, count: int) -> bytes:
         """Get range of bytes of data.
 
-        :param addr: addr to start read
-        :type addr: int
+        :param address: address to start read
+        :type address: int
         :param count: count of bytes to read
         :type count: int
         :return: data at address
         :rtype: bytes
         """
-        offset: int = addr - self.base
+        offset: int = address - self.base
         return self.data[offset : offset + count]

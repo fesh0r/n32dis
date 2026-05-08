@@ -3,7 +3,7 @@
 import datetime as dt
 import enum
 from collections import defaultdict
-from copy import deepcopy
+from copy import copy
 from operator import attrgetter
 from typing import ClassVar, override
 
@@ -35,6 +35,8 @@ from .util import AOFError, full_sym
 
 RELOC_DATA: bytes = b"\xef\xbe\xad\xde"
 """Reloc placeholder bytes."""
+
+_MODULE_BASE: int = 0x1000
 
 
 class TypeFlag(enum.IntFlag, boundary=enum.STRICT):
@@ -83,20 +85,20 @@ class Module(DisDataABC):
         """When True command list of module has already been parsed."""
         self.symbols: dict[str, BaseSymbol] = {}
         """Dict of symbols in module, keyed by symbol name."""
-        self.labels: dict[int, list[str]] = {}
-        """Dict of labels in module, keyed by full address."""
         self.linktable: dict[int, BaseLink] = {}
         """Dict of linktable entries in module, keyed by external number."""
         self.sb: BaseSB | None = None
         """SB type for module."""
-        self.equates: dict[int, list[str]] = defaultdict(list)
+        self.equates: dict[str, int] = {}
         """Dict of lists of equates in module, keyed by offset."""
-        self.data: bytearray | bytes = bytearray()
+        self.data: bytearray = bytearray()
         """Module data."""
         self.data_type: bytearray = bytearray()
         """List of type of all module data."""
         self.area_order: list[int] = []
         """Array of area tags in order of areas in memory."""
+        self.base: int = _MODULE_BASE
+        """Base of module data."""
 
     @override
     def __str__(self) -> str:
@@ -110,6 +112,10 @@ class Module(DisDataABC):
         :return: count of bytes written
         :rtype: int
         """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
         bytes_written: int = 0
         for c in self.commands:
             bytes_written += c.write(stream)
@@ -125,8 +131,9 @@ class Module(DisDataABC):
         :return: True if at end of stream or file end command seen
         :rtype: bool
         """
+        msg: str
         if self.parsed:
-            msg: str = "Already parsed"
+            msg = "Already parsed"
             raise AOFError(msg)
         c: Cmd | None = None
         while t := stream.peek(1):
@@ -146,14 +153,17 @@ class Module(DisDataABC):
         :param equate: equate name
         :type equate: str
         """
-        if equate not in self.equates[offset]:
-            self.equates[offset].append(equate)
+        msg: str
+        if equate in self.equates and self.equates[equate] != offset:
+            msg = f"Duplicate equate name: {equate!r}"
+            raise AOFError(msg)
+        self.equates[equate] = offset
 
-    def area_address(self, addr: int) -> "tuple[Area, int]":
+    def area_address(self, address: int) -> "tuple[Area, int]":
         """Return tuple of Area and offset for given absolute address.
 
-        :param addr: absolute address
-        :type addr: int
+        :param address: absolute address
+        :type address: int
         :return: tuple of Area and offset
         :rtype: (Area, int)
         """
@@ -161,14 +171,11 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        if addr < 0 or addr > len(self.data):
-            msg = "Address outside of module"
-            raise IndexError(msg)
         for area_tag in self.area_order:
             area: Area = self.areas[area_tag]
-            if area.size > 0 and area.base <= addr < area.base + area.size:
-                return area, addr - area.base
-        msg = "Area not found for address"
+            if area.size > 0 and area.base <= address < area.base + area.size:
+                return area, address - area.base
+        msg = f"Area not found for address: {address}"
         raise AOFError(msg)
 
     @override
@@ -178,7 +185,11 @@ class Module(DisDataABC):
         :return: base address
         :rtype: int
         """
-        return 0
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        return self.base
 
     @override
     def get_length(self) -> int:
@@ -187,6 +198,10 @@ class Module(DisDataABC):
         :return: data length
         :rtype: int
         """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
         return len(self.data)
 
     @override
@@ -206,13 +221,12 @@ class Module(DisDataABC):
                 entries.add(self.code_area.entry + self.code_area.base)
             if self.code_area.handler is not None:
                 entries.add(self.code_area.handler + self.code_area.base)
-            for v in self.code_area.symbols.values():
+            for v in self.symbols.values():
                 if isinstance(v, CodeSymbol):
                     if v.name == self.name and v.offset == 0 and "F_MAIN" in self.code_area.symbols:
                         # skip base of area code symbol in main f77 module
-                        pass
-                    else:
-                        entries.add(v.offset + v.area.base)
+                        continue
+                    entries.add(v.offset + v.area.base)
         return sorted(entries, reverse=True)
 
     @override
@@ -226,14 +240,24 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        return deepcopy(self.labels)
+        labels: dict[int, list[str]] = {}
+        label_names: set[str] = set()
+        for a in self.areas.values():
+            for k, v in a.labels.items():
+                for n in v:
+                    if n in label_names:
+                        msg = f"Duplicate label name: {n!r}"
+                        raise AOFError(msg)
+                    label_names.add(n)
+                labels[k + a.base] = copy(v)
+        return labels
 
     @override
-    def get_byte(self, addr: int) -> int:
+    def get_byte(self, address: int) -> int:
         """Get single byte of module data.
 
-        :param addr: addr to read
-        :type addr: int
+        :param address: address to read
+        :type address: int
         :return: data at address
         :rtype: int
         """
@@ -241,14 +265,15 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        return self.data[addr]
+        offset: int = address - self.base
+        return self.data[offset]
 
     @override
-    def get_bytes(self, addr: int, count: int) -> bytes:
+    def get_bytes(self, address: int, count: int) -> bytes:
         """Get range of bytes of module data.
 
-        :param addr: addr to start read
-        :type addr: int
+        :param address: address to start read
+        :type address: int
         :param count: count of bytes to read
         :type count: int
         :return: data at address
@@ -258,16 +283,17 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        assert isinstance(self.data, bytes)
-        return self.data[addr : addr + count]
+        offset: int = address - self.base
+        return bytes(self.data[offset : offset + count])
 
     def parse(self) -> None:
         """Parse all commands from command list in module.
 
         Will throw an exception if module already parsed.
         """
+        msg: str
         if self.parsed:
-            msg: str = "Already parsed"
+            msg = "Already parsed"
             raise AOFError(msg)
         self._process_header()
         self._process_areas()
@@ -275,11 +301,12 @@ class Module(DisDataABC):
         self.parsed = True
 
     def _process_header(self) -> None:
+        msg: str
         seen_header: bool = False
         for cmd in filter(lambda c: c.command == Cmd.MODULE_HEADER, self.commands):
             assert isinstance(cmd, ModuleHeaderCmd)
             if seen_header:
-                msg: str = "Multiple module header commands"
+                msg = "Multiple module header commands"
                 raise AOFError(msg)
             self.name = cmd.name
             self.info = cmd.info
@@ -298,16 +325,15 @@ class Module(DisDataABC):
             seen_header = True
 
     def _process_areas(self) -> None:
-        total_size: int = 0
+        msg: str
         for area_tag, cmd in enumerate(filter(lambda c: c.command == Cmd.AREA, self.commands), start=1):
             assert isinstance(cmd, AreaCmd)
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
             area: Area
             int_name: str
-            total_size += cmd.size
             if AreaFlag.CODE in flags:
                 if self.code_area is not None:
-                    msg: str = "Multiple code areas"
+                    msg = "Multiple code areas"
                     raise AOFError(msg)
                 int_name = f"CODE{area_tag}"
                 if cmd.name:
@@ -328,16 +354,19 @@ class Module(DisDataABC):
                     int_name += f"_{cmd.name}"
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
             self.areas[area_tag] = area
-        self.data = bytearray(total_size)
-        self.data_type = bytearray(total_size)
-        current_base: int = 0
+        total_size: int = 0
+        current_base: int = self.base
         for area in sorted(self.areas.values(), key=attrgetter("order", "area_tag")):
+            self.area_order.append(area.area_tag)
             area.base = current_base
             current_base += area.size
-            self.area_order.append(area.area_tag)
-        if a := self.code_area:
-            for k in range(a.base, a.base + a.size):
-                self.data_type[k] |= TypeFlag.CODE
+            total_size += area.size
+        self.data = bytearray(total_size)
+        self.data_type = bytearray(total_size)
+        if ca := self.code_area:
+            full_offset: int = ca.base - self.base
+            for i in range(full_offset, full_offset + ca.size):
+                self.data_type[i] |= TypeFlag.CODE
 
     def _process_full(self) -> None:
         msg: str
@@ -365,19 +394,19 @@ class Module(DisDataABC):
                     self._process_sb(cmd)
                 case SymbolCmd():
                     if cmd.name in self.symbols:
-                        msg = "Duplicate symbol name"
+                        msg = f"Duplicate symbol name: {cmd.name!r}"
                         raise AOFError(msg)
                     self._process_symbol(cmd)
                 case LinkCmd():
                     if cmd.ext_no in self.linktable:
-                        msg = "Duplicate link ext_no"
+                        msg = f"Duplicate link ext_no: {cmd.ext_no}"
                         raise AOFError(msg)
                     self._process_link(cmd)
                 case PosCmd():
                     cur_area = self.areas.get(cmd.area_tag)
                     cur_offset = cmd.offset
                     if cur_area is None:
-                        msg = "PosCmd found with invalid area_tag"
+                        msg = f"PosCmd found with invalid area_tag: {cmd.area_tag}"
                         raise AOFError(msg)
                 case StoreCmd():
                     if cur_area is None:
@@ -400,28 +429,22 @@ class Module(DisDataABC):
                     cur_offset += 4
                 case _:
                     pass
-        for a in self.areas.values():
-            for k, v in a.labels.items():
-                self.labels[k + a.base] = v
-        self.data = bytes(self.data)
 
     def _store(self, area: "Area", data: bytes, offset: int, type_: TypeFlag | None = None) -> None:
         msg: str
         if type_ is None:
             type_ = TypeFlag(0)
         assert type_ is not None
-        if len(data) + offset > area.size:
-            msg = "store past end of area"
+        if offset < 0 or offset + len(data) > area.size:
+            msg = f"Store outside area: {offset}"
             raise AOFError(msg)
-        if not isinstance(self.data, bytearray):
-            msg = "store after data readonly"
-            raise AOFError(msg)
-        full_offset: int = area.base + offset
+        full_offset: int = offset + area.base - self.base
         self.data[full_offset : full_offset + len(data)] = data
-        for k in range(full_offset, full_offset + len(data)):
-            self.data_type[k] |= TypeFlag.INIT | type_
+        for i in range(full_offset, full_offset + len(data)):
+            self.data_type[i] |= TypeFlag.INIT | type_
 
     def _process_sb(self, cmd: SBCmd) -> None:
+        msg: str
         sb: BaseSB
         label: str
         match cmd.mode:
@@ -433,7 +456,7 @@ class Module(DisDataABC):
                 assert cmd.area_tag is not None
                 area: Area | None = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = "Area DEFSB with missing area"
+                    msg = f"Area DEFSB with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 label = f"sb_{area.int_name.lower()}"
                 if cmd.offset > 0:
@@ -466,7 +489,7 @@ class Module(DisDataABC):
                 assert cmd.area_tag is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = "Data symbol with missing area"
+                    msg = f"Data symbol with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 symbol = DataSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
                 area.add_symbol(symbol)
@@ -491,7 +514,7 @@ class Module(DisDataABC):
                 assert cmd.offset is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = "Area link with missing area"
+                    msg = f"Area link with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 label = f"lnk_{area.int_name.lower()}"
                 if cmd.offset > 0:
@@ -522,7 +545,7 @@ class Module(DisDataABC):
                 assert cmd.offset is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = "Area length link with missing area"
+                    msg = f"Area length link with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 label = f"lnk_len_{area.int_name.lower()}"
                 if cmd.offset > 0:
@@ -533,7 +556,7 @@ class Module(DisDataABC):
                 assert cmd.offset is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = "Area last link with missing area"
+                    msg = f"Area last link with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 label = f"lnk_lst_{area.int_name.lower()}"
                 if cmd.offset > 0:
@@ -556,7 +579,7 @@ class Module(DisDataABC):
                 assert cmd.offset is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = "Area reloc with missing area"
+                    msg = f"Area reloc with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 label = f"rel_{area.int_name.lower()}"
                 if cmd.offset > 0:
@@ -587,7 +610,7 @@ class Module(DisDataABC):
                 assert cmd.offset is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = "Area length reloc with missing area"
+                    msg = f"Area length reloc with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 label = f"rel_len_{area.int_name.lower()}"
                 if cmd.offset > 0:
@@ -598,14 +621,14 @@ class Module(DisDataABC):
                 assert cmd.offset is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = "Area last reloc with missing area"
+                    msg = f"Area last reloc with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 label = f"rel_lst_{area.int_name.lower()}"
                 if cmd.offset > 0:
                     label += f"_{cmd.offset}"
                 reloc = AreaLastReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
         if reloc_offset in reloc_area.relocs:
-            msg = "Duplicate reloc offset"
+            msg = f"Duplicate reloc offset: {reloc_offset}"
             raise AOFError(msg)
         reloc_area.relocs[reloc_offset] = reloc
 
@@ -654,6 +677,8 @@ class Area:
         """Dict of relocs in area, keyed by offset."""
         self.labels: dict[int, list[str]] = defaultdict(list)
         """Dict of lists of labels in area, keyed by offset."""
+        self._label_names: set[str] = set()
+        """Set of label names, used for duplicate check."""
         self.int_name: str = int_name
         """Internal name of area."""
         self.base: int = 0
@@ -668,6 +693,7 @@ class Area:
 
     @override
     def __str__(self) -> str:
+        details: str
         if AreaFlag.COMDEF in self.flags:
             details = "COMDEF"
         elif AreaFlag.COMMON in self.flags:
@@ -684,8 +710,12 @@ class Area:
         :param symbol: :class:`BaseSymbol` to add
         :type symbol: BaseSymbol
         """
+        msg: str
         if symbol.offset >= self.size and not (self.size == 0 and symbol.offset == 0):
-            msg: str = "Symbol outside area"
+            msg = f"Symbol outside area: {symbol.offset}"
+            raise AOFError(msg)
+        if symbol.name in self.symbols:
+            msg = f"Duplicate symbol name: {symbol.name!r}"
             raise AOFError(msg)
         self.symbols[symbol.name] = symbol
         self.add_label(symbol.offset, symbol.name)
@@ -698,7 +728,11 @@ class Area:
         :param label: label name
         :type label: str
         """
+        msg: str
         if label not in self.labels[offset]:
+            if label in self._label_names:
+                msg = f"Duplicate label name: {label!r}"
+                raise AOFError(msg)
             self.labels[offset].append(label)
 
 
@@ -724,13 +758,14 @@ class CodeArea(Area):
         :param int_name: internal name of area
         :type int_name: str
         """
+        msg: str
         super().__init__(area_tag, flags, name, align, size, int_name)
         self.entry: int | None = None
         """Offset of code entry if present in area."""
         self.handler: int | None = None
         """Offset of handler entry if present in area."""
         if AreaFlag.CODE not in self.flags:
-            msg: str = "CodeArea without CODE flag"
+            msg = "CodeArea without CODE flag"
             raise AOFError(msg)
 
     def set_entry(self, offset: int) -> None:
@@ -739,8 +774,9 @@ class CodeArea(Area):
         :param offset: entry offset
         :type offset: int
         """
-        if offset >= self.size:
-            msg: str = "Entry outside code area"
+        msg: str
+        if offset < 0 or offset >= self.size:
+            msg = f"Entry outside code area: {offset}"
             raise AOFError(msg)
         self.entry = offset
         self.add_label(offset, "entry_")
@@ -751,8 +787,9 @@ class CodeArea(Area):
         :param offset: handler offset
         :type offset: int
         """
-        if offset >= self.size:
-            msg: str = "Handler outside code area"
+        msg: str
+        if offset < 0 or offset >= self.size:
+            msg = f"Handler outside code area: {offset}"
             raise AOFError(msg)
         self.handler = offset
         self.add_label(offset, "handler_")
@@ -780,9 +817,10 @@ class CommonArea(Area):
         :param int_name: internal name of area
         :type int_name: str
         """
+        msg: str
         super().__init__(area_tag, flags, name, align, size, int_name)
         if AreaFlag.COMMON not in self.flags:
-            msg: str = "CommonArea without COMMON flag"
+            msg = "CommonArea without COMMON flag"
             raise AOFError(msg)
 
 

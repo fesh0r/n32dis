@@ -90,22 +90,22 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def get_byte(self, addr: int) -> int:
+    def get_byte(self, address: int) -> int:
         """Get single byte of data.
 
-        :param addr: addr to read
-        :type addr: int
+        :param address: address to read
+        :type address: int
         :return: data at address
         :rtype: int
         """
         ...
 
     @abstractmethod
-    def get_bytes(self, addr: int, count: int) -> bytes:
+    def get_bytes(self, address: int, count: int) -> bytes:
         """Get range of bytes of data.
 
-        :param addr: addr to start read
-        :type addr: int
+        :param address: address to start read
+        :type address: int
         :param count: count of bytes to read
         :type count: int
         :return: data at address
@@ -239,14 +239,12 @@ class Dis:
         """Emit disassembly for all bytes."""
         msg: str
         out: list[str] = []
-
         address: int = self.dc.get_base()
         end_address: int = address + self.dc.get_length()
-
         while address < end_address:
             c: CfABC | int | None = self.get_classification(address)
             if not isinstance(c, CfABC):
-                msg = f"Unclassified address:{address:#X}"
+                msg = f"Unclassified address: {address:#X}"
                 raise DisError(msg)
             if address in self.labels:
                 out.extend(self.labels[address])
@@ -256,7 +254,6 @@ class Dis:
                     if i in self.labels:
                         out.extend(f"; {x}=0x{i:04X}" for x in self.labels[i])
             address += c.get_length()
-
         result: str = "\n".join(out)
         return result
 
@@ -342,7 +339,7 @@ class Dis:
         try:
             val: int = self.dc.get_byte(address)
         except IndexError as exc:
-            msg = f"PC outside memory:{address:#X}"
+            msg = f"Address outside memory: {address:#X}"
             raise MemError(msg) from exc
         return val
 
@@ -360,10 +357,10 @@ class Dis:
         try:
             val: bytes = self.dc.get_bytes(address, count)
         except IndexError as exc:
-            msg = f"PC outside memory:{address:#X}:{address + count:#X}"
+            msg = f"Address outside memory: {address:#X}:{address + count:#X}"
             raise MemError(msg) from exc
         if len(val) < count:
-            msg = f"PC outside memory:{address:#X}:{address + count:#X}"
+            msg = f"Address outside memory: {address:#X}:{address + count:#X}"
             raise MemError(msg)
         return val
 
@@ -399,7 +396,7 @@ class Dis:
         """
         msg: str
         if self.is_classified(address, c.get_length()):
-            msg = f"Already classified:{address:#X}-{address + c.get_length():#X}"
+            msg = f"Address already classified: {address:#X}-{address + c.get_length():#X}"
             raise CfError(msg)
         self.set_classification(address, c)
         for i in range(1, c.get_length()):
@@ -417,7 +414,7 @@ class Dis:
         try:
             val: CfABC | int | None = self.cf[address - self.dc.get_base()]
         except IndexError as exc:
-            msg = f"PC outside memory:{address:#X}"
+            msg = f"Address outside memory: {address:#X}"
             raise MemError(msg) from exc
         return val
 
@@ -431,12 +428,13 @@ class Dis:
         """
         msg: str
         if isinstance(c, int) and c != INSIDE_A_CLASSIFICATION:
-            msg = "Invalid classification"
+            assert isinstance(c, int)
+            msg = f"Invalid classification: {c}"
             raise CfError(msg)
         try:
             self.cf[address - self.dc.get_base()] = c
         except IndexError as exc:
-            msg = f"PC outside memory:{address:#X}"
+            msg = f"Address outside memory: {address:#X}"
             raise MemError(msg) from exc
 
     def is_classified(self, address: int, count: int = 1) -> bool:
@@ -614,7 +612,7 @@ class JumpOpcode(Opcode):
         """
         msg: str
         if target_operand < 0 or target_operand >= len(operands):
-            msg = f"Invalid target_operand:{target_operand}"
+            msg = f"Invalid target_operand: {target_operand}"
             raise CfError(msg)
         super().__init__(length, inst, operands)
         self.target_operand: int = target_operand
@@ -731,13 +729,13 @@ class DataCf(CfABC):
         """
         msg: str
         if width not in {1, 2, 4, 8}:
-            msg = f"Invalid data width:{width}"
+            msg = f"Invalid data width: {width}"
             raise CfError(msg)
         if length <= 0:
-            msg = f"Invalid data length:{length}"
+            msg = f"Invalid data length: {length}"
             raise CfError(msg)
         if length % width != 0:
-            msg = f"Data length not multiple of width:{length}"
+            msg = f"Data length not multiple of width: {length}"
             raise CfError(msg)
         self.width: int = width
         self._length: int = length
@@ -906,7 +904,12 @@ class StringCf(CfABC):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        msg: str
         out: list[str] = []
+        directive: str | None = d.get_data_directive("string", 1)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
         bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
         line: str = hexdump(address, bc[0])
         if d.dump_cf:
