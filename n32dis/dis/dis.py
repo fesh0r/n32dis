@@ -638,7 +638,7 @@ class Opcode(CfABC):
             if d.dump_cf:
                 line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
             out.append(line)
-            out.extend(hexdump(address, r, cont=True) for r in bc[1:])
+            out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
         else:
             if d.dump_cf:
                 line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")

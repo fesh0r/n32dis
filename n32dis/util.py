@@ -143,20 +143,15 @@ def chunk_bytes(v: bytes, s: int = 4) -> list[bytes]:
     return [v[i : i + s] for i in range(0, len(v), s)]
 
 
-def hexdump(address: int, v: bytes, *, cont: bool = False) -> str:
+def hexdump(address: int, v: bytes) -> str:
     """Hexdump of given bytes.
 
     :param address: address
     :type address: int
     :param v: bytes
     :type v: bytes
-    :param cont: continuation line
-    :type cont: bool, optional
     """
-    s: str = f"{address:04x}:"
-    if cont:
-        s = "...".ljust(len(s))
-    return f"{s} {bytes_to_ascii(v):8} {v.hex():16}"
+    return f"{address:04x}: {bytes_to_ascii(v):8} {v.hex():16}"
 
 
 def emit(o: str, p: str = "") -> str:
