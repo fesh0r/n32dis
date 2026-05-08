@@ -228,6 +228,9 @@ class Module(DisDataABC):
                         # skip base of area code symbol in main f77 module
                         continue
                     entries.add(v.offset + v.area.base)
+            for v in self.linktable.values():
+                if isinstance(v, LocalCodeLink):
+                    entries.add(v.offset + v.area.base)
         return sorted(entries, reverse=True)
 
     @override
