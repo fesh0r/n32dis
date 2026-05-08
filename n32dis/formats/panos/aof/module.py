@@ -308,6 +308,9 @@ class Module(DisDataABC):
             out.append(f"; language: {self.language.name}")
         if self.info:
             out.append(f"; {self.info}")
+        out.extend(s.emit() for s in self.symbols.values())
+        if self.sb is not None:
+            out.append(self.sb.emit())
         return out
 
     @override
@@ -531,23 +534,16 @@ class Module(DisDataABC):
     def _process_sb(self, cmd: SBCmd) -> None:
         msg: str
         sb: BaseSB
-        label: str
         match cmd.mode:
             case SBType.CONSTANT:
-                label = f"sb_{cmd.offset}"
-                sb = AbsoluteSB(cmd.offset, label=label)
-                self.add_equate(cmd.offset, label)
+                sb = AbsoluteSB(cmd.offset)
             case SBType.AREA:
                 assert cmd.area_tag is not None
                 area: Area | None = self.areas.get(cmd.area_tag)
                 if area is None:
                     msg = f"Area DEFSB with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                label = f"sb_{area.int_name.lower()}"
-                if cmd.offset > 0:
-                    label += f"_{cmd.offset}"
-                sb = AreaSB(cmd.offset, area=area, label=label)
-                area.add_label(cmd.offset, label)
+                sb = AreaSB(cmd.offset, area=area)
             case SBType.SYMBOL:
                 assert cmd.module is not None
                 assert cmd.symbol is not None
@@ -994,6 +990,14 @@ class BaseSymbol:
     def __str__(self) -> str:
         return f"{self._cls()} name:{self.name!r} offset:{self.offset}"
 
+    def emit(self) -> str:
+        """Emit symbol EXPORT line.
+
+        :return: symbol line
+        :rtype: str
+        """
+        return emit("EXPORT", self.name)
+
     def _cls(self) -> str:
         """Return class name.
 
@@ -1058,6 +1062,15 @@ class CodeSymbol(BaseSymbol):
     def __repr__(self) -> str:
         return f"{self._cls()}(offset={self.offset},name={self.name!r},area={self.area!r},type_info={self.type_info!r})"
 
+    @override
+    def emit(self) -> str:
+        """Emit symbol EXPORT line.
+
+        :return: symbol line
+        :rtype: str
+        """
+        return emit("EXPORTC", self.name)
+
 
 class BaseSB:
     """Base class of defsb."""
@@ -1079,6 +1092,14 @@ class BaseSB:
     def __str__(self) -> str:
         return f"{self._cls()} offset:{self.offset}"
 
+    def emit(self) -> str:
+        """Emit string for DEFSB.
+
+        :return: DEFSB string
+        :rtype: str
+        """
+        raise NotImplementedError
+
     def _cls(self) -> str:
         """Return class name.
 
@@ -1091,53 +1112,51 @@ class BaseSB:
 class AbsoluteSB(BaseSB):
     """Class implementing :class:`AbsoluteSB`."""
 
-    def __init__(self, offset: int, label: str) -> None:
-        """Initialise new :class:`AbsoluteSB`.
+    @override
+    def emit(self) -> str:
+        """Emit string for DEFSB.
 
-        :param offset: SB offset
-        :type offset: int
-        :param label: SB label
-        :type label: str
+        :return: DEFSB string
+        :rtype: str
         """
-        super().__init__(offset)
-        self.label: str = label
-        """SB label."""
-
-    @override
-    def __repr__(self) -> str:
-        return f"{self._cls()}(offset={self.offset},label={self.label!r})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self._cls()} offset:{self.offset} label:{self.label}"
+        offset: int = to_unsigned(self.offset, 4)
+        return emit("DEFSB", f":{offset:X}")
 
 
 class AreaSB(BaseSB):
     """Class implementing :class:`AreaSB`."""
 
-    def __init__(self, offset: int, *, area: Area, label: str) -> None:
+    def __init__(self, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaSB`.
 
         :param offset: SB offset
         :type offset: int
         :param area: SB area
         :type area: Area
-        :param label: SB label
-        :type label: str
         """
         super().__init__(offset)
         self.area: Area = area
         """SB area."""
-        self.label: str = label
-        """SB label."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(offset={self.offset},area={self.area!r},label={self.label!r})"
+        return f"{self._cls()}(offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} area:{self.area.int_name} offset:{self.offset} label:{self.label}"
+        return f"{self._cls()} area:{self.area.int_name} offset:{self.offset}"
+
+    @override
+    def emit(self) -> str:
+        """Emit string for DEFSB.
+
+        :return: DEFSB string
+        :rtype: str
+        """
+        operand: str = self.area.int_name
+        if self.offset:
+            operand += f"{self.offset:+}"
+        return emit("DEFSB", operand)
 
 
 class SymbolSB(BaseSB):
@@ -1166,6 +1185,18 @@ class SymbolSB(BaseSB):
     @override
     def __str__(self) -> str:
         return f"{self._cls()} symbol:{full_sym(self.module, self.symbol)} offset:{self.offset}"
+
+    @override
+    def emit(self) -> str:
+        """Emit string for DEFSB.
+
+        :return: DEFSB string
+        :rtype: str
+        """
+        operand: str = full_sym(self.module, self.symbol)
+        if self.offset:
+            operand += f"{self.offset:+}"
+        return emit("DEFSB", operand)
 
 
 class BaseLink:
