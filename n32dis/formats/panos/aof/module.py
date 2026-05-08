@@ -9,6 +9,7 @@ from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
 from n32dis.dis.dis import DisDataABC
+from n32dis.util import emit, to_unsigned
 
 from .commands import (
     AreaCmd,
@@ -245,10 +246,11 @@ class Module(DisDataABC):
         for a in self.areas.values():
             for k, v in a.labels.items():
                 for n in v:
-                    if n in label_names:
-                        msg = f"Duplicate label name: {n!r}"
-                        raise AOFError(msg)
-                    label_names.add(n)
+                    if n:
+                        if n in label_names:
+                            msg = f"Duplicate label name: {n!r}"
+                            raise AOFError(msg)
+                        label_names.add(n)
                 labels[k + a.base] = copy(v)
         return labels
 
@@ -285,6 +287,86 @@ class Module(DisDataABC):
             raise AOFError(msg)
         offset: int = address - self.base
         return bytes(self.data[offset : offset + count])
+
+    @override
+    def header_lines(self) -> list[str]:
+        """Get header lines.
+
+        :return: list of header lines
+        :rtype: list[str]
+        """
+        out: list[str] = [
+            emit("MODULE", self.name),
+            f"; {self.time:%Y-%m-%d %H:%M:%S}",
+        ]
+        if self.source:
+            out.append(f"; source: {self.source}")
+        if self.language:
+            out.append(f"; language: {self.language.name}")
+        if self.info:
+            out.append(f"; {self.info}")
+        return out
+
+    @override
+    def footer_lines(self) -> list[str]:
+        """Get footer lines.
+
+        :return list of footer lines
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        end_address: int = self.base + len(self.data)
+        for area_tag in self.area_order:
+            area = self.areas[area_tag]
+            if area.size == 0 and area.base == end_address:
+                # output any unused areas
+                out.extend(area.pre_lines(0))
+                out.extend(area.mid_lines(0))
+                out.extend(area.post_lines(0))
+        out.append(emit("END"))
+        return out
+
+    @override
+    def pre_lines(self, address: int) -> list[str]:
+        """Get before label lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of before label lines
+        :rtype: list[str]
+        """
+        area: Area
+        offset: int
+        area, offset = self.area_address(address)
+        return area.pre_lines(offset)
+
+    @override
+    def mid_lines(self, address: int) -> list[str]:
+        """Get after label lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of after label lines
+        :rtype: list[str]
+        """
+        area: Area
+        offset: int
+        area, offset = self.area_address(address)
+        return area.mid_lines(offset)
+
+    @override
+    def post_lines(self, address: int) -> list[str]:
+        """Get postfix lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of postfix lines
+        :rtype: list[str]
+        """
+        area: Area
+        offset: int
+        area, offset = self.area_address(address)
+        return area.post_lines(offset)
 
     def parse(self) -> None:
         """Parse all commands from command list in module.
@@ -683,6 +765,8 @@ class Area:
         """Internal name of area."""
         self.base: int = 0
         """Base address of area."""
+        if size:
+            self.add_label(0, "")
 
     @override
     def __repr__(self) -> str:
@@ -730,10 +814,49 @@ class Area:
         """
         msg: str
         if label not in self.labels[offset]:
-            if label in self._label_names:
-                msg = f"Duplicate label name: {label!r}"
-                raise AOFError(msg)
+            if label:
+                if label in self._label_names:
+                    msg = f"Duplicate label name: {label!r}"
+                    raise AOFError(msg)
+                self._label_names.add(label)
             self.labels[offset].append(label)
+
+    def pre_lines(self, offset: int) -> list[str]:
+        """Get before label lines for given area offset.
+
+        :param offset: offset
+        :type offset: int
+        :return: list of before label lines
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        if offset == 0:
+            # start of area
+            out.append(";")
+            out.append(emit("AREA", self.int_name))
+        return out
+
+    def mid_lines(self, offset: int) -> list[str]:
+        """Get after label lines for given area offset.
+
+        :param offset: offset
+        :type offset: int
+        :return: list of after label lines
+        :rtype: list[str]
+        """
+        _ = offset
+        return []
+
+    def post_lines(self, offset: int) -> list[str]:
+        """Get postfix lines for given area offset.
+
+        :param offset: offset
+        :type offset: int
+        :return: list of postfix lines
+        :rtype: list[str]
+        """
+        _ = offset
+        return []
 
 
 class CodeArea(Area):
@@ -793,6 +916,22 @@ class CodeArea(Area):
             raise AOFError(msg)
         self.handler = offset
         self.add_label(offset, "handler_")
+
+    @override
+    def mid_lines(self, offset: int) -> list[str]:
+        """Get after label lines for given area offset.
+
+        :param offset: offset
+        :type offset: int
+        :return: list of after label lines
+        :rtype: list[str]
+        """
+        out: list[str] = super().mid_lines(offset)
+        if offset == self.entry:
+            out.append(emit("ENTRY"))
+        if offset == self.handler:
+            out.append(emit("HANDLER"))
+        return out
 
 
 class CommonArea(Area):

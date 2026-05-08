@@ -4,7 +4,7 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from typing import override
 
-from n32dis.util import chunk_bytes, hexdump
+from n32dis.util import chunk_bytes, emit, hexdump
 
 INSIDE_A_CLASSIFICATION: int = 0
 
@@ -110,6 +110,57 @@ class DisDataABC(ABC):
         :type count: int
         :return: data at address
         :rtype: bytes
+        """
+        ...
+
+    @abstractmethod
+    def header_lines(self) -> list[str]:
+        """Get header lines.
+
+        :return: list of header lines
+        :rtype: list[str]
+        """
+        ...
+
+    @abstractmethod
+    def footer_lines(self) -> list[str]:
+        """Get footer lines.
+
+        :return list of footer lines
+        :rtype: list[str]
+        """
+        ...
+
+    @abstractmethod
+    def pre_lines(self, address: int) -> list[str]:
+        """Get before label lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of before label lines
+        :rtype: list[str]
+        """
+        ...
+
+    @abstractmethod
+    def mid_lines(self, address: int) -> list[str]:
+        """Get after label lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of after label lines
+        :rtype: list[str]
+        """
+        ...
+
+    @abstractmethod
+    def post_lines(self, address: int) -> list[str]:
+        """Get postfix lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of postfix lines
+        :rtype: list[str]
         """
         ...
 
@@ -241,19 +292,33 @@ class Dis:
         out: list[str] = []
         address: int = self.dc.get_base()
         end_address: int = address + self.dc.get_length()
+        out.extend(self.dc.header_lines())
         while address < end_address:
             c: CfABC | int | None = self.get_classification(address)
             if not isinstance(c, CfABC):
                 msg = f"Unclassified address: {address:#X}"
                 raise DisError(msg)
+            out.extend(self.dc.pre_lines(address))
             if address in self.labels:
-                out.extend(self.labels[address])
+                out.extend(v for v in self.labels[address] if v)
+            out.extend(self.dc.mid_lines(address))
             out.extend(c.emit(address, self))
+            out.extend(self.dc.post_lines(address))
             if c.get_length() > 1:
                 for i in range(address + 1, address + c.get_length()):
+                    if self.dc.pre_lines(i):
+                        msg = f"Got pre_lines for inside address: {address:X}"
+                        raise DisError(msg)
+                    if self.dc.mid_lines(i):
+                        msg = f"Got mid_lines for inside address: {address:X}"
+                        raise DisError(msg)
+                    if self.dc.post_lines(i):
+                        msg = f"Got post_lines for inside address: {address:X}"
+                        raise DisError(msg)
                     if i in self.labels:
                         out.extend(f"; {x}=0x{i:04X}" for x in self.labels[i])
             address += c.get_length()
+        out.extend(self.dc.footer_lines())
         result: str = "\n".join(out)
         return result
 
@@ -550,7 +615,7 @@ class Opcode(CfABC):
     def __str__(self) -> str:
         if self.operands:
             operands: str = ", ".join(str(i) for i in self.operands)
-            return f"{self.inst:7} {operands}".replace("0X", "0x")
+            return emit(self.inst, operands).lstrip()
         return self.inst
 
     @override
@@ -566,16 +631,15 @@ class Opcode(CfABC):
         """
         out: list[str] = []
         operands: str = ", ".join(i.emit(address, d) for i in self.operands)
-        line: str = f"{self.inst:7} {operands}".replace("0X", "0x").rstrip()
+        line: str = emit(self.inst, operands)
         if d.include_hexdump:
             bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
-            line = hexdump(address, bc[0]) + " " + line
+            line = hexdump(address, bc[0]) + " " + line.lstrip()
             if d.dump_cf:
                 line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
             out.append(line)
             out.extend(hexdump(address, r, cont=True) for r in bc[1:])
         else:
-            line = "        " + line
             if d.dump_cf:
                 line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
             out.append(line)
@@ -772,15 +836,13 @@ class DataCf(CfABC):
             raise DisError(msg)
         for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.get_length()), 8)):
             vals: list[int] = [int.from_bytes(v, byteorder="little") for v in chunk_bytes(b, self.width)]
-            line: str = directive + " " + ", ".join(f"{v:3}" for v in vals)
+            line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if d.include_hexdump:
-                line = hexdump(address + i * 8, b) + " " + line.rstrip()
+                line = hexdump(address + i * 8, b) + " " + line.lstrip()
                 if i == 0 and d.dump_cf:
                     line = line.ljust(80) + "; " + repr(self)
-            else:
-                line = "        " + line.rstrip()
-                if i == 0 and d.dump_cf:
-                    line = line.ljust(60) + "; " + repr(self)
+            elif i == 0 and d.dump_cf:
+                line = line.ljust(60) + "; " + repr(self)
             out.append(line)
         return out
 

@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import override
 
 from n32dis.dis.dis import DisDataABC
+from n32dis.util import emit
 
 
 class Error(Exception):
@@ -56,6 +57,9 @@ class ABSFile(DisDataABC):
         self.data: bytes = data
         self.base: int = base
         self.entry: int = entry
+        self.name: str | None = None
+        if file_path is not None:
+            self.name = file_path.name
 
     @override
     def get_base(self) -> int:
@@ -118,3 +122,62 @@ class ABSFile(DisDataABC):
         """
         offset: int = address - self.base
         return self.data[offset : offset + count]
+
+    @override
+    def header_lines(self) -> list[str]:
+        """Get header lines.
+
+        :return: list of header lines
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        if self.name:
+            out.append(f"; {self.name}")
+        out.append(emit("ABSORG", f":{self.base:04X}"))
+        return out
+
+    @override
+    def footer_lines(self) -> list[str]:
+        """Get footer lines.
+
+        :return list of footer lines
+        :rtype: list[str]
+        """
+        return [emit("END")]
+
+    @override
+    def pre_lines(self, address: int) -> list[str]:
+        """Get before label lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of before label lines
+        :rtype: list[str]
+        """
+        return []
+
+    @override
+    def mid_lines(self, address: int) -> list[str]:
+        """Get after label lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of after label lines
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        if address == self.entry:
+            # code entry
+            out.append(emit("ENTRY"))
+        return out
+
+    @override
+    def post_lines(self, address: int) -> list[str]:
+        """Get postfix lines for given address.
+
+        :param address: address
+        :type address: int
+        :return: list of postfix lines
+        :rtype: list[str]
+        """
+        return []
