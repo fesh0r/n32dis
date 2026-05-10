@@ -18,6 +18,13 @@ from .dis import (
     UndError,
 )
 
+ALIGN_STR: dict[int, str] = {
+    1: "BYTE",
+    2: "WORD",
+    4: "DOUBLE",
+    8: "QUAD",
+}
+
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
 _INDEXSCALE_STR: list[str] = ["B", "W", "D", "Q"]

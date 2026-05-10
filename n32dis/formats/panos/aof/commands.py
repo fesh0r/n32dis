@@ -100,7 +100,7 @@ class LinkType(IntEnum):
     GCODE = 4
     LCODE = 5
     LEN = 6
-    LAST = 7
+    END = 7
 
 
 class SBType(IntEnum):
@@ -376,7 +376,7 @@ class SymbolCmd(BaseCmd):
         details: str = ""
         if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
             details += f" area:{self.area_tag}"
-        return f"{self._cls()} type:{self.sym_type.name} name:{self.name!r} offset:{self.offset}{details}"
+        return f"{self._cls()} type:{self.sym_type.name!r} name:{self.name!r} offset:{self.offset}{details}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -542,7 +542,7 @@ class LinkCmd(BaseCmd):
         if self.mode != LinkType.GCODE and self.offset is None:
             msg = "Link type requires offset"
             raise AOFError(msg)
-        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST} and self.area_tag is None:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.END} and self.area_tag is None:
             msg = "Link type requires area_tag"
             raise AOFError(msg)
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE} and (self.module is None or self.symbol is None):
@@ -552,7 +552,7 @@ class LinkCmd(BaseCmd):
     @override
     def __str__(self) -> str:
         details: str = ""
-        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.END}:
             details += f" area:{self.area_tag}"
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             assert self.module is not None
@@ -570,7 +570,7 @@ class LinkCmd(BaseCmd):
         if self.mode != LinkType.GCODE:
             assert self.offset is not None
             bytes_written += stream.write_sdisp(self.offset)
-        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.END}:
             assert self.area_tag is not None
             bytes_written += stream.write_udisp(self.area_tag)
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
@@ -591,7 +591,7 @@ class LinkCmd(BaseCmd):
         if mode != LinkType.GCODE:
             offset = stream.read_sdisp()
         area_tag: int | None = None
-        if mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
+        if mode in {LinkType.AREA, LinkType.LEN, LinkType.END}:
             area_tag = stream.read_udisp()
         module: str | None = None
         symbol: str | None = None
@@ -620,7 +620,7 @@ class CheckCmd(BaseCmd):
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} type:{self.check_type.name} symbol:{full_sym(self.module, self.symbol)}"
+            f"{self._cls()} type:{self.check_type.name!r} symbol:{full_sym(self.module, self.symbol)}"
             f" length:{len(self.type_info)}"
         )
 
@@ -681,7 +681,7 @@ class RelocCmd(BaseCmd):
         if self.mode != LinkType.GCODE and self.offset is None:
             msg = "Reloc type requires offset"
             raise AOFError(msg)
-        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST} and self.area_tag is None:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.END} and self.area_tag is None:
             msg = "Reloc type requires area_tag"
             raise AOFError(msg)
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE} and (self.module is None or self.symbol is None):
@@ -691,7 +691,7 @@ class RelocCmd(BaseCmd):
     @override
     def __str__(self) -> str:
         details: str = ""
-        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.END}:
             details += f" area:{self.area_tag}"
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
             assert self.module is not None
@@ -708,7 +708,7 @@ class RelocCmd(BaseCmd):
         if self.mode != LinkType.GCODE:
             assert self.offset is not None
             bytes_written += stream.write_sdisp(self.offset)
-        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
+        if self.mode in {LinkType.AREA, LinkType.LEN, LinkType.END}:
             assert self.area_tag is not None
             bytes_written += stream.write_udisp(self.area_tag)
         if self.mode in {LinkType.SYMBOL, LinkType.GCODE}:
@@ -728,7 +728,7 @@ class RelocCmd(BaseCmd):
         if mode != LinkType.GCODE:
             offset = stream.read_sdisp()
         area_tag: int | None = None
-        if mode in {LinkType.AREA, LinkType.LEN, LinkType.LAST}:
+        if mode in {LinkType.AREA, LinkType.LEN, LinkType.END}:
             area_tag = stream.read_udisp()
         module: str | None = None
         symbol: str | None = None

@@ -154,17 +154,19 @@ def hexdump(address: int, v: bytes) -> str:
     return f"{address:04x}: {bytes_to_ascii(v):8} {v.hex():16}"
 
 
-def emit(o: str, p: str = "") -> str:
+def emit(o: str, p: str = "", n: str = "") -> str:
     """Format opcode and parameters for output.
 
     :param o: opcode or directive
     :type o: str
     :param p: operands
     :type p: str, optional
+    :param n: label
+    :type n: str, optional
     :return: formatted output
     :rtype: str
     """
-    return f"        {o:7} {p}".rstrip().replace("0X", "0x")
+    return f"{n:7} {o:7} {p}".rstrip().replace("0X", "0x")
 
 
 def float_from_bytes(v: bytes | bytearray) -> float:

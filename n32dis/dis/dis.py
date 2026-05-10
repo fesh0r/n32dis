@@ -1,5 +1,6 @@
 """Disassembler base classes."""
 
+import enum
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from typing import override
@@ -7,6 +8,14 @@ from typing import override
 from n32dis.util import chunk_bytes, emit, hexdump
 
 INSIDE_A_CLASSIFICATION: int = 0
+
+
+class MemTypeFlag(enum.IntFlag, boundary=enum.STRICT):
+    """Bitfield of memory classifications."""
+
+    INIT = enum.auto()
+    CODE = enum.auto()
+    RELOC = enum.auto()
 
 
 class Error(Exception):
