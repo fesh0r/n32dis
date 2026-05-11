@@ -9,7 +9,7 @@ from typing import ClassVar, override
 from n32dis.binstream import BinaryStream
 from n32dis.dis.dis import DisDataABC, MemTypeFlag
 from n32dis.dis.dis_n32 import ALIGN_STR
-from n32dis.util import emit, to_unsigned
+from n32dis.util import emit
 
 from .commands import (
     AreaCmd,
@@ -140,23 +140,27 @@ class Module(DisDataABC):
         self.parse()
         return stream.eof() or c == Cmd.FILE_END
 
-    def add_constant(self, value: int, label: str) -> None:
+    def add_constant(self, constant: "BaseConstant | None") -> None:
         """Add constant to module.
 
-        :param value: constant value
-        :type value: int
-        :param label: equate name
-        :type label: str
+        :param constant: constant class to add
+        :type constant: BaseConstant
         """
-        msg: str
-        if label in self.constants:
-            constant: BaseConstant = self.constants[label]
-            if isinstance(constant, ValueConstant) and constant.value == value:
-                # skip identical constant
-                return
-            msg = f"Duplicate constant name: {label!r}"
-            raise AOFError(msg)
-        self.constants[label] = ValueConstant(label, value)
+        if constant is None:
+            return
+        if constant.name not in self.constants:
+            self.constants[constant.name] = constant
+
+    def add_import(self, import_: "Import | None") -> None:
+        """Add import to module.
+
+        :param import_: import class to add
+        :type import_: Import
+        """
+        if import_ is None:
+            return
+        if import_.name not in self.imports:
+            self.imports[import_.name] = import_
 
     def area_address(self, address: int) -> "tuple[Area, int]":
         """Return tuple of Area and offset for given absolute address.
@@ -335,7 +339,7 @@ class Module(DisDataABC):
             out.append("; link table")
             for ext_no in sorted(self.linktable):
                 entry: BaseLink = self.linktable[ext_no]
-                line = f"; EXT({ext_no}) {entry!s}"
+                line = f"; EXT({ext_no}) {entry.get_label()}"
                 line = line.ljust(60) + " ; " + repr(entry).replace("0X", "0x")
                 out.append(line)
         if self.constants:
@@ -452,29 +456,22 @@ class Module(DisDataABC):
             assert isinstance(cmd, AreaCmd)
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
             area: Area
-            int_name: str
             if AreaFlag.CODE in flags:
+                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                assert isinstance(area, CodeArea)
                 if self.code_area is not None:
                     msg = "Multiple code areas"
                     raise AOFError(msg)
-                int_name = f"CODE{area_tag}"
-                if cmd.name:
-                    int_name += f"_{cmd.name}"
-                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
-                assert isinstance(area, CodeArea)
                 self.code_area = area
             elif AreaFlag.COMMON in flags:
-                int_name = f"COMN{area_tag}"
-                if cmd.name:
-                    int_name += f"_{cmd.name}"
-                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
+                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
                 assert isinstance(area, CommonArea)
+                if area.name in self.common_areas:
+                    msg = f"Duplicate common area: {area.name!r}"
+                    raise AOFError(msg)
                 self.common_areas[area.name] = area
             else:
-                int_name = f"DATA{area_tag}"
-                if cmd.name:
-                    int_name += f"_{cmd.name}"
-                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, int_name)
+                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
             self.areas[area_tag] = area
         total_size: int = 0
         current_base: int = self.base
@@ -510,19 +507,10 @@ class Module(DisDataABC):
                     if self.code_area is None:
                         msg = "SBCmd found with no code area"
                         raise AOFError(msg)
-                    if self.sb is not None:
-                        msg = "Multiple SBCmd found"
-                        raise AOFError(msg)
                     self._process_sb(cmd)
                 case SymbolCmd():
-                    if cmd.name in self.symbols:
-                        msg = f"Duplicate symbol name: {cmd.name!r}"
-                        raise AOFError(msg)
                     self._process_symbol(cmd)
                 case LinkCmd():
-                    if cmd.ext_no in self.linktable:
-                        msg = f"Duplicate link ext_no: {cmd.ext_no}"
-                        raise AOFError(msg)
                     self._process_link(cmd)
                 case PosCmd():
                     cur_area = self.areas.get(cmd.area_tag)
@@ -568,34 +556,32 @@ class Module(DisDataABC):
     def _process_sb(self, cmd: SBCmd) -> None:
         msg: str
         sb: BaseSB
-        label: str
         match cmd.mode:
             case SBType.CONSTANT:
-                offset: int = to_unsigned(cmd.offset, 4)
-                label = f"const_{offset:X}"
-                sb = AbsoluteSB(cmd.offset, label)
-                self.add_constant(offset, label)
+                sb = AbsoluteSB(cmd.offset)
             case SBType.AREA:
                 assert cmd.area_tag is not None
                 area: Area | None = self.areas.get(cmd.area_tag)
                 if area is None:
                     msg = f"Area DEFSB with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                label = area.int_name
-                sb = AreaSB(cmd.offset, label, area=area)
+                sb = AreaSB(cmd.offset, area=area)
             case SBType.SYMBOL:
                 assert cmd.module is not None
                 assert cmd.symbol is not None
-                label = f"{cmd.symbol}_"
-                sb = SymbolSB(cmd.offset, label, module=cmd.module, symbol=cmd.symbol)
-                if label not in self.imports:
-                    self.imports[label] = Import(label, cmd.symbol, cmd.module)
+                sb = SymbolSB(cmd.offset, module=cmd.module, symbol=cmd.symbol)
+        _ = sb.get_label()
+        self.add_constant(sb.get_constant())
+        self.add_import(sb.get_import())
+        if self.sb is not None:
+            msg = "Multiple SBCmd found"
+            raise AOFError(msg)
         self.sb = sb
 
     def _process_symbol(self, cmd: SymbolCmd) -> None:
         msg: str
         symbol: BaseSymbol
-        area: Area | None
+        area: Area | None = None
         type_info: bytes | None = None
         if cmd.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
             type_info = cmd.type_info
@@ -607,7 +593,6 @@ class Module(DisDataABC):
                     raise AOFError(msg)
                 assert isinstance(area, CodeArea)
                 symbol = CodeSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
-                area.add_symbol(symbol)
             case SymbolType.DATA | SymbolType.DATA_T:
                 assert cmd.area_tag is not None
                 area = self.areas.get(cmd.area_tag)
@@ -615,23 +600,24 @@ class Module(DisDataABC):
                     msg = f"Data symbol with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 symbol = DataSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
-                area.add_symbol(symbol)
             case SymbolType.ABS | SymbolType.ABS_T:
                 symbol = AbsoluteSymbol(cmd.offset, cmd.name, type_info=type_info)
-                self.add_constant(cmd.offset, cmd.name)
+        self.add_constant(symbol.get_constant())
+        if area:
+            area.add_symbol(symbol)
+        if cmd.name in self.symbols:
+            msg = f"Duplicate symbol name: {cmd.name!r}"
+            raise AOFError(msg)
         self.symbols[cmd.name] = symbol
 
     def _process_link(self, cmd: LinkCmd) -> None:
         msg: str
         area: Area | None
         link: BaseLink
-        label: str
         match cmd.mode:
             case LinkType.CONST:
                 assert cmd.offset is not None
-                label = f"const{offset_label(cmd.offset, include_zero=True)}"
-                link = ConstLink(cmd.ext_no, offset=cmd.offset, label=label)
-                self.add_constant(cmd.offset, label)
+                link = ConstLink(cmd.ext_no, cmd.offset)
             case LinkType.AREA:
                 assert cmd.area_tag is not None
                 assert cmd.offset is not None
@@ -639,25 +625,18 @@ class Module(DisDataABC):
                 if area is None:
                     msg = f"Area link with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                label = area.get_label(cmd.offset)
-                link = AreaLink(cmd.ext_no, area=area, offset=cmd.offset, label=label)
+                link = AreaLink(cmd.ext_no, cmd.offset, area=area)
             case LinkType.SYMBOL:
                 assert cmd.module is not None
                 assert cmd.symbol is not None
                 assert cmd.offset is not None
                 assert cmd.offset == 0
                 # not sure how offset != 0 is handled for link table imports
-                label = f"{cmd.symbol}{offset_label(cmd.offset)}_"
-                link = SymbolLink(cmd.ext_no, cmd.offset, label, module=cmd.module, symbol=cmd.symbol)
-                if label not in self.imports:
-                    self.imports[label] = Import(label, cmd.symbol, cmd.module)
+                link = SymbolLink(cmd.ext_no, cmd.offset, module=cmd.module, symbol=cmd.symbol)
             case LinkType.GCODE:
                 assert cmd.module is not None
                 assert cmd.symbol is not None
-                label = f"_{cmd.symbol}"
-                link = GlobalCodeLink(cmd.ext_no, 0, label, module=cmd.module, symbol=cmd.symbol)
-                if label not in self.imports:
-                    self.imports[label] = CodeImport(label, cmd.symbol, cmd.module)
+                link = GlobalCodeLink(cmd.ext_no, offset=0, module=cmd.module, symbol=cmd.symbol)
             case LinkType.LCODE:
                 assert cmd.offset is not None
                 area = self.code_area
@@ -665,8 +644,7 @@ class Module(DisDataABC):
                     msg = "Local code link with no code area"
                     raise AOFError(msg)
                 assert isinstance(area, CodeArea)
-                label = area.get_label(cmd.offset)
-                link = LocalCodeLink(cmd.ext_no, cmd.offset, label, area=area)
+                link = LocalCodeLink(cmd.ext_no, cmd.offset, area=area)
             case LinkType.LEN:
                 assert cmd.area_tag is not None
                 assert cmd.offset is not None
@@ -674,21 +652,21 @@ class Module(DisDataABC):
                 if area is None:
                     msg = f"Area length link with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                label = f"arealen_{area.int_name}{offset_label(cmd.offset)}"
-                link = AreaLenLink(cmd.ext_no, cmd.offset, label, area=area)
-                if label not in self.constants:
-                    self.constants[label] = AreaLenConstant(label, area, cmd.offset)
+                link = AreaLenLink(cmd.ext_no, cmd.offset, area=area)
             case LinkType.END:
                 assert cmd.area_tag is not None
                 assert cmd.offset is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = f"Area last link with invalid area_tag: {cmd.area_tag}"
+                    msg = f"Area end link with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                label = f"areaend_{area.int_name}{offset_label(cmd.offset)}"
-                link = AreaEndLink(cmd.ext_no, cmd.offset, label, area=area)
-                if label not in self.constants:
-                    self.constants[label] = AreaEndConstant(label, area, cmd.offset)
+                link = AreaEndLink(cmd.ext_no, cmd.offset, area=area)
+        _ = link.get_label()
+        self.add_constant(link.get_constant())
+        self.add_import(link.get_import())
+        if cmd.ext_no in self.linktable:
+            msg = f"Duplicate link ext_no: {cmd.ext_no}"
+            raise AOFError(msg)
         self.linktable[cmd.ext_no] = link
 
     def _process_reloc(self, reloc_area: "Area", reloc_offset: int, cmd: RelocCmd) -> None:
@@ -698,9 +676,7 @@ class Module(DisDataABC):
         match cmd.mode:
             case LinkType.CONST:
                 assert cmd.offset is not None
-                label = f"const{offset_label(cmd.offset, include_zero=True)}"
-                reloc = ConstReloc(reloc_area, reloc_offset, offset=cmd.offset, label=label)
-                self.add_constant(cmd.offset, label)
+                reloc = ConstReloc(reloc_area, reloc_offset, cmd.offset)
             case LinkType.AREA:
                 assert cmd.area_tag is not None
                 assert cmd.offset is not None
@@ -708,26 +684,16 @@ class Module(DisDataABC):
                 if area is None:
                     msg = f"Area reloc with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                label = area.get_label(cmd.offset)
-                reloc = AreaReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
+                reloc = AreaReloc(reloc_area, reloc_offset, cmd.offset, area=area)
             case LinkType.SYMBOL:
                 assert cmd.module is not None
                 assert cmd.symbol is not None
                 assert cmd.offset is not None
-                # offset handled in reloc output
-                label = f"{cmd.symbol}_"
-                reloc = SymbolReloc(
-                    reloc_area, reloc_offset, module=cmd.module, symbol=cmd.symbol, offset=cmd.offset, label=label
-                )
-                if label not in self.imports:
-                    self.imports[label] = Import(label, cmd.symbol, cmd.module)
+                reloc = SymbolReloc(reloc_area, reloc_offset, cmd.offset, module=cmd.module, symbol=cmd.symbol)
             case LinkType.GCODE:
                 assert cmd.module is not None
                 assert cmd.symbol is not None
-                label = f"_{cmd.symbol}"
-                reloc = GlobalCodeReloc(reloc_area, reloc_offset, module=cmd.module, symbol=cmd.symbol, label=label)
-                if label not in self.imports:
-                    self.imports[label] = Import(label, cmd.symbol, cmd.module)
+                reloc = GlobalCodeReloc(reloc_area, reloc_offset, offset=0, module=cmd.module, symbol=cmd.symbol)
             case LinkType.LCODE:
                 assert cmd.offset is not None
                 area = self.code_area
@@ -735,8 +701,7 @@ class Module(DisDataABC):
                     msg = "Local code reloc with no code area"
                     raise AOFError(msg)
                 assert isinstance(area, CodeArea)
-                label = area.get_label(cmd.offset)
-                reloc = LocalCodeReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
+                reloc = LocalCodeReloc(reloc_area, reloc_offset, cmd.offset, area=area)
             case LinkType.LEN:
                 assert cmd.area_tag is not None
                 assert cmd.offset is not None
@@ -744,21 +709,18 @@ class Module(DisDataABC):
                 if area is None:
                     msg = f"Area length reloc with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                label = f"arealen_{area.int_name}{offset_label(cmd.offset)}"
-                reloc = AreaLenReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
-                if label not in self.constants:
-                    self.constants[label] = AreaLenConstant(label, area, cmd.offset)
+                reloc = AreaLenReloc(reloc_area, reloc_offset, cmd.offset, area=area)
             case LinkType.END:
                 assert cmd.area_tag is not None
                 assert cmd.offset is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
-                    msg = f"Area last reloc with invalid area_tag: {cmd.area_tag}"
+                    msg = f"Area end reloc with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                label = f"areaend_{area.int_name}{offset_label(cmd.offset)}"
-                reloc = AreaEndReloc(reloc_area, reloc_offset, area=area, offset=cmd.offset, label=label)
-                if label not in self.constants:
-                    self.constants[label] = AreaEndConstant(label, area, cmd.offset)
+                reloc = AreaEndReloc(reloc_area, reloc_offset, cmd.offset, area=area)
+        _ = reloc.get_label()
+        self.add_constant(reloc.get_constant())
+        self.add_import(reloc.get_import())
         if reloc_offset in reloc_area.relocs:
             msg = f"Duplicate reloc offset: {reloc_offset}"
             raise AOFError(msg)
@@ -771,7 +733,7 @@ class Area:
     order: int = 1
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
         """Initialise new :class:`Area`.
 
         :param area_tag: tag for area
@@ -784,8 +746,6 @@ class Area:
         :type align: int
         :param size: total size of area
         :type size: int
-        :param int_name: internal name of area
-        :type int_name: str
         """
         self.area_tag: int = area_tag
         """Tag of area."""
@@ -811,6 +771,15 @@ class Area:
         """Dict of lists of labels in area, keyed by offset."""
         self._label_names: set[str] = set()
         """Set of label names, used for duplicate check."""
+        int_name: str
+        if AreaFlag.CODE in self.flags:
+            int_name = f"CODE{area_tag}"
+        elif AreaFlag.COMMON in self.flags:
+            int_name = f"COMN{area_tag}"
+        else:
+            int_name = f"DATA{area_tag}"
+        if name:
+            int_name += f"_{name}"
         self.int_name: str = int_name
         """Internal name of area."""
         self.base: int = 0
@@ -823,7 +792,7 @@ class Area:
     def __repr__(self) -> str:
         return (
             f"{self.__class__.__name__}(area_tag={self.area_tag},flags={self.flags!r},name={self.name!r},"
-            f"align={self.align},size={self.size},int_name={self.int_name!r})"
+            f"align={self.align},size={self.size})"
         )
 
     @override
@@ -963,7 +932,7 @@ class CodeArea(Area):
     order: int = 0
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
         """Initialise new :class:`CodeArea`.
 
         :param area_tag: tag for area
@@ -976,11 +945,9 @@ class CodeArea(Area):
         :type align: int
         :param size: total size of area
         :type size: int
-        :param int_name: internal name of area
-        :type int_name: str
         """
         msg: str
-        super().__init__(area_tag, flags, name, align, size, int_name)
+        super().__init__(area_tag, flags, name, align, size)
         self.entry: int | None = None
         """Offset of code entry if present in area."""
         self.handler: int | None = None
@@ -1038,7 +1005,7 @@ class CommonArea(Area):
     order: int = 2
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, int_name: str) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
         """Initialise new :class:`ComonArea`.
 
         :param area_tag: tag for area
@@ -1051,11 +1018,9 @@ class CommonArea(Area):
         :type align: int
         :param size: total size of area
         :type size: int
-        :param int_name: internal name of area
-        :type int_name: str
         """
         msg: str
-        super().__init__(area_tag, flags, name, align, size, int_name)
+        super().__init__(area_tag, flags, name, align, size)
         if AreaFlag.COMMON not in self.flags:
             msg = "CommonArea without COMMON flag"
             raise AOFError(msg)
@@ -1267,6 +1232,14 @@ class BaseSymbol:
     def __str__(self) -> str:
         return f"{self._cls()} name:{self.name!r} offset:{self.offset}"
 
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Symbol.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return None
+
     def emit(self) -> str:
         """Emit string for symbol.
 
@@ -1286,6 +1259,15 @@ class BaseSymbol:
 
 class AbsoluteSymbol(BaseSymbol):
     """Class implementing :class:`AbsoluteSymbol`."""
+
+    @override
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Symbol.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return ValueConstant(self.name, self.offset)
 
 
 class DataSymbol(BaseSymbol):
@@ -1352,26 +1334,46 @@ class CodeSymbol(BaseSymbol):
 class BaseSB:
     """Base class of defsb."""
 
-    def __init__(self, offset: int, label: str) -> None:
+    def __init__(self, offset: int) -> None:
         """Initialise new :class:`BaseSB`.
 
         :param offset: SB offset
         :type offset: int
-        :param label: SB label
-        :type label: str
         """
         self.offset: int = offset
         """SB offset."""
-        self.label: str = label
-        """SB label."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(offset={self.offset},label={self.label!r})"
+        return f"{self._cls()}(offset={self.offset})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} offset:{self.offset} label:{self.label!r}"
+        return f"{self._cls()} offset:{self.offset} label:{self.get_label()!r}"
+
+    def get_label(self) -> str:
+        """Get label for SB.
+
+        :return: label
+        :rtype: str
+        """
+        raise NotImplementedError
+
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for SB.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return None
+
+    def get_import(self) -> Import | None:
+        """Get required import for SB.
+
+        :return: import instance
+        :rtype: Import|None
+        """
+        return None
 
     def emit(self) -> str:
         """Emit string for DEFSB.
@@ -1379,7 +1381,7 @@ class BaseSB:
         :return: DEFSB string
         :rtype: str
         """
-        return emit("DEFSB", f"{self.label}{offset_sign(self.offset)}")
+        return emit("DEFSB", f"{self.get_label()}{offset_sign(self.offset)}")
 
     def _cls(self) -> str:
         """Return class name.
@@ -1394,57 +1396,80 @@ class AbsoluteSB(BaseSB):
     """Class implementing :class:`AbsoluteSB`."""
 
     @override
+    def get_label(self) -> str:
+        """Get label for SB.
+
+        :return: label
+        :rtype: str
+        """
+        return f"const_{offset_label(self.offset, include_zero=True)}"
+
+    @override
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for SB.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return ValueConstant(self.get_label(), self.offset)
+
+    @override
     def emit(self) -> str:
         """Emit string for DEFSB.
 
         :return: DEFSB string
         :rtype: str
         """
-        return emit("DEFSB", self.label)
+        return emit("DEFSB", self.get_label())
 
 
 class AreaSB(BaseSB):
     """Class implementing :class:`AreaSB`."""
 
-    def __init__(self, offset: int, label: str, *, area: Area) -> None:
+    def __init__(self, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaSB`.
 
         :param offset: SB offset
         :type offset: int
-        :param label: SB label
-        :type label: str
         :param area: SB area
         :type area: Area
         """
-        super().__init__(offset, label)
+        super().__init__(offset)
         self.area: Area = area
         """SB area."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(offset={self.offset},label={self.label!r},area={self.area!r})"
+        return f"{self._cls()}(offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} area:{self.area.int_name!r} offset:{self.offset} label={self.label!r}"
+        return f"{self._cls()} area:{self.area.int_name!r} offset:{self.offset}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for SB.
+
+        :return: label
+        :rtype: str
+        """
+        return self.area.int_name
 
 
 class SymbolSB(BaseSB):
     """Class implementing :class:`SymbolSB`."""
 
-    def __init__(self, offset: int, label: str, *, module: str, symbol: str) -> None:
+    def __init__(self, offset: int, *, module: str, symbol: str) -> None:
         """Initialise new :class:`SymbolSB`.
 
         :param offset: SB offset
         :type offset: int
-        :param label: SB label
-        :type label: str
         :param module: SB module
         :type module: str
         :param symbol: SB symbol
         :type symbol: str
         """
-        super().__init__(offset, label)
+        super().__init__(offset)
         self.module: str = module
         """SB module."""
         self.symbol: str = symbol
@@ -1452,40 +1477,78 @@ class SymbolSB(BaseSB):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(offset={self.offset},label={self.label!r},module={self.module!r},symbol={self.symbol!r})"
+        return f"{self._cls()}(offset={self.offset},module={self.module!r},symbol={self.symbol!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} symbol:{full_sym(self.module, self.symbol)} offset:{self.offset} label:{self.label!r}"
+        return f"{self._cls()} symbol:{full_sym(self.module, self.symbol)} offset:{self.offset} "
+
+    @override
+    def get_label(self) -> str:
+        """Get label for SB.
+
+        :return: label
+        :rtype: str
+        """
+        return f"{self.symbol}_"
+
+    @override
+    def get_import(self) -> Import | None:
+        """Get required import for SB.
+
+        :return: import instance
+        :rtype: Import
+        """
+        return Import(self.get_label(), self.symbol, self.module)
 
 
 class BaseLink:
     """Base class of link."""
 
-    def __init__(self, ext_no: int, offset: int, label: str) -> None:
+    def __init__(self, ext_no: int, offset: int) -> None:
         """Initialise new :class:`BaseLink`.
 
         :param ext_no: link index
         :type ext_no: int
         :param offset: entry offset
         :type offset: int
-        :param label: entry label
-        :type label: str
         """
         self.ext_no: int = ext_no
         """Link index."""
         self.offset: int = offset
         """Entry offset."""
-        self.label: str = label
-        """Entry label."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},label={self.label!r})"
+        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} label:{self.label!r}"
+        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset}"
+
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        raise NotImplementedError
+
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Link.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return None
+
+    def get_import(self) -> Import | None:
+        """Get required import for Link.
+
+        :return: import instance
+        :rtype: Import|None
+        """
+        return None
 
     def _cls(self) -> str:
         """Return class name.
@@ -1499,55 +1562,77 @@ class BaseLink:
 class ConstLink(BaseLink):
     """Class implementing :class:`ConstLink`."""
 
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        return f"const{offset_label(self.offset, include_zero=True)}"
+
+    @override
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Link.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return ValueConstant(self.get_label(), self.offset)
+
 
 class AreaLink(BaseLink):
     """Class implementing :class:`AreaLink`."""
 
-    def __init__(self, ext_no: int, offset: int, label: str, *, area: Area) -> None:
+    def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaLink`.
 
         :param ext_no: link index
         :type ext_no: int
         :param offset: entry offset
         :type offset: int
-        :param label: entry label
-        :type label: str
         :param area: entry area
         :type area: Area
         """
-        super().__init__(ext_no, offset, label)
+        super().__init__(ext_no, offset)
         self.area: Area = area
         """Entry :class:`Area`."""
+        _ = self.get_label()
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset}),label={self.label!r},area={self.area!r}"
+        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset}),area={self.area!r}"
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} area:{self.area.int_name!r} label:{self.label!r}"
-        )
+        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} area:{self.area.int_name!r}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        return self.area.get_label(self.offset)
 
 
 class SymbolLink(BaseLink):
     """Class implementing :class:`SymbolLink`."""
 
-    def __init__(self, ext_no: int, offset: int, label: str, *, module: str, symbol: str) -> None:
+    def __init__(self, ext_no: int, offset: int, *, module: str, symbol: str) -> None:
         """Initialise new :class:`SymbolLink`.
 
         :param ext_no: link index
         :type ext_no: int
         :param offset: entry offset
         :type offset: int
-        :param label: entry label
-        :type label: str
         :param module: symbol module
         :type module: str
         :param symbol: symbol name
         :type symbol: str
         """
-        super().__init__(ext_no, offset, label)
+        super().__init__(ext_no, offset)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
@@ -1555,38 +1640,48 @@ class SymbolLink(BaseLink):
 
     @override
     def __repr__(self) -> str:
-        return (
-            f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},label={self.label!r}"
-            f",module={self.module!r},symbol={self.symbol!r})"
-        )
+        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},module={self.module!r},symbol={self.symbol!r})"
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} "
-            f"symbol:{full_sym(self.module, self.symbol)} label:{self.label!r}"
-        )
+        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        return f"{self.symbol}{offset_label(self.offset)}_"
+
+    @override
+    def get_import(self) -> Import:
+        """Get required import for Link.
+
+        :return: import instance
+        :rtype: Import
+        """
+        return Import(self.get_label(), self.symbol, self.module)
 
 
 class GlobalCodeLink(BaseLink):
     """Class implementing :class:`GlobalCodeLink`."""
 
-    def __init__(self, ext_no: int, offset: int, label: str, *, module: str, symbol: str) -> None:
+    def __init__(self, ext_no: int, offset: int, *, module: str, symbol: str) -> None:
         """Initialise new :class:`GlobalCodeLink`.
 
         :param ext_no: link index
         :type ext_no: int
         :param offset: entry offset
         :type offset: int
-        :param offset: entry label
-        :type offset: str
         :param module: symbol module
         :type module: str
         :param symbol: symbol name
         :type symbol: str
         """
         assert offset == 0
-        super().__init__(ext_no, offset, label)
+        super().__init__(ext_no, offset)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
@@ -1594,130 +1689,205 @@ class GlobalCodeLink(BaseLink):
 
     @override
     def __repr__(self) -> str:
-        return (
-            f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},label={self.label!r}"
-            f",module={self.module!r},symbol={self.symbol!r})"
-        )
+        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},module={self.module!r},symbol={self.symbol!r})"
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} "
-            f"symbol:{full_sym(self.module, self.symbol)} label:{self.label!r}"
-        )
+        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        return f"_{self.symbol}"
+
+    @override
+    def get_import(self) -> Import:
+        """Get required import for Link.
+
+        :return: import instance
+        :rtype: Import
+        """
+        return CodeImport(self.get_label(), self.symbol, self.module)
 
 
 class LocalCodeLink(BaseLink):
     """Class implementing :class:`LocalCodeLink`."""
 
-    def __init__(self, ext_no: int, offset: int, label: str, *, area: CodeArea) -> None:
+    def __init__(self, ext_no: int, offset: int, *, area: CodeArea) -> None:
         """Initialise new :class:`LocalCodeLink`.
 
         :param ext_no: link index
         :type ext_no: int
         :param offset: entry offset
         :type offset: int
-        :param label: entry label
-        :type label: str
         :param area: link area
         :type area: CodeArea
         """
-        super().__init__(ext_no, offset, label)
+        super().__init__(ext_no, offset)
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},label={self.label!r},area={self.area!r})"
+        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset} label:{self.label!r}"
+        return f"{self._cls()} ext_no:{self.ext_no} offset:{self.offset}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        return self.area.get_label(self.offset)
 
 
 class AreaLenLink(BaseLink):
     """Class implementing :class:`AreaLenLink`."""
 
-    def __init__(self, ext_no: int, offset: int, label: str, *, area: Area) -> None:
+    def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaLenLink`.
 
         :param ext_no: link index
         :type ext_no: int
         :param offset: entry offset
         :type offset: int
-        :param label: entry label
-        :typ label: str
         :param area: link area
         :type area: Area
         """
-        super().__init__(ext_no, offset, label)
+        super().__init__(ext_no, offset)
         self.area: Area = area
         """Link :class:`Area`."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},label={self.label!r},area={self.area!r})"
+        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name!r} offset:{self.offset} label:{self.label!r}"
-        )
+        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name!r} offset:{self.offset}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        return f"arealen_{self.area.int_name}{offset_label(self.offset)}"
+
+    @override
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Link.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return AreaLenConstant(self.get_label(), self.area, self.offset)
 
 
 class AreaEndLink(BaseLink):
     """Class implementing :class:`AreaLastLink`."""
 
-    def __init__(self, ext_no: int, offset: int, label: str, *, area: Area) -> None:
+    def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaLastLink`.
 
         :param ext_no: link index
         :type ext_no: int
         :param offset: entry offset
         :type offset: int
-        :param label: entry label
-        :type label: str
         :param area: link area
         :type area: Area
         """
-        super().__init__(ext_no, offset, label)
+        super().__init__(ext_no, offset)
         self.area: Area = area
         """Link :class:`Area`."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},label={self.label!r},area={self.area!r})"
+        return f"{self._cls()}(ext_no={self.ext_no},offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name!r} offset:{self.offset} label:{self.label!r}"
-        )
+        return f"{self._cls()} ext_no:{self.ext_no} area:{self.area.int_name!r} offset:{self.offset}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        return f"areaend_{self.area.int_name}{offset_label(self.offset)}"
+
+    @override
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Link.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return AreaEndConstant(self.get_label(), self.area, self.offset)
 
 
 class BaseReloc:
     """Base class of reloc."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int) -> None:
         """Initialise new :class:`BaseReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
         :type reloc_area: Area
         :param reloc_offset: offset of reloc within area
         :type reloc_offset: int
+        :param offset: entry offset
+        :type offset: int
         """
         self.reloc_area: Area = reloc_area
         """:class:`Area` containing reloc."""
         self.reloc_offset: int = reloc_offset
         """offset of reloc within area."""
+        self.offset: int = offset
+        """Entry offset."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset})"
+        return f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
+        return f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+
+    def get_label(self) -> str:
+        """Get label for Reloc.
+
+        :return: label
+        :rtype: str
+        """
+        raise NotImplementedError
+
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Reloc.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return None
+
+    def get_import(self) -> Import | None:
+        """Get required import for Reloc.
+
+        :return: import instance
+        :rtype: Import|None
+        """
+        return None
 
     def _cls(self) -> str:
         """Return class name.
@@ -1731,280 +1901,322 @@ class BaseReloc:
 class ConstReloc(BaseReloc):
     """Class implementing :class:`ConstReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, *, offset: int, label: str) -> None:
-        """Initialise new :class:`ConstReloc`.
+    @override
+    def get_label(self) -> str:
+        """Get label for Reloc.
 
-        :param reloc_area: :class:`Area` containing reloc
-        :type reloc_area: Area
-        :param reloc_offset: offset of reloc within area
-        :type reloc_offset: int
-        :param offset: entry offset
-        :type offset: int
-        :param label: entry label
-        :type label: str
+        :return: label
+        :rtype: str
         """
-        super().__init__(reloc_area, reloc_offset)
-        self.offset: int = offset
-        """Entry offset."""
-        self.label: str = label
-        """Entry label."""
+        return f"const{offset_label(self.offset, include_zero=True)}"
 
     @override
-    def __repr__(self) -> str:
-        return (
-            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
-            f"offset={self.offset},label={self.label!r})"
-        )
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Reloc.
 
-    @override
-    def __str__(self) -> str:
-        return (
-            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
-            f" offset:{self.offset} label:{self.label!r}"
-        )
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return ValueConstant(self.get_label(), self.offset)
 
 
 class AreaReloc(BaseReloc):
     """Class implementing :class:`AreaReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, *, area: Area, offset: int, label: str) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
         :type reloc_area: Area
         :param reloc_offset: offset of reloc within area
         :type reloc_offset: int
-        :param area: entry area
-        :type area: Area
         :param offset: entry offset
         :type offset: int
-        :param label: entry label
-        :type label: str
+        :param area: entry area
+        :type area: Area
         """
-        super().__init__(reloc_area, reloc_offset)
+        super().__init__(reloc_area, reloc_offset, offset)
         self.area: Area = area
         """Entry :class:`Area`."""
-        self.offset: int = offset
-        """Entry offset."""
-        self.label: str = label
-        """Entry label."""
 
     @override
     def __repr__(self) -> str:
         return (
-            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
-            f"area={self.area!r},offset={self.offset},label={self.label!r})"
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
+            f"area={self.area!r})"
         )
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
-            f" area:{self.area.int_name!r} offset:{self.offset} label:{self.label!r}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+            f" area:{self.area.int_name!r}"
         )
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Reloc.
+
+        :return: label
+        :rtype: str
+        """
+        return self.area.get_label(self.offset)
 
 
 class SymbolReloc(BaseReloc):
     """Class implementing :class:`SymbolReloc`."""
 
-    def __init__(
-        self, reloc_area: Area, reloc_offset: int, *, module: str, symbol: str, offset: int, label: str
-    ) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, module: str, symbol: str) -> None:
         """Initialise new :class:`SymbolReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
         :type reloc_area: Area
         :param reloc_offset: offset of reloc within area
         :type reloc_offset: int
+        :param offset: entry offset
+        :type offset: int
         :param module: symbol module
         :type module: str
         :param symbol: symbol name
         :type symbol: str
-        :param offset: symbol offset
-        :type offset: int
-        :param label: label
-        :type label: str
         """
-        super().__init__(reloc_area, reloc_offset)
+        super().__init__(reloc_area, reloc_offset, offset)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
         """Symbol name."""
-        self.offset: int = offset
-        """Symbol offset."""
-        self.label: str = label
-        """Reloc label."""
 
     @override
     def __repr__(self) -> str:
         return (
-            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
-            f"module={self.module!r},symbol={self.symbol!r},offset={self.offset},label={self.label!r})"
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
+            f"module={self.module!r},symbol={self.symbol!r})"
         )
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
-            f" symbol:{full_sym(self.module, self.symbol)} offset:{self.offset} label:{self.label!r}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+            f" symbol:{full_sym(self.module, self.symbol)}"
         )
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Reloc.
+
+        :return: label
+        :rtype: str
+        """
+        # offset handled in reloc output
+        return f"{self.symbol}_"
+
+    @override
+    def get_import(self) -> Import | None:
+        """Get required import for Reloc.
+
+        :return: import instance
+        :rtype: Import|None
+        """
+        return Import(self.get_label(), self.symbol, self.module)
 
 
 class GlobalCodeReloc(BaseReloc):
     """Class implementing :class:`GlobalCodeReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, *, module: str, symbol: str, label: str) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, module: str, symbol: str) -> None:
         """Initialise new :class:`GlobalCodeReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
         :type reloc_area: Area
         :param reloc_offset: offset of reloc within area
         :type reloc_offset: int
+        :param offset: entry offset
+        :type offset: int
         :param module: symbol module
         :type module: str
         :param symbol: symbol name
         :type symbol: str
-        :param label: label
-        :type label: str
         """
-        super().__init__(reloc_area, reloc_offset)
+        assert offset == 0
+        super().__init__(reloc_area, reloc_offset, offset)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
         """Symbol name."""
-        self.label: str = label
-        """Reloc label."""
 
     @override
     def __repr__(self) -> str:
         return (
             f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
-            f"module={self.module!r},symbol={self.symbol!r},label={self.label!r})"
+            f"module={self.module!r},symbol={self.symbol!r})"
         )
 
     @override
     def __str__(self) -> str:
         return (
             f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
-            f" symbol:{full_sym(self.module, self.symbol)} label:{self.label!r}"
+            f" symbol:{full_sym(self.module, self.symbol)}"
         )
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Reloc.
+
+        :return: label
+        :rtype: str
+        """
+        # offset handled in reloc output
+        return f"_{self.symbol}"
+
+    @override
+    def get_import(self) -> Import | None:
+        """Get required import for Reloc.
+
+        :return: import instance
+        :rtype: Import|None
+        """
+        return CodeImport(self.get_label(), self.symbol, self.module)
 
 
 class LocalCodeReloc(BaseReloc):
     """Class implementing :class:`LocalCodeReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, *, area: CodeArea, offset: int, label: str) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, area: CodeArea) -> None:
         """Initialise new :class:`LocalCodeReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
         :type reloc_area: Area
         :param reloc_offset: offset of reloc within area
         :type reloc_offset: int
+        :param offset: entry offset
+        :type offset: int
         :param area: link area
         :type area: CodeArea
-        :param offset: link offset
-        :type offset: int
-        :param label: link label
-        :type label: str
         """
-        super().__init__(reloc_area, reloc_offset)
+        super().__init__(reloc_area, reloc_offset, offset)
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
-        self.offset: int = offset
-        """Link offset."""
-        self.label: str = label
-        """Link label."""
 
     @override
     def __repr__(self) -> str:
         return (
-            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
-            f"area={self.area!r},offset={self.offset},label={self.label!r})"
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
+            f"area={self.area!r})"
         )
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
-            f" offset:{self.offset} label:{self.label!r}"
-        )
+        return f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Reloc.
+
+        :return: label
+        :rtype: str
+        """
+        return self.area.get_label(self.offset)
 
 
 class AreaLenReloc(BaseReloc):
     """Class implementing :class:`AreaLenReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, *, area: Area, offset: int, label: str) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaLenReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
         :type reloc_area: Area
         :param reloc_offset: offset of reloc within area
         :type reloc_offset: int
+        :param offset: entry offset
+        :type offset: int
         :param area: link area
         :type area: Area
-        :param offset: link offset
-        :type offset: int
-        :param label: link label
-        :type label: str
         """
-        super().__init__(reloc_area, reloc_offset)
+        super().__init__(reloc_area, reloc_offset, offset)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.offset: int = offset
-        """Link offset."""
-        self.label: str = label
-        """Link label."""
 
     @override
     def __repr__(self) -> str:
         return (
-            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
-            f"area={self.area!r},offset={self.offset},label={self.label!r})"
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
+            f"area={self.area!r})"
         )
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
-            f" area:{self.area.int_name!r} offset:{self.offset} label:{self.label!r}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+            f" area:{self.area.int_name!r}"
         )
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Reloc.
+
+        :return: label
+        :rtype: str
+        """
+        return f"arealen_{self.area.int_name}{offset_label(self.offset)}"
+
+    @override
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Reloc.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return AreaLenConstant(self.get_label(), self.area, self.offset)
 
 
 class AreaEndReloc(BaseReloc):
     """Class implementing :class:`AreaEndReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, *, area: Area, offset: int, label: str) -> None:
+    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaEndReloc`.
 
         :param reloc_area: :class:`Area` containing reloc
         :type reloc_area: Area
         :param reloc_offset: offset of reloc within area
         :type reloc_offset: int
+        :param offset: entry offset
+        :type offset: int
         :param area: link area
         :type area: Area
-        :param offset: link offset
-        :type offset: int
-        :param label: link label
-        :type label: str
         """
-        super().__init__(reloc_area, reloc_offset)
+        super().__init__(reloc_area, reloc_offset, offset)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.offset: int = offset
-        """Link offset."""
-        self.label: str = label
-        """Link label."""
 
     @override
     def __repr__(self) -> str:
         return (
-            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
-            f"area={self.area!r},offset={self.offset},label={self.label!r})"
+            f"{self._cls()}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
+            f"area={self.area!r})"
         )
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
-            f" area:{self.area.int_name!r} offset:{self.offset} label:{self.label!r}"
+            f"{self._cls()} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+            f" area:{self.area.int_name!r}"
         )
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Reloc.
+
+        :return: label
+        :rtype: str
+        """
+        return f"areaend_{self.area.int_name}{offset_label(self.offset)}"
+
+    @override
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Reloc.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        return AreaEndConstant(self.get_label(), self.area, self.offset)
