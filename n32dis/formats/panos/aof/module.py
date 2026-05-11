@@ -92,7 +92,7 @@ class Module(DisDataABC):
         """List of type of all module data."""
         self.area_order: list[int] = []
         """Array of area tags in order of areas in memory."""
-        self.base: int = _MODULE_BASE
+        self._base: int = _MODULE_BASE
         """Base of module data."""
 
     @override
@@ -176,8 +176,9 @@ class Module(DisDataABC):
             raise AOFError(msg)
         for area_tag in self.area_order:
             area: Area = self.areas[area_tag]
-            if area.size > 0 and area.base <= address < area.base + area.size:
-                return area, address - area.base
+            offset: int | None = area.offset(address)
+            if offset is not None:
+                return area, offset
         msg = f"Area not found for address: {address}"
         raise AOFError(msg)
 
@@ -192,7 +193,7 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        return self.base
+        return self._base
 
     @override
     def get_length(self) -> int:
@@ -221,18 +222,18 @@ class Module(DisDataABC):
         entries: set[int] = set()
         if self.code_area is not None:
             if self.code_area.entry is not None:
-                entries.add(self.code_area.entry + self.code_area.base)
+                entries.add(self.code_area.address(self.code_area.entry))
             if self.code_area.handler is not None:
-                entries.add(self.code_area.handler + self.code_area.base)
+                entries.add(self.code_area.address(self.code_area.handler))
             for v in self.symbols.values():
                 if isinstance(v, CodeSymbol):
                     if v.name == self.name and v.offset == 0 and "F_MAIN" in self.code_area.symbols:
                         # skip base of area code symbol in main f77 module
                         continue
-                    entries.add(v.offset + v.area.base)
+                    entries.add(v.area.address(v.offset))
             for v in self.linktable.values():
                 if isinstance(v, LocalCodeLink):
-                    entries.add(v.offset + v.area.base)
+                    entries.add(v.area.address(v.offset))
         return sorted(entries, reverse=True)
 
     @override
@@ -260,7 +261,7 @@ class Module(DisDataABC):
                                 msg = f"Duplicate label name: {label!r}"
                                 raise AOFError(msg)
                             label_names.add(label)
-                    labels[offset + area.base] = copy(cur_labels)
+                    labels[area.address(offset)] = copy(cur_labels)
         return labels
 
     @override
@@ -276,7 +277,7 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        offset: int = address - self.base
+        offset: int = address - self._base
         return self.data[offset]
 
     @override
@@ -294,7 +295,7 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        offset: int = address - self.base
+        offset: int = address - self._base
         return bytes(self.data[offset : offset + count])
 
     @override
@@ -359,10 +360,9 @@ class Module(DisDataABC):
         :rtype: list[str]
         """
         out: list[str] = []
-        end_address: int = self.base + len(self.data)
         for area_tag in self.area_order:
             area = self.areas[area_tag]
-            if area.size == 0 and area.base == end_address:
+            if area.size == 0:
                 # output any unused areas
                 out.extend(area.pre_lines(0))
                 out.extend(area.mid_lines(0))
@@ -474,16 +474,17 @@ class Module(DisDataABC):
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
             self.areas[area_tag] = area
         total_size: int = 0
-        current_base: int = self.base
+        current_base: int = self._base
         for area in sorted(self.areas.values(), key=attrgetter("order", "area_tag")):
             self.area_order.append(area.area_tag)
-            area.base = current_base
-            current_base += area.size
-            total_size += area.size
+            if area.size:
+                area.set_base(current_base)
+                current_base += area.size
+                total_size += area.size
         self.data = bytearray(total_size)
         self.data_type = bytearray(total_size)
         if ca := self.code_area:
-            full_offset: int = ca.base - self.base
+            full_offset: int = ca.address(0) - self._base
             for i in range(full_offset, full_offset + ca.size):
                 self.data_type[i] |= MemTypeFlag.CODE
 
@@ -548,7 +549,7 @@ class Module(DisDataABC):
         if offset < 0 or offset + len(data) > area.size:
             msg = f"Store outside area: {offset}"
             raise AOFError(msg)
-        full_offset: int = offset + area.base - self.base
+        full_offset: int = area.address(offset) - self._base
         self.data[full_offset : full_offset + len(data)] = data
         for i in range(full_offset, full_offset + len(data)):
             self.data_type[i] |= MemTypeFlag.INIT | type_
@@ -782,7 +783,7 @@ class Area:
             int_name += f"_{name}"
         self.int_name: str = int_name
         """Internal name of area."""
-        self.base: int = 0
+        self._base: int | None = None
         """Base address of area."""
         if size:
             # add an empty label to start of area so we output a line for it
@@ -807,6 +808,41 @@ class Area:
         else:
             details = "DATA"
         return f"{self.__class__.__name__} type:{details} int_name:{self.int_name!r} size:{self.size}"
+
+    def set_base(self, address: int) -> None:
+        """Set base address of area.
+
+        :param address: absolute address
+        :type address: int
+        """
+        assert address >= 0
+        self._base = address
+
+    def offset(self, address: int) -> int | None:
+        """Get area offset for address, if possible.
+
+        :param address: absolute address
+        :type address: int
+        :return: area offset or None if outside area
+        :rtype int|None
+        """
+        if self.size == 0:
+            return None
+        assert self._base is not None
+        if self._base <= address < self._base + self.size:
+            return address - self._base
+        return None
+
+    def address(self, offset: int) -> int:
+        """Get absolute address for area offset.
+
+        :param offset: area offset
+        :type offset: int
+        :return: absolute address
+        :rtype: int
+        """
+        assert self._base is not None
+        return offset + self._base
 
     def emit(self) -> str:
         """Emit AREADEF for area.
@@ -871,11 +907,13 @@ class Area:
                 self._label_names.add(label)
             self.labels[offset].append(label)
 
-    def get_label(self, offset: int) -> str:
+    def get_label(self, offset: int, *, code_label: bool = False) -> str:
         """Get or create label for area offset.
 
         :param offset: label offset
         :type offset: int
+        :param code_label: is this a code label
+        :type code_label: bool, optional
         :return: label name
         :rtype: str
         """
@@ -884,7 +922,10 @@ class Area:
             for label in self.labels[offset]:
                 if label:
                     return label
-        label = f"l_{self.int_name}{offset_label(offset, include_zero=True)}"
+        if code_label:
+            label = f"j_{self.address(offset):04X}"
+        else:
+            label = f"l_{self.int_name}{offset_label(offset, include_zero=True)}"
         self.add_label(offset, label)
         return label
 
@@ -1746,7 +1787,7 @@ class LocalCodeLink(BaseLink):
         :return: label
         :rtype: str
         """
-        return self.area.get_label(self.offset)
+        return self.area.get_label(self.offset, code_label=True)
 
 
 class AreaLenLink(BaseLink):
@@ -2115,7 +2156,7 @@ class LocalCodeReloc(BaseReloc):
         :return: label
         :rtype: str
         """
-        return self.area.get_label(self.offset)
+        return self.area.get_label(self.offset, code_label=True)
 
 
 class AreaLenReloc(BaseReloc):
