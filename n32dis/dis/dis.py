@@ -41,8 +41,11 @@ class UndError(DisError):
         """
         super().__init__()
         self.op8: int = op8
+        """"Initial 8 bits of opcode."""
         self.pc: int = pc
+        """Address of opcode."""
         self.msg: str | None = msg
+        """Exception description."""
 
     @override
     def __str__(self) -> str:
@@ -62,8 +65,9 @@ class MemError(DisError):
 class DisDataABC(ABC):
     """DisData abstract base class."""
 
+    @property
     @abstractmethod
-    def get_base(self) -> int:
+    def base(self) -> int:
         """Get base address of data.
 
         :return: base address
@@ -71,8 +75,9 @@ class DisDataABC(ABC):
         """
         ...
 
+    @property
     @abstractmethod
-    def get_length(self) -> int:
+    def length(self) -> int:
         """Get length of data.
 
         :return: data length
@@ -94,7 +99,7 @@ class DisDataABC(ABC):
         """Get dict of labels.
 
         :return: dict of labels
-        :rtpe: dict[int, list[str]]
+        :rtype: dict[int, list[str]]
         """
         ...
 
@@ -177,8 +182,9 @@ class DisDataABC(ABC):
 class CfABC(ABC):
     """Cf abstract base class."""
 
+    @property
     @abstractmethod
-    def get_length(self) -> int:
+    def length(self) -> int:
         """Get length of classification.
 
         :return: length in bytes of classification
@@ -230,7 +236,7 @@ class Dis:
         :type dc: DisDataABC
         """
         self.dc: DisDataABC = dc
-        self.cf: list[CfABC | int | None] = [None] * dc.get_length()
+        self.cf: list[CfABC | int | None] = [None] * dc.length
         self.pc: int = 0
         self.offset: int = 0
         self.debug: bool = False
@@ -282,8 +288,8 @@ class Dis:
 
     def classify_bytes(self) -> None:
         """Classify all remaining bytes."""
-        address: int = self.dc.get_base()
-        end_address: int = address + self.dc.get_length()
+        address: int = self.dc.base
+        end_address: int = address + self.dc.length
         while address < end_address:
             c: int = 0
             while (address + c) < end_address and not self.is_classified(address + c):
@@ -300,8 +306,8 @@ class Dis:
         """Emit disassembly for all bytes."""
         msg: str
         out: list[str] = []
-        address: int = self.dc.get_base()
-        end_address: int = address + self.dc.get_length()
+        address: int = self.dc.base
+        end_address: int = address + self.dc.length
         out.extend(self.dc.header_lines())
         while address < end_address:
             c: CfABC | int | None = self.get_classification(address)
@@ -314,8 +320,8 @@ class Dis:
             out.extend(self.dc.mid_lines(address))
             out.extend(c.emit(address, self))
             out.extend(self.dc.post_lines(address))
-            if c.get_length() > 1:
-                for i in range(address + 1, address + c.get_length()):
+            if c.length > 1:
+                for i in range(address + 1, address + c.length):
                     if self.dc.pre_lines(i):
                         msg = f"Got pre_lines for inside address: {address:X}"
                         raise DisError(msg)
@@ -327,7 +333,7 @@ class Dis:
                         raise DisError(msg)
                     if i in self.labels:
                         out.extend(f"; {x}=0x{i:04X}" for x in self.labels[i])
-            address += c.get_length()
+            address += c.length
         out.extend(self.dc.footer_lines())
         result: str = "\n".join(out)
         return result
@@ -470,11 +476,11 @@ class Dis:
         :type c: CfABC
         """
         msg: str
-        if self.is_classified(address, c.get_length()):
-            msg = f"Address already classified: {address:#X}-{address + c.get_length():#X}"
+        if self.is_classified(address, c.length):
+            msg = f"Address already classified: {address:#X}-{address + c.length:#X}"
             raise CfError(msg)
         self.set_classification(address, c)
-        for i in range(1, c.get_length()):
+        for i in range(1, c.length):
             self.set_classification(address + i, INSIDE_A_CLASSIFICATION)
 
     def get_classification(self, address: int) -> CfABC | int | None:
@@ -487,7 +493,7 @@ class Dis:
         """
         msg: str
         try:
-            val: CfABC | int | None = self.cf[address - self.dc.get_base()]
+            val: CfABC | int | None = self.cf[address - self.dc.base]
         except IndexError as exc:
             msg = f"Address outside memory: {address:#X}"
             raise MemError(msg) from exc
@@ -507,7 +513,7 @@ class Dis:
             msg = f"Invalid classification: {c}"
             raise CfError(msg)
         try:
-            self.cf[address - self.dc.get_base()] = c
+            self.cf[address - self.dc.base] = c
         except IndexError as exc:
             msg = f"Address outside memory: {address:#X}"
             raise MemError(msg) from exc
@@ -522,7 +528,7 @@ class Dis:
         :return: status of range of addresses
         :rtype: bool
         """
-        start: int = address - self.dc.get_base()
+        start: int = address - self.dc.base
         return any(x is not None for x in self.cf[start : start + count])
 
 
@@ -609,8 +615,9 @@ class Opcode(CfABC):
         self.operands: list[Operand] = operands
         self._length: int = length
 
+    @property
     @override
-    def get_length(self) -> int:
+    def length(self) -> int:
         """Get length of classification.
 
         :return: length in bytes of classification
@@ -624,10 +631,8 @@ class Opcode(CfABC):
 
     @override
     def __str__(self) -> str:
-        if self.operands:
-            operands: str = ", ".join(str(i) for i in self.operands)
-            return emit(self.inst, operands).lstrip()
-        return self.inst
+        operands: str = ", ".join(str(i) for i in self.operands)
+        return f"{self.inst} {operands}".strip()
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
@@ -644,7 +649,7 @@ class Opcode(CfABC):
         operands: str = ", ".join(i.emit(address, d) for i in self.operands)
         line: str = emit(self.inst, operands)
         if d.include_hexdump:
-            bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
+            bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.length), 8)
             line = hexdump(address, bc[0]) + " " + line.lstrip()
             if d.dump_cf:
                 line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
@@ -667,7 +672,7 @@ class Opcode(CfABC):
         :rtype: list[int|None]
         """
         _ = d
-        return [address + self.get_length()]
+        return [address + self.length]
 
 
 class JumpOpcode(Opcode):
@@ -754,7 +759,7 @@ class CondJumpOpcode(JumpOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        return [address + self.get_length(), self.jump_target(address, d)]
+        return [address + self.length, self.jump_target(address, d)]
 
 
 class JsrOpcode(JumpOpcode):
@@ -771,7 +776,7 @@ class JsrOpcode(JumpOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        return [address + self.get_length(), self.jump_target(address, d)]
+        return [address + self.length, self.jump_target(address, d)]
 
 
 class StopOpcode(Opcode):
@@ -815,8 +820,9 @@ class DataCf(CfABC):
         self.width: int = width
         self._length: int = length
 
+    @property
     @override
-    def get_length(self) -> int:
+    def length(self) -> int:
         """Get length of classification.
 
         :return: length in bytes of classification
@@ -845,7 +851,7 @@ class DataCf(CfABC):
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
-        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.get_length()), 8)):
+        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), 8)):
             vals: list[int] = [int.from_bytes(v, byteorder="little") for v in chunk_bytes(b, self.width)]
             line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if d.include_hexdump:
@@ -953,8 +959,9 @@ class StringCf(CfABC):
         """
         self._length: int = length
 
+    @property
     @override
-    def get_length(self) -> int:
+    def length(self) -> int:
         """Get length of classification.
 
         :return: length in bytes of classification
@@ -983,7 +990,7 @@ class StringCf(CfABC):
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
-        bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.get_length()), 8)
+        bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.length), 8)
         line: str = hexdump(address, bc[0])
         if d.dump_cf:
             line = line.ljust(70) + "; " + repr(self)

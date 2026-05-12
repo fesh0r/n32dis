@@ -148,8 +148,8 @@ class Module(DisDataABC):
         """
         if constant is None:
             return
-        if constant.name not in self.constants:
-            self.constants[constant.name] = constant
+        if constant.label not in self.constants:
+            self.constants[constant.label] = constant
 
     def add_import(self, import_: "Import | None") -> None:
         """Add import to module.
@@ -159,8 +159,8 @@ class Module(DisDataABC):
         """
         if import_ is None:
             return
-        if import_.name not in self.imports:
-            self.imports[import_.name] = import_
+        if import_.label not in self.imports:
+            self.imports[import_.label] = import_
 
     def area_address(self, address: int) -> "tuple[Area, int]":
         """Return tuple of Area and offset for given absolute address.
@@ -182,8 +182,9 @@ class Module(DisDataABC):
         msg = f"Area not found for address: {address}"
         raise AOFError(msg)
 
+    @property
     @override
-    def get_base(self) -> int:
+    def base(self) -> int:
         """Get base address of data.
 
         :return: base address
@@ -195,8 +196,9 @@ class Module(DisDataABC):
             raise AOFError(msg)
         return self._base
 
+    @property
     @override
-    def get_length(self) -> int:
+    def length(self) -> int:
         """Get length of data.
 
         :return: data length
@@ -241,7 +243,7 @@ class Module(DisDataABC):
         """Get dict of labels.
 
         :return: dict of labels
-        :rtpe: dict[int, list[str]]
+        :rtype: dict[int, list[str]]
         """
         msg: str
         if not self.parsed:
@@ -571,7 +573,6 @@ class Module(DisDataABC):
                 assert cmd.module is not None
                 assert cmd.symbol is not None
                 sb = SymbolSB(cmd.offset, module=cmd.module, symbol=cmd.symbol)
-        _ = sb.get_label()
         self.add_constant(sb.get_constant())
         self.add_import(sb.get_import())
         if self.sb is not None:
@@ -662,7 +663,6 @@ class Module(DisDataABC):
                     msg = f"Area end link with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 link = AreaEndLink(cmd.ext_no, cmd.offset, area=area)
-        _ = link.get_label()
         self.add_constant(link.get_constant())
         self.add_import(link.get_import())
         if cmd.ext_no in self.linktable:
@@ -719,7 +719,6 @@ class Module(DisDataABC):
                     msg = f"Area end reloc with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 reloc = AreaEndReloc(reloc_area, reloc_offset, cmd.offset, area=area)
-        _ = reloc.get_label()
         self.add_constant(reloc.get_constant())
         self.add_import(reloc.get_import())
         if reloc_offset in reloc_area.relocs:
@@ -772,17 +771,6 @@ class Area:
         """Dict of lists of labels in area, keyed by offset."""
         self._label_names: set[str] = set()
         """Set of label names, used for duplicate check."""
-        int_name: str
-        if AreaFlag.CODE in self.flags:
-            int_name = f"CODE{area_tag}"
-        elif AreaFlag.COMMON in self.flags:
-            int_name = f"COMN{area_tag}"
-        else:
-            int_name = f"DATA{area_tag}"
-        if name:
-            int_name += f"_{name}"
-        self.int_name: str = int_name
-        """Internal name of area."""
         self._base: int | None = None
         """Base address of area."""
         if size:
@@ -807,7 +795,19 @@ class Area:
             details = "CODE"
         else:
             details = "DATA"
-        return f"{self.__class__.__name__} type:{details} int_name:{self.int_name!r} size:{self.size}"
+        return f"{self.__class__.__name__} type:{details} label:{self.label!r} size:{self.size}"
+
+    @property
+    def label(self) -> str:
+        """Get Area label.
+
+        :return: label
+        :rtype: str
+        """
+        label: str = f"DATA{self.area_tag}"
+        if self.name:
+            label += f"_{self.name}"
+        return label
 
     def set_base(self, address: int) -> None:
         """Set base address of area.
@@ -844,36 +844,6 @@ class Area:
         assert self._base is not None
         return offset + self._base
 
-    def emit(self) -> str:
-        """Emit AREADEF for area.
-
-        :return: AREADEF string
-        :rtype: str
-        """
-        name: str = self.int_name
-        if self.name:
-            name += f"='{self.name}'"
-        align: str = ALIGN_STR.get(self.align, str(self.align))
-        flags: list[str] = []
-        if AreaFlag.CODE in self.flags:
-            flags.append("CODE")
-        elif AreaFlag.COMDEF in self.flags:
-            flags.append("COMDEF")
-        elif AreaFlag.COMMON in self.flags:
-            flags.append("COMMON")
-        else:
-            flags.append("DATA")
-        if AreaFlag.READONLY in self.flags:
-            flags.append("READ")
-        else:
-            flags.append("WRITE")
-        if AreaFlag.PIC in self.flags:
-            flags.append("PIC")
-        if AreaFlag.SHARED in self.flags:
-            flags.append("SHARED")
-        params: str = name + ",[" + ",".join(flags) + "]," + align
-        return emit("AREADEF", params)
-
     def add_symbol(self, symbol: "BaseSymbol") -> None:
         """Add symbol to area.
 
@@ -884,11 +854,12 @@ class Area:
         if symbol.offset >= self.size and not (self.size == 0 and symbol.offset == 0):
             msg = f"Symbol outside area: {symbol.offset}"
             raise AOFError(msg)
-        if symbol.name in self.symbols:
-            msg = f"Duplicate symbol name: {symbol.name!r}"
+        name: str = symbol.name
+        if name in self.symbols:
+            msg = f"Duplicate symbol name: {name!r}"
             raise AOFError(msg)
-        self.symbols[symbol.name] = symbol
-        self.add_label(symbol.offset, symbol.name)
+        self.symbols[name] = symbol
+        self.add_label(symbol.offset, name)
 
     def add_label(self, offset: int, label: str) -> None:
         """Add label to area offset.
@@ -907,7 +878,7 @@ class Area:
                 self._label_names.add(label)
             self.labels[offset].append(label)
 
-    def get_label(self, offset: int, *, code_label: bool = False) -> str:
+    def make_label(self, offset: int, *, code_label: bool = False) -> str:
         """Get or create label for area offset.
 
         :param offset: label offset
@@ -925,9 +896,39 @@ class Area:
         if code_label:
             label = f"j_{self.address(offset):04X}"
         else:
-            label = f"l_{self.int_name}{offset_label(offset, include_zero=True)}"
+            label = f"l_{self.label}{offset_label(offset, include_zero=True)}"
         self.add_label(offset, label)
         return label
+
+    def emit(self) -> str:
+        """Emit AREADEF for area.
+
+        :return: AREADEF string
+        :rtype: str
+        """
+        name: str = self.label
+        if self.name:
+            name += f"='{self.name}'"
+        flags: list[str] = []
+        if AreaFlag.CODE in self.flags:
+            flags.append("CODE")
+        elif AreaFlag.COMDEF in self.flags:
+            flags.append("COMDEF")
+        elif AreaFlag.COMMON in self.flags:
+            flags.append("COMMON")
+        else:
+            flags.append("DATA")
+        if AreaFlag.READONLY in self.flags:
+            flags.append("READ")
+        else:
+            flags.append("WRITE")
+        if AreaFlag.PIC in self.flags:
+            flags.append("PIC")
+        if AreaFlag.SHARED in self.flags:
+            flags.append("SHARED")
+        align: str = ALIGN_STR.get(self.align, str(self.align))
+        params: str = name + ",[" + ",".join(flags) + "]," + align
+        return emit("AREADEF", params)
 
     def pre_lines(self, offset: int) -> list[str]:
         """Get before label lines for given area offset.
@@ -941,7 +942,18 @@ class Area:
         if offset == 0:
             # start of area
             out.append(";")
-            out.append(emit("AREA", self.int_name))
+            out.append(emit("AREA", self.label))
+            off: int
+            if self.labels:
+                out.append("; labels")
+                labels: list[str]
+                for off, labels in self.labels.items():
+                    out.append(f"; {off:04X}: " + ", ".join(repr(v) for v in labels))
+            if self.relocs:
+                out.append("; relocs")
+                reloc: BaseReloc
+                for off, reloc in self.relocs.items():
+                    out.append(f"; {off:04X}: {reloc.emit()} {reloc!s}")
         return out
 
     def mid_lines(self, offset: int) -> list[str]:
@@ -996,6 +1008,19 @@ class CodeArea(Area):
         if AreaFlag.CODE not in self.flags:
             msg = "CodeArea without CODE flag"
             raise AOFError(msg)
+
+    @property
+    @override
+    def label(self) -> str:
+        """Get Area label.
+
+        :return: label
+        :rtype: str
+        """
+        label: str = f"CODE{self.area_tag}"
+        if self.name:
+            label += f"_{self.name}"
+        return label
 
     def set_entry(self, offset: int) -> None:
         """Set entry offset for :class:`CodeArea`.
@@ -1066,22 +1091,31 @@ class CommonArea(Area):
             msg = "CommonArea without COMMON flag"
             raise AOFError(msg)
 
+    @property
+    @override
+    def label(self) -> str:
+        """Get Area label.
+
+        :return: label
+        :rtype: str
+        """
+        label: str = f"COMN{self.area_tag}"
+        if self.name:
+            label += f"_{self.name}"
+        return label
+
 
 class Import:
     """Import class."""
 
-    def __init__(self, name: str, symbol: str, module: str = "") -> None:
+    def __init__(self, symbol: str, module: str = "") -> None:
         """Initialise new :class:`Import`.
 
-        :param name: import name
-        :type name: str
         :param symbol: external symbol
         :type symbol: str
         :param module: external module
         :type module: str
         """
-        self.name: str = name
-        """Import name."""
         self.symbol: str = symbol
         """Import symbol."""
         self.module: str = module
@@ -1089,50 +1123,94 @@ class Import:
 
     @override
     def __repr__(self) -> str:
-        return f"{self.__class__.__name__}(name={self.name!r},symbol={self.symbol!r},module={self.module!r})"
+        return f"{self.__class__.__name__}(symbol={self.symbol!r},module={self.module!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self.__class__.__name__} name:{self.name!r} symbol:{full_sym(self.module, self.symbol)}"
+        return f"{self.__class__.__name__} symbol:{full_sym(self.module, self.symbol)}"
+
+    @property
+    def label(self) -> str:
+        """Get label for Import.
+
+        :return: label
+        :rtype: str
+        """
+        return f"{self.symbol}_"
 
     def emit(self) -> str:
-        """Emit string for import."""
-        operand: str = f"{self.name}={full_sym(self.module, self.symbol)}"
-        return emit("IMPORT", operand)
+        """Emit string for import.
+
+        :return: import line
+        :rtype: str
+        """
+        return emit("IMPORT", f"{self.label}={full_sym(self.module, self.symbol)}")
 
 
 class CodeImport(Import):
     """CodeImport class."""
 
+    @property
+    @override
+    def label(self) -> str:
+        """Get label for Import.
+
+        :return: label
+        :rtype: str
+        """
+        return f"_{self.symbol}"
+
     @override
     def emit(self) -> str:
-        """Emit string for import."""
-        operand: str = f"{self.name}={full_sym(self.module, self.symbol)}"
-        return emit("IMPORTC", operand)
+        """Emit string for import.
+
+        :return: import line
+        :rtype: str
+        """
+        return emit("IMPORTC", f"{self.label}={full_sym(self.module, self.symbol)}")
 
 
 class BaseConstant:
     """BaseConstant class."""
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, offset: int, *, label: str | None = None) -> None:
         """Initialise new :class:`BaseConstant`.
 
-        :param name: name of constant
-        :type name: str
+        :param offset: constant offset/value
+        :type offset: int
+        :param label: constant label
+        :type label: str, optional
         """
-        self.name: str = name
-        """Constant name."""
+        self.offset: int = offset
+        """Constant value."""
+        self._label: str | None = label
+        """Constant label."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(name={self.name!r})"
+        return f"{self._c}(offset={self.offset},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} name:{self.name!r}"
+        return f"{self._c} offset:{self.offset} label:{self.label!r}"
+
+    @property
+    def label(self) -> str:
+        """Get label for Constant.
+
+        :return: label
+        :rtype: str
+        """
+        if self._label:
+            return self._label
+        return ""
 
     def emit(self) -> str:
-        """Emit string for constant."""
+        """Emit string for constant.
+
+        :return: constant line
+        :rtype: str
+        """
         raise NotImplementedError
 
     @property
@@ -1148,94 +1226,171 @@ class BaseConstant:
 class ValueConstant(BaseConstant):
     """ValueConstant class."""
 
-    def __init__(self, name: str, value: int) -> None:
-        """Initialise new :class:`ValueConstant`.
+    @property
+    @override
+    def label(self) -> str:
+        """Get label for Constant.
 
-        :param name: name of constant
-        :type name: str
-        :param value: value of constant
-        :type value: int
+        :return: label
+        :rtype: str
         """
-        super().__init__(name)
-        self.value: int = value
-        """Constant value."""
-
-    @override
-    def __repr__(self) -> str:
-        return f"{self._c}(name={self.name!r},value={self.value})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self._c} name:{self.name!r} value:{self.value}"
+        if self._label:
+            return self._label
+        return f"const{offset_label(self.offset, include_zero=True)}"
 
     @override
     def emit(self) -> str:
-        """Emit string for constant."""
-        return emit("EQU", str(self.value), self.name)
+        """Emit string for constant.
+
+        :return: constant line
+        :rtype: str
+        """
+        return emit("EQU", str(self.offset), self.label)
+
+
+class ImportOffsetConstant(BaseConstant):
+    """ImportOffsetConstant class."""
+
+    def __init__(self, offset: int, *, import_: Import, label: str | None = None) -> None:
+        """Initialise new :class:`ImportOffsetConstant`.
+
+        :param offset: constant offset/value
+        :type offset: int
+        :param import_: constant import
+        :type import_: str
+        :param label: constant label
+        :type label: str, optional
+        """
+        msg: str
+        super().__init__(offset, label=label)
+        self.import_: Import = import_
+        """Constant import."""
+        if isinstance(import_, CodeImport):
+            msg = f"Can't offset CodeImport: {import_.label}"
+            raise AOFError(msg)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._c}(offset={self.offset},import_={self.import_!r},label={self._label!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{self._c} offset:{self.offset} import:{self.import_.label} label:{self.label!r}"
+
+    @property
+    @override
+    def label(self) -> str:
+        """Get label for Constant.
+
+        :return: label
+        :rtype: str
+        """
+        if self._label:
+            return self._label
+        return f"off_{self.import_.symbol}{offset_label(self.offset, include_zero=True)}"
+
+    @override
+    def emit(self) -> str:
+        """Emit string for constant.
+
+        :return: constant line
+        :rtype: str
+        """
+        return emit("EQU", f"{self.import_.label}{offset_sign(self.offset)}", self.label)
 
 
 class AreaLenConstant(BaseConstant):
     """AreaLenConstant class."""
 
-    def __init__(self, name: str, area: Area, offset: int) -> None:
+    def __init__(self, offset: int, *, area: Area, label: str | None = None) -> None:
         """Initialise new :class:`AreaLenConstant`.
 
-        :param name: name of constant
-        :type name: str
-        :param area: area of constant
-        :param offset: offset of constant
+        :param offset: constant offset/value
         :type offset: int
+        :param area: constant area
+        :type area: Area
+        :param label: constant label
+        :type label: str, optional
         """
-        super().__init__(name)
+        super().__init__(offset, label=label)
         self.area: Area = area
         """Constant area."""
-        self.offset: int = offset
-        """Constant offset."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(name={self.name!r},area={self.area!r},offset={self.offset})"
+        return f"{self._c}(offset={self.offset},area={self.area!r},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} name:{self.name!r} area:{self.area.int_name!r} offset:{self.offset}"
+        return f"{self._c} offset:{self.offset} area:{self.area.label!r} label:{self.label!r}"
+
+    @property
+    @override
+    def label(self) -> str:
+        """Get label for Constant.
+
+        :return: label
+        :rtype: str
+        """
+        if self._label:
+            return self._label
+        return f"arealen_{self.area.label}{offset_label(self.offset)}"
 
     @override
     def emit(self) -> str:
-        """Emit string for constant."""
-        return emit("AREALEN", f"{self.area.int_name}{offset_sign(self.offset)}", self.name)
+        """Emit string for constant.
+
+        :return: constant line
+        :rtype: str
+        """
+        return emit("AREALEN", f"{self.area.label}{offset_sign(self.offset)}", self.label)
 
 
 class AreaEndConstant(BaseConstant):
     """AreaEndConstant class."""
 
-    def __init__(self, name: str, area: Area, offset: int) -> None:
+    def __init__(self, offset: int, *, area: Area, label: str | None = None) -> None:
         """Initialise new :class:`AreaEndConstant`.
 
-        :param name: name of constant
-        :type name: str
-        :param area: area of constant
-        :param offset: offset of constant
+        :param offset: constant offset/value
         :type offset: int
+        :param area: constant area
+        :type area: Area
+        :param label: constant label
+        :type label: str, optional
         """
-        super().__init__(name)
+        super().__init__(offset, label=label)
         self.area: Area = area
         """Constant area."""
-        self.offset: int = offset
-        """Constant offset."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(name={self.name!r},area={self.area!r},offset={self.offset})"
+        return f"{self._c}(offset={self.offset},area={self.area!r},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} name:{self.name!r} area:{self.area.int_name!r} offset:{self.offset}"
+        return f"{self._c} offset:{self.offset} area:{self.area.label!r} label:{self.label!r}"
+
+    @property
+    @override
+    def label(self) -> str:
+        """Get label for Constant.
+
+        :return: label
+        :rtype: str
+        """
+        if self._label:
+            return self._label
+        return f"areaend_{self.area.label}{offset_label(self.offset)}"
 
     @override
     def emit(self) -> str:
-        """Emit string for constant."""
-        return emit("AREAEND", f"{self.area.int_name}{offset_sign(self.offset)}", self.name)
+        """Emit string for constant.
+
+        :return: constant line
+        :rtype: str
+        """
+        return emit("AREAEND", f"{self.area.label}{offset_sign(self.offset)}", self.label)
 
 
 class BaseSymbol:
@@ -1244,7 +1399,7 @@ class BaseSymbol:
     def __init__(self, offset: int, name: str, *, type_info: bytes | None = None) -> None:
         """Initialise new :class:`BaseSymbol`.
 
-        :param offset: symbol offset
+        :param offset: symbol offset/value
         :type offset: int
         :param name: symbol name
         :type name: str
@@ -1302,7 +1457,7 @@ class AbsoluteSymbol(BaseSymbol):
         :return: constant instance
         :rtype: BaseConstant|None
         """
-        return ValueConstant(self.name, self.offset)
+        return ValueConstant(self.offset, label=self.name)
 
 
 class DataSymbol(BaseSymbol):
@@ -1311,7 +1466,7 @@ class DataSymbol(BaseSymbol):
     def __init__(self, offset: int, name: str, *, area: Area, type_info: bytes | None = None) -> None:
         """Initialise new :class:`DataSymbol`.
 
-        :param offset: symbol offset
+        :param offset: symbol offset/value
         :type offset: int
         :param name: symbol name
         :type name: str
@@ -1330,7 +1485,7 @@ class DataSymbol(BaseSymbol):
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} name:{self.name!r} offset:{self.offset} area:{self.area.int_name!r}"
+        return f"{self._c} name:{self.name!r} offset:{self.offset} area:{self.area.label!r}"
 
 
 class CodeSymbol(BaseSymbol):
@@ -1339,7 +1494,7 @@ class CodeSymbol(BaseSymbol):
     def __init__(self, offset: int, name: str, *, area: CodeArea, type_info: bytes | None = None) -> None:
         """Initialise new :class:`CodeSymbol`.
 
-        :param offset: symbol offset
+        :param offset: symbol offset/value
         :type offset: int
         :param name: symbol name
         :type name: str
@@ -1438,7 +1593,9 @@ class AbsoluteSB(BaseSB):
         :return: label
         :rtype: str
         """
-        return f"const_{offset_label(self.offset, include_zero=True)}"
+        constant: BaseConstant | None = self.get_constant()
+        assert constant is not None
+        return constant.label
 
     @override
     def get_constant(self) -> BaseConstant | None:
@@ -1447,7 +1604,7 @@ class AbsoluteSB(BaseSB):
         :return: constant instance
         :rtype: BaseConstant|None
         """
-        return ValueConstant(self.get_label(), self.offset)
+        return ValueConstant(self.offset)
 
     @override
     def emit(self) -> str:
@@ -1480,7 +1637,7 @@ class AreaSB(BaseSB):
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} area:{self.area.int_name!r} offset:{self.offset}"
+        return f"{self._c} area:{self.area.label!r} offset:{self.offset}"
 
     @override
     def get_label(self) -> str:
@@ -1489,7 +1646,7 @@ class AreaSB(BaseSB):
         :return: label
         :rtype: str
         """
-        return self.area.int_name
+        return self.area.label
 
 
 class SymbolSB(BaseSB):
@@ -1526,7 +1683,9 @@ class SymbolSB(BaseSB):
         :return: label
         :rtype: str
         """
-        return f"{self.symbol}_"
+        import_: Import | None = self.get_import()
+        assert import_ is not None
+        return import_.label
 
     @override
     def get_import(self) -> Import | None:
@@ -1535,7 +1694,7 @@ class SymbolSB(BaseSB):
         :return: import instance
         :rtype: Import
         """
-        return Import(self.get_label(), self.symbol, self.module)
+        return Import(self.symbol, self.module)
 
 
 class BaseLink:
@@ -1615,7 +1774,7 @@ class ConstLink(BaseLink):
         :return: constant instance
         :rtype: BaseConstant|None
         """
-        return ValueConstant(self.get_label(), self.offset)
+        return ValueConstant(self.offset)
 
 
 class AreaLink(BaseLink):
@@ -1642,7 +1801,7 @@ class AreaLink(BaseLink):
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} ext_no:{self.ext_no} offset:{self.offset} area:{self.area.int_name!r}"
+        return f"{self._c} ext_no:{self.ext_no} offset:{self.offset} area:{self.area.label!r}"
 
     @override
     def get_label(self) -> str:
@@ -1651,7 +1810,7 @@ class AreaLink(BaseLink):
         :return: label
         :rtype: str
         """
-        return self.area.get_label(self.offset)
+        return self.area.make_label(self.offset)
 
 
 class SymbolLink(BaseLink):
@@ -1690,16 +1849,35 @@ class SymbolLink(BaseLink):
         :return: label
         :rtype: str
         """
-        return f"{self.symbol}{offset_label(self.offset)}_"
+        if self.offset:
+            constant: BaseConstant | None = self.get_constant()
+            assert constant is not None
+            return constant.label
+        import_: Import | None = self.get_import()
+        assert import_ is not None
+        return import_.label
 
     @override
-    def get_import(self) -> Import:
+    def get_constant(self) -> BaseConstant | None:
+        """Get required constant for Link.
+
+        :return: constant instance
+        :rtype: BaseConstant|None
+        """
+        if self.offset:
+            import_: Import | None = self.get_import()
+            assert import_ is not None
+            return ImportOffsetConstant(self.offset, import_=import_)
+        return None
+
+    @override
+    def get_import(self) -> Import | None:
         """Get required import for Link.
 
         :return: import instance
         :rtype: Import
         """
-        return Import(self.get_label(), self.symbol, self.module)
+        return Import(self.symbol, self.module)
 
 
 class GlobalCodeLink(BaseLink):
@@ -1739,16 +1917,18 @@ class GlobalCodeLink(BaseLink):
         :return: label
         :rtype: str
         """
-        return f"_{self.symbol}"
+        import_: Import | None = self.get_import()
+        assert import_ is not None
+        return import_.label
 
     @override
-    def get_import(self) -> Import:
+    def get_import(self) -> Import | None:
         """Get required import for Link.
 
         :return: import instance
         :rtype: Import
         """
-        return CodeImport(self.get_label(), self.symbol, self.module)
+        return CodeImport(self.symbol, self.module)
 
 
 class LocalCodeLink(BaseLink):
@@ -1767,6 +1947,7 @@ class LocalCodeLink(BaseLink):
         super().__init__(ext_no, offset)
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
+        _ = self.get_label()
 
     @override
     def __repr__(self) -> str:
@@ -1783,7 +1964,7 @@ class LocalCodeLink(BaseLink):
         :return: label
         :rtype: str
         """
-        return self.area.get_label(self.offset, code_label=True)
+        return self.area.make_label(self.offset, code_label=True)
 
 
 class AreaLenLink(BaseLink):
@@ -1809,7 +1990,7 @@ class AreaLenLink(BaseLink):
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} ext_no:{self.ext_no} area:{self.area.int_name!r} offset:{self.offset}"
+        return f"{self._c} ext_no:{self.ext_no} area:{self.area.label!r} offset:{self.offset}"
 
     @override
     def get_label(self) -> str:
@@ -1818,7 +1999,9 @@ class AreaLenLink(BaseLink):
         :return: label
         :rtype: str
         """
-        return f"arealen_{self.area.int_name}{offset_label(self.offset)}"
+        constant: BaseConstant | None = self.get_constant()
+        assert constant is not None
+        return constant.label
 
     @override
     def get_constant(self) -> BaseConstant | None:
@@ -1827,7 +2010,7 @@ class AreaLenLink(BaseLink):
         :return: constant instance
         :rtype: BaseConstant|None
         """
-        return AreaLenConstant(self.get_label(), self.area, self.offset)
+        return AreaLenConstant(self.offset, area=self.area)
 
 
 class AreaEndLink(BaseLink):
@@ -1853,7 +2036,7 @@ class AreaEndLink(BaseLink):
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} ext_no:{self.ext_no} area:{self.area.int_name!r} offset:{self.offset}"
+        return f"{self._c} ext_no:{self.ext_no} area:{self.area.label!r} offset:{self.offset}"
 
     @override
     def get_label(self) -> str:
@@ -1862,7 +2045,9 @@ class AreaEndLink(BaseLink):
         :return: label
         :rtype: str
         """
-        return f"areaend_{self.area.int_name}{offset_label(self.offset)}"
+        constant: BaseConstant | None = self.get_constant()
+        assert constant is not None
+        return constant.label
 
     @override
     def get_constant(self) -> BaseConstant | None:
@@ -1871,36 +2056,36 @@ class AreaEndLink(BaseLink):
         :return: constant instance
         :rtype: BaseConstant|None
         """
-        return AreaEndConstant(self.get_label(), self.area, self.offset)
+        return AreaEndConstant(self.offset, area=self.area)
 
 
 class BaseReloc:
     """Base class of reloc."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int) -> None:
+    def __init__(self, r_area: Area, r_offset: int, offset: int) -> None:
         """Initialise new :class:`BaseReloc`.
 
-        :param reloc_area: :class:`Area` containing reloc
-        :type reloc_area: Area
-        :param reloc_offset: offset of reloc within area
-        :type reloc_offset: int
+        :param r_area: :class:`Area` containing reloc
+        :type r_area: Area
+        :param r_offset: offset of reloc within area
+        :type r_offset: int
         :param offset: entry offset
         :type offset: int
         """
-        self.reloc_area: Area = reloc_area
+        self.r_area: Area = r_area
         """:class:`Area` containing reloc."""
-        self.reloc_offset: int = reloc_offset
+        self.r_offset: int = r_offset
         """offset of reloc within area."""
         self.offset: int = offset
         """Entry offset."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset})"
+        return f"{self._c}(r_area={self.r_area!r},r_offset={self.r_offset},offset={self.offset})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+        return f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
 
     def get_label(self) -> str:
         """Get label for Reloc.
@@ -1926,6 +2111,15 @@ class BaseReloc:
         """
         return None
 
+    def emit(self) -> str:
+        """Emit string for Reloc.
+
+        :return: reloc string
+        :rtype: str
+        """
+        operand: str = f"{self.get_label()}{offset_sign(self.offset)}"
+        return emit("ADDRESS", operand)
+
     @property
     def _c(self) -> str:
         """Get class name.
@@ -1940,55 +2134,44 @@ class ConstReloc(BaseReloc):
     """Class implementing :class:`ConstReloc`."""
 
     @override
-    def get_label(self) -> str:
-        """Get label for Reloc.
+    def emit(self) -> str:
+        """Emit string for Reloc.
 
-        :return: label
+        :return: reloc string
         :rtype: str
         """
-        return f"const{offset_label(self.offset, include_zero=True)}"
-
-    @override
-    def get_constant(self) -> BaseConstant | None:
-        """Get required constant for Reloc.
-
-        :return: constant instance
-        :rtype: BaseConstant|None
-        """
-        return ValueConstant(self.get_label(), self.offset)
+        return emit("ADDRESS", str(self.offset))
 
 
 class AreaReloc(BaseReloc):
     """Class implementing :class:`AreaReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, area: Area) -> None:
+    def __init__(self, r_area: Area, r_offset: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaReloc`.
 
-        :param reloc_area: :class:`Area` containing reloc
-        :type reloc_area: Area
-        :param reloc_offset: offset of reloc within area
-        :type reloc_offset: int
+        :param r_area: :class:`Area` containing reloc
+        :type r_area: Area
+        :param r_offset: offset of reloc within area
+        :type r_offset: int
         :param offset: entry offset
         :type offset: int
         :param area: entry area
         :type area: Area
         """
-        super().__init__(reloc_area, reloc_offset, offset)
+        super().__init__(r_area, r_offset, offset)
         self.area: Area = area
         """Entry :class:`Area`."""
+        _ = self.get_label()
 
     @override
     def __repr__(self) -> str:
-        return (
-            f"{self._c}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
-            f"area={self.area!r})"
-        )
+        return f"{self._c}(r_area={self.r_area!r},r_offset={self.r_offset},offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._c} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
-            f" area:{self.area.int_name!r}"
+            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
+            f" area:{self.area.label!r}"
         )
 
     @override
@@ -1998,19 +2181,28 @@ class AreaReloc(BaseReloc):
         :return: label
         :rtype: str
         """
-        return self.area.get_label(self.offset)
+        return self.area.make_label(self.offset)
+
+    @override
+    def emit(self) -> str:
+        """Emit string for Reloc.
+
+        :return: reloc string
+        :rtype: str
+        """
+        return emit("ADDRESS", self.get_label())
 
 
 class SymbolReloc(BaseReloc):
     """Class implementing :class:`SymbolReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, module: str, symbol: str) -> None:
+    def __init__(self, r_area: Area, r_offset: int, offset: int, *, module: str, symbol: str) -> None:
         """Initialise new :class:`SymbolReloc`.
 
-        :param reloc_area: :class:`Area` containing reloc
-        :type reloc_area: Area
-        :param reloc_offset: offset of reloc within area
-        :type reloc_offset: int
+        :param r_area: :class:`Area` containing reloc
+        :type r_area: Area
+        :param r_offset: offset of reloc within area
+        :type r_offset: int
         :param offset: entry offset
         :type offset: int
         :param module: symbol module
@@ -2018,7 +2210,7 @@ class SymbolReloc(BaseReloc):
         :param symbol: symbol name
         :type symbol: str
         """
-        super().__init__(reloc_area, reloc_offset, offset)
+        super().__init__(r_area, r_offset, offset)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
@@ -2027,14 +2219,14 @@ class SymbolReloc(BaseReloc):
     @override
     def __repr__(self) -> str:
         return (
-            f"{self._c}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
+            f"{self._c}(r_area={self.r_area!r},r_offset={self.r_offset},offset={self.offset},"
             f"module={self.module!r},symbol={self.symbol!r})"
         )
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._c} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
             f" symbol:{full_sym(self.module, self.symbol)}"
         )
 
@@ -2045,8 +2237,9 @@ class SymbolReloc(BaseReloc):
         :return: label
         :rtype: str
         """
-        # offset handled in reloc output
-        return f"{self.symbol}_"
+        import_: Import | None = self.get_import()
+        assert import_ is not None
+        return import_.label
 
     @override
     def get_import(self) -> Import | None:
@@ -2055,19 +2248,19 @@ class SymbolReloc(BaseReloc):
         :return: import instance
         :rtype: Import|None
         """
-        return Import(self.get_label(), self.symbol, self.module)
+        return Import(self.symbol, self.module)
 
 
 class GlobalCodeReloc(BaseReloc):
     """Class implementing :class:`GlobalCodeReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, module: str, symbol: str) -> None:
+    def __init__(self, r_area: Area, r_offset: int, offset: int, *, module: str, symbol: str) -> None:
         """Initialise new :class:`GlobalCodeReloc`.
 
-        :param reloc_area: :class:`Area` containing reloc
-        :type reloc_area: Area
-        :param reloc_offset: offset of reloc within area
-        :type reloc_offset: int
+        :param r_area: :class:`Area` containing reloc
+        :type r_area: Area
+        :param r_offset: offset of reloc within area
+        :type r_offset: int
         :param offset: entry offset
         :type offset: int
         :param module: symbol module
@@ -2076,7 +2269,7 @@ class GlobalCodeReloc(BaseReloc):
         :type symbol: str
         """
         assert offset == 0
-        super().__init__(reloc_area, reloc_offset, offset)
+        super().__init__(r_area, r_offset, offset)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
@@ -2085,14 +2278,14 @@ class GlobalCodeReloc(BaseReloc):
     @override
     def __repr__(self) -> str:
         return (
-            f"{self._c}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},"
+            f"{self._c}(r_area={self.r_area!r},r_offset={self.r_offset},offset={self.offset},"
             f"module={self.module!r},symbol={self.symbol!r})"
         )
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._c} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset}"
+            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset}"
             f" symbol:{full_sym(self.module, self.symbol)}"
         )
 
@@ -2103,8 +2296,9 @@ class GlobalCodeReloc(BaseReloc):
         :return: label
         :rtype: str
         """
-        # offset handled in reloc output
-        return f"_{self.symbol}"
+        import_: Import | None = self.get_import()
+        assert import_ is not None
+        return import_.label
 
     @override
     def get_import(self) -> Import | None:
@@ -2113,38 +2307,45 @@ class GlobalCodeReloc(BaseReloc):
         :return: import instance
         :rtype: Import|None
         """
-        return CodeImport(self.get_label(), self.symbol, self.module)
+        return CodeImport(self.symbol, self.module)
+
+    @override
+    def emit(self) -> str:
+        """Emit string for Reloc.
+
+        :return: reloc string
+        :rtype: str
+        """
+        return emit("CDESC", self.get_label())
 
 
 class LocalCodeReloc(BaseReloc):
     """Class implementing :class:`LocalCodeReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, area: CodeArea) -> None:
+    def __init__(self, r_area: Area, r_offset: int, offset: int, *, area: CodeArea) -> None:
         """Initialise new :class:`LocalCodeReloc`.
 
-        :param reloc_area: :class:`Area` containing reloc
-        :type reloc_area: Area
-        :param reloc_offset: offset of reloc within area
-        :type reloc_offset: int
+        :param r_area: :class:`Area` containing reloc
+        :type r_area: Area
+        :param r_offset: offset of reloc within area
+        :type r_offset: int
         :param offset: entry offset
         :type offset: int
         :param area: link area
         :type area: CodeArea
         """
-        super().__init__(reloc_area, reloc_offset, offset)
+        super().__init__(r_area, r_offset, offset)
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
+        _ = self.get_label()
 
     @override
     def __repr__(self) -> str:
-        return (
-            f"{self._c}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
-            f"area={self.area!r})"
-        )
+        return f"{self._c}(r_area={self.r_area!r},r_offset={self.r_offset},offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
+        return f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
 
     @override
     def get_label(self) -> str:
@@ -2153,40 +2354,46 @@ class LocalCodeReloc(BaseReloc):
         :return: label
         :rtype: str
         """
-        return self.area.get_label(self.offset, code_label=True)
+        return self.area.make_label(self.offset, code_label=True)
+
+    @override
+    def emit(self) -> str:
+        """Emit string for Reloc.
+
+        :return: reloc string
+        :rtype: str
+        """
+        return emit("CDESC", self.get_label())
 
 
 class AreaLenReloc(BaseReloc):
     """Class implementing :class:`AreaLenReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, area: Area) -> None:
+    def __init__(self, r_area: Area, r_offset: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaLenReloc`.
 
-        :param reloc_area: :class:`Area` containing reloc
-        :type reloc_area: Area
-        :param reloc_offset: offset of reloc within area
-        :type reloc_offset: int
+        :param r_area: :class:`Area` containing reloc
+        :type r_area: Area
+        :param r_offset: offset of reloc within area
+        :type r_offset: int
         :param offset: entry offset
         :type offset: int
         :param area: link area
         :type area: Area
         """
-        super().__init__(reloc_area, reloc_offset, offset)
+        super().__init__(r_area, r_offset, offset)
         self.area: Area = area
         """Link :class:`Area`."""
 
     @override
     def __repr__(self) -> str:
-        return (
-            f"{self._c}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
-            f"area={self.area!r})"
-        )
+        return f"{self._c}(r_area={self.r_area!r},r_offset={self.r_offset},offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._c} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
-            f" area:{self.area.int_name!r}"
+            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
+            f" area:{self.area.label!r}"
         )
 
     @override
@@ -2196,7 +2403,9 @@ class AreaLenReloc(BaseReloc):
         :return: label
         :rtype: str
         """
-        return f"arealen_{self.area.int_name}{offset_label(self.offset)}"
+        constant: BaseConstant | None = self.get_constant()
+        assert constant is not None
+        return constant.label
 
     @override
     def get_constant(self) -> BaseConstant | None:
@@ -2205,40 +2414,38 @@ class AreaLenReloc(BaseReloc):
         :return: constant instance
         :rtype: BaseConstant|None
         """
-        return AreaLenConstant(self.get_label(), self.area, self.offset)
+        # offset handled in emit
+        return AreaLenConstant(offset=0, area=self.area)
 
 
 class AreaEndReloc(BaseReloc):
     """Class implementing :class:`AreaEndReloc`."""
 
-    def __init__(self, reloc_area: Area, reloc_offset: int, offset: int, *, area: Area) -> None:
+    def __init__(self, r_area: Area, r_offset: int, offset: int, *, area: Area) -> None:
         """Initialise new :class:`AreaEndReloc`.
 
-        :param reloc_area: :class:`Area` containing reloc
-        :type reloc_area: Area
-        :param reloc_offset: offset of reloc within area
-        :type reloc_offset: int
+        :param r_area: :class:`Area` containing reloc
+        :type r_area: Area
+        :param r_offset: offset of reloc within area
+        :type r_offset: int
         :param offset: entry offset
         :type offset: int
         :param area: link area
         :type area: Area
         """
-        super().__init__(reloc_area, reloc_offset, offset)
+        super().__init__(r_area, r_offset, offset)
         self.area: Area = area
         """Link :class:`Area`."""
 
     @override
     def __repr__(self) -> str:
-        return (
-            f"{self._c}(reloc_area={self.reloc_area!r},reloc_offset={self.reloc_offset},offset={self.offset},"
-            f"area={self.area!r})"
-        )
+        return f"{self._c}(r_area={self.r_area!r},r_offset={self.r_offset},offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
         return (
-            f"{self._c} r_area:{self.reloc_area.int_name!r} r_offset:{self.reloc_offset} offset:{self.offset}"
-            f" area:{self.area.int_name!r}"
+            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
+            f" area:{self.area.label!r}"
         )
 
     @override
@@ -2248,7 +2455,9 @@ class AreaEndReloc(BaseReloc):
         :return: label
         :rtype: str
         """
-        return f"areaend_{self.area.int_name}{offset_label(self.offset)}"
+        constant: BaseConstant | None = self.get_constant()
+        assert constant is not None
+        return constant.label
 
     @override
     def get_constant(self) -> BaseConstant | None:
@@ -2257,4 +2466,5 @@ class AreaEndReloc(BaseReloc):
         :return: constant instance
         :rtype: BaseConstant|None
         """
-        return AreaEndConstant(self.get_label(), self.area, self.offset)
+        # offset handled in emit
+        return AreaEndConstant(offset=0, area=self.area)

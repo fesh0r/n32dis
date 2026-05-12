@@ -61,8 +61,9 @@ class ABSFile(DisDataABC):
         if file_path is not None:
             self.name = file_path.name
 
+    @property
     @override
-    def get_base(self) -> int:
+    def base(self) -> int:
         """Get base address of data.
 
         :return: base address
@@ -70,8 +71,9 @@ class ABSFile(DisDataABC):
         """
         return self._base
 
+    @property
     @override
-    def get_length(self) -> int:
+    def length(self) -> int:
         """Get length of data.
 
         :return: data length
@@ -93,7 +95,7 @@ class ABSFile(DisDataABC):
         """Get dict of labels.
 
         :return: dict of labels
-        :rtpe: dict[int, list[str]]
+        :rtype: dict[int, list[str]]
         """
         return {self.entry: ["entry_"]}
 
