@@ -210,8 +210,9 @@ class CfABC(ABC):
         _ = address
         _ = d
 
-    def _cls(self) -> str:
-        """Return class name.
+    @property
+    def _c(self) -> str:
+        """Get class name.
 
         :return: class name
         :rtype: str
@@ -539,7 +540,7 @@ class Operand:
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(value={self.value:#X})"
+        return f"{self._c}(value={self.value:#X})"
 
     @override
     def __str__(self) -> str:
@@ -581,8 +582,9 @@ class Operand:
         _ = d
         return str(self)
 
-    def _cls(self) -> str:
-        """Return class name.
+    @property
+    def _c(self) -> str:
+        """Get class name.
 
         :return: class name
         :rtype: str
@@ -618,7 +620,7 @@ class Opcode(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length},inst={self.inst!r},operands={self.operands!r}"
+        return f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r}"
 
     @override
     def __str__(self) -> str:
@@ -694,7 +696,7 @@ class JumpOpcode(Opcode):
     @override
     def __repr__(self) -> str:
         return (
-            f"{self._cls()}(length={self._length},inst={self.inst!r},operands={self.operands!r},"
+            f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r},"
             f"target_operand={self.target_operand!r})"
         )
 
@@ -824,7 +826,7 @@ class DataCf(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length},width={self.width})"
+        return f"{self._c}(length={self._length},width={self.width})"
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
@@ -869,7 +871,7 @@ class ByteCf(DataCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"
 
 
 class WordCf(DataCf):
@@ -885,7 +887,7 @@ class WordCf(DataCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"
 
 
 class DWordCf(DataCf):
@@ -901,7 +903,7 @@ class DWordCf(DataCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"
 
 
 class BaseFloatCf(DataCf):
@@ -921,7 +923,7 @@ class FloatCf(BaseFloatCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"
 
 
 class DoubleCf(BaseFloatCf):
@@ -937,7 +939,7 @@ class DoubleCf(BaseFloatCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"
 
 
 class StringCf(CfABC):
@@ -962,7 +964,7 @@ class StringCf(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
@@ -1009,7 +1011,7 @@ class ByteUninitCf(UninitCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"
 
 
 class WordUninitCf(UninitCf):
@@ -1025,7 +1027,7 @@ class WordUninitCf(UninitCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"
 
 
 class DWordUninitCf(UninitCf):
@@ -1041,4 +1043,4 @@ class DWordUninitCf(UninitCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(length={self._length})"
+        return f"{self._c}(length={self._length})"

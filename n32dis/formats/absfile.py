@@ -55,7 +55,7 @@ class ABSFile(DisDataABC):
             msg = f"Invalid entry point: {entry}"
             raise ABSError(msg)
         self.data: bytes = data
-        self.base: int = base
+        self._base: int = base
         self.entry: int = entry
         self.name: str | None = None
         if file_path is not None:
@@ -68,7 +68,7 @@ class ABSFile(DisDataABC):
         :return: base address
         :rtype: int
         """
-        return self.base
+        return self._base
 
     @override
     def get_length(self) -> int:
@@ -106,7 +106,7 @@ class ABSFile(DisDataABC):
         :return: data at address
         :rtype: int
         """
-        offset: int = address - self.base
+        offset: int = address - self._base
         return self.data[offset]
 
     @override
@@ -120,7 +120,7 @@ class ABSFile(DisDataABC):
         :return: data at address
         :rtype: bytes
         """
-        offset: int = address - self.base
+        offset: int = address - self._base
         return self.data[offset : offset + count]
 
     @override
@@ -133,7 +133,7 @@ class ABSFile(DisDataABC):
         out: list[str] = []
         if self.name:
             out.append(f"; {self.name}")
-        out.append(emit("ABSORG", f":{self.base:04X}"))
+        out.append(emit("ABSORG", f":{self._base:04X}"))
         return out
 
     @override

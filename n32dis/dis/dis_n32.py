@@ -1245,7 +1245,7 @@ class GenOperand(Operand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1308,7 +1308,7 @@ class RegRelGenOperand(RegGenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1337,9 +1337,7 @@ class MemRelGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return (
-            f"{self._cls()}(size={self.size!r},value={self.value},offset1={self.offset1:#X},offset2={self.offset2:#X})"
-        )
+        return f"{self._c}(size={self.size!r},value={self.value},offset1={self.offset1:#X},offset2={self.offset2:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1423,7 +1421,7 @@ class ExtGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1443,7 +1441,7 @@ class TOSGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r})"
+        return f"{self._c}(size={self.size!r})"
 
     @override
     def __str__(self) -> str:
@@ -1469,7 +1467,7 @@ class MemGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value},offset={self.offset:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1492,7 +1490,7 @@ class PCGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},offset={self.offset:#X})"
+        return f"{self._c}(size={self.size!r},offset={self.offset:#X})"
 
     @override
     def __str__(self) -> str:
@@ -1552,7 +1550,7 @@ class IndexGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._cls()}(size={self.size!r},value={self.value},scale={self.scale!r},operand={self.operand!r})"
+        return f"{self._c}(size={self.size!r},value={self.value},scale={self.scale!r},operand={self.operand!r})"
 
     @override
     def __str__(self) -> str:

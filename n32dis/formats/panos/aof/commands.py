@@ -120,10 +120,11 @@ class BaseCmd:
 
     @override
     def __str__(self) -> str:
-        return self._cls()
+        return self._c
 
-    def _cls(self) -> str:
-        """Return class name.
+    @property
+    def _c(self) -> str:
+        """Get class name.
 
         :return: class name
         :rtype: str
@@ -198,7 +199,7 @@ class ModuleHeaderCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} name:{self.name!r}"
+        return f"{self._c} name:{self.name!r}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -314,7 +315,7 @@ class AreaCmd(BaseCmd):
             details = "CODE"
         else:
             details = "DATA"
-        return f"{self._cls()} type:{details} name:{self.name!r} size:{self.size}"
+        return f"{self._c} type:{details} name:{self.name!r} size:{self.size}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -376,7 +377,7 @@ class SymbolCmd(BaseCmd):
         details: str = ""
         if self.sym_type in {SymbolType.DATA, SymbolType.DATA_T}:
             details += f" area:{self.area_tag}"
-        return f"{self._cls()} type:{self.sym_type.name!r} name:{self.name!r} offset:{self.offset}{details}"
+        return f"{self._c} type:{self.sym_type.name!r} name:{self.name!r} offset:{self.offset}{details}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -423,7 +424,7 @@ class PosCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} area:{self.area_tag} offset:{self.offset}"
+        return f"{self._c} area:{self.area_tag} offset:{self.offset}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -454,7 +455,7 @@ class StoreCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} length:{len(self.data)}"
+        return f"{self._c} length:{len(self.data)}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -485,7 +486,7 @@ class RepeatStoreCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} count:{self.count} length:{len(self.data)}"
+        return f"{self._c} count:{self.count} length:{len(self.data)}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -560,7 +561,7 @@ class LinkCmd(BaseCmd):
             details += f" symbol:{full_sym(self.module, self.symbol)}"
         if self.mode != LinkType.GCODE:
             details += f" offset:{self.offset}"
-        return f"{self._cls()} ext_no:{self.ext_no} type:{self.mode.name}{details}"
+        return f"{self._c} ext_no:{self.ext_no} type:{self.mode.name}{details}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -620,7 +621,7 @@ class CheckCmd(BaseCmd):
     @override
     def __str__(self) -> str:
         return (
-            f"{self._cls()} type:{self.check_type.name!r} symbol:{full_sym(self.module, self.symbol)}"
+            f"{self._c} type:{self.check_type.name!r} symbol:{full_sym(self.module, self.symbol)}"
             f" length:{len(self.type_info)}"
         )
 
@@ -699,7 +700,7 @@ class RelocCmd(BaseCmd):
             details += f" symbol:{full_sym(self.module, self.symbol)}"
         if self.mode != LinkType.GCODE:
             details += f" offset:{self.offset}"
-        return f"{self._cls()} type:{self.mode.name}{details}"
+        return f"{self._c} type:{self.mode.name}{details}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -758,7 +759,7 @@ class RepeatNopCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} length:{len(self.data)}"
+        return f"{self._c} length:{len(self.data)}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -787,7 +788,7 @@ class CommentCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} comment:{self.data!r}"
+        return f"{self._c} comment:{self.data!r}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -851,7 +852,7 @@ class SBCmd(BaseCmd):
             assert self.symbol is not None
             details += f" symbol:{full_sym(self.module, self.symbol)}"
         details += f" offset:{self.offset}"
-        return f"{self._cls()} type:{self.mode.name}{details}"
+        return f"{self._c} type:{self.mode.name}{details}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -898,7 +899,7 @@ class EntryCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} offset:{self.offset}"
+        return f"{self._c} offset:{self.offset}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -927,7 +928,7 @@ class HandlerCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} offset:{self.offset}"
+        return f"{self._c} offset:{self.offset}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
@@ -956,7 +957,7 @@ class TypeDictCmd(BaseCmd):
 
     @override
     def __str__(self) -> str:
-        return f"{self._cls()} length:{len(self.data)}"
+        return f"{self._c} length:{len(self.data)}"
 
     @override
     def write(self, stream: BinaryStream) -> int:
