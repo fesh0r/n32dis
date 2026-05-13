@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import override
 
-from n32dis.dis.dis import DisDataABC
+from n32dis.dis.dis import DisDataABC, MemTypeFlag, ProcessorType, RelocABC
 from n32dis.util import emit
 
 
@@ -63,6 +63,16 @@ class ABSFile(DisDataABC):
 
     @property
     @override
+    def processor(self) -> ProcessorType:
+        """Get processor type for data.
+
+        :return: processor
+        :rtype: ProcessorType
+        """
+        return ProcessorType.N32
+
+    @property
+    @override
     def base(self) -> int:
         """Get base address of data.
 
@@ -100,6 +110,15 @@ class ABSFile(DisDataABC):
         return {self.entry: ["entry_"]}
 
     @override
+    def get_relocs(self) -> dict[int, RelocABC]:
+        """Get relocs.
+
+        :return: dict of relocs
+        :rtype: dict[int, RelocABC]
+        """
+        return {}
+
+    @override
     def get_byte(self, address: int) -> int:
         """Get single byte of data.
 
@@ -126,9 +145,23 @@ class ABSFile(DisDataABC):
         return self.data[offset : offset + count]
 
     @override
-    def header_lines(self) -> list[str]:
+    def get_memtype(self, address: int) -> MemTypeFlag:
+        """Get memory type for address.
+
+        :param address: address
+        :type address: int
+        :return: memory type
+        :rtype: MemTypeFlag
+        """
+        _ = address
+        return MemTypeFlag.INIT
+
+    @override
+    def header_lines(self, *, debug: bool = False) -> list[str]:
         """Get header lines.
 
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of header lines
         :rtype: list[str]
         """
@@ -139,31 +172,37 @@ class ABSFile(DisDataABC):
         return out
 
     @override
-    def footer_lines(self) -> list[str]:
+    def footer_lines(self, *, debug: bool = False) -> list[str]:
         """Get footer lines.
 
+        :param debug: include debug info
+        :type debug: bool, optional
         :return list of footer lines
         :rtype: list[str]
         """
         return [emit("END")]
 
     @override
-    def pre_lines(self, address: int) -> list[str]:
+    def pre_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get before label lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of before label lines
         :rtype: list[str]
         """
         return []
 
     @override
-    def mid_lines(self, address: int) -> list[str]:
+    def mid_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of after label lines
         :rtype: list[str]
         """
@@ -174,11 +213,13 @@ class ABSFile(DisDataABC):
         return out
 
     @override
-    def post_lines(self, address: int) -> list[str]:
+    def post_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get postfix lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of postfix lines
         :rtype: list[str]
         """

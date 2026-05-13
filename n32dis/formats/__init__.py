@@ -1,1 +1,1 @@
-"""N32 binary file formats."""
+"""Binary file formats."""

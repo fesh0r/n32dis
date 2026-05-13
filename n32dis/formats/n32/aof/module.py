@@ -7,7 +7,7 @@ from operator import attrgetter
 from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
-from n32dis.dis.dis import DisDataABC, MemTypeFlag
+from n32dis.dis.dis import DisDataABC, MemTypeFlag, ProcessorType, RelocABC
 from n32dis.dis.dis_n32 import ALIGN_STR
 from n32dis.util import emit
 
@@ -34,7 +34,7 @@ from .commands import (
 )
 from .util import AOFError, full_sym, offset_label, offset_sign
 
-RELOC_DATA: bytes = b"\xef\xbe\xad\xde"
+RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 """Reloc placeholder bytes."""
 
 _MODULE_BASE: int = 0x1000
@@ -98,6 +98,16 @@ class Module(DisDataABC):
     @override
     def __str__(self) -> str:
         return f"Module name:{self.name!r} commands:{len(self.commands)} areas:{len(self.areas)}"
+
+    @property
+    @override
+    def processor(self) -> ProcessorType:
+        """Get processor type for data.
+
+        :return: processor
+        :rtype: ProcessorType
+        """
+        return ProcessorType.N32
 
     def write(self, stream: BinaryStream) -> int:
         """Write all commands in module to given stream.
@@ -267,6 +277,22 @@ class Module(DisDataABC):
         return labels
 
     @override
+    def get_relocs(self) -> dict[int, RelocABC]:
+        """Get relocs.
+
+        :return: dict of relocs
+        :rtype: dict[int, RelocABC]
+        """
+        out: dict[int, RelocABC] = {}
+        area: Area
+        for area in self.areas.values():
+            offset: int
+            reloc: BaseReloc
+            for offset, reloc in area.relocs.items():
+                out[area.address(offset)] = reloc
+        return out
+
+    @override
     def get_byte(self, address: int) -> int:
         """Get single byte of module data.
 
@@ -301,9 +327,23 @@ class Module(DisDataABC):
         return bytes(self.data[offset : offset + count])
 
     @override
-    def header_lines(self) -> list[str]:
+    def get_memtype(self, address: int) -> MemTypeFlag:
+        """Get memory type for address.
+
+        :param address: address
+        :type address: int
+        :return: memory type
+        :rtype: MemTypeFlag
+        """
+        offset: int = address - self._base
+        return MemTypeFlag(self.data_type[offset])
+
+    @override
+    def header_lines(self, *, debug: bool = False) -> list[str]:
         """Get header lines.
 
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of header lines
         :rtype: list[str]
         """
@@ -321,21 +361,25 @@ class Module(DisDataABC):
         import_: Import
         for import_ in self.imports.values():
             line = import_.emit()
-            line = line.ljust(60) + " ; " + repr(import_).replace("0X", "0x")
+            if debug:
+                line = line.ljust(60) + " ; " + repr(import_).replace("0X", "0x")
             out.append(line)
         symbol: BaseSymbol
         for symbol in self.symbols.values():
             line = symbol.emit()
-            line = line.ljust(60) + " ; " + repr(symbol).replace("0X", "0x")
+            if debug:
+                line = line.ljust(60) + " ; " + repr(symbol).replace("0X", "0x")
             out.append(line)
         area: Area
         for area in self.areas.values():
             line = area.emit()
-            line = line.ljust(60) + " ; " + repr(area).replace("0X", "0x")
+            if debug:
+                line = line.ljust(60) + " ; " + repr(area).replace("0X", "0x")
             out.append(line)
         if self.sb is not None:
             line = self.sb.emit()
-            line = line.ljust(60) + " ; " + repr(self.sb).replace("0X", "0x")
+            if debug:
+                line = line.ljust(60) + " ; " + repr(self.sb).replace("0X", "0x")
             out.append(line)
         if self.linktable:
             out.append(";")
@@ -343,21 +387,25 @@ class Module(DisDataABC):
             for ext_no in sorted(self.linktable):
                 entry: BaseLink = self.linktable[ext_no]
                 line = f"; EXT({ext_no}) {entry.get_label()}"
-                line = line.ljust(60) + " ; " + repr(entry).replace("0X", "0x")
+                if debug:
+                    line = line.ljust(60) + " ; " + repr(entry).replace("0X", "0x")
                 out.append(line)
         if self.constants:
             out.append(";")
             constant: BaseConstant
             for constant in self.constants.values():
                 line = constant.emit()
-                line = line.ljust(60) + " ; " + repr(constant).replace("0X", "0x")
+                if debug:
+                    line = line.ljust(60) + " ; " + repr(constant).replace("0X", "0x")
                 out.append(line)
         return out
 
     @override
-    def footer_lines(self) -> list[str]:
+    def footer_lines(self, *, debug: bool = False) -> list[str]:
         """Get footer lines.
 
+        :param debug: include debug info
+        :type debug: bool, optional
         :return list of footer lines
         :rtype: list[str]
         """
@@ -366,53 +414,59 @@ class Module(DisDataABC):
             area = self.areas[area_tag]
             if area.size == 0:
                 # output any unused areas
-                out.extend(area.pre_lines(0))
-                out.extend(area.mid_lines(0))
-                out.extend(area.post_lines(0))
+                out.extend(area.pre_lines(0, debug=debug))
+                out.extend(area.mid_lines(0, debug=debug))
+                out.extend(area.post_lines(0, debug=debug))
         out.append(emit("END"))
         return out
 
     @override
-    def pre_lines(self, address: int) -> list[str]:
+    def pre_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get before label lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of before label lines
         :rtype: list[str]
         """
         area: Area
         offset: int
         area, offset = self.area_address(address)
-        return area.pre_lines(offset)
+        return area.pre_lines(offset, debug=debug)
 
     @override
-    def mid_lines(self, address: int) -> list[str]:
+    def mid_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of after label lines
         :rtype: list[str]
         """
         area: Area
         offset: int
         area, offset = self.area_address(address)
-        return area.mid_lines(offset)
+        return area.mid_lines(offset, debug=debug)
 
     @override
-    def post_lines(self, address: int) -> list[str]:
+    def post_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get postfix lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of postfix lines
         :rtype: list[str]
         """
         area: Area
         offset: int
         area, offset = self.area_address(address)
-        return area.post_lines(offset)
+        return area.post_lines(offset, debug=debug)
 
     def parse(self) -> None:
         """Parse all commands from command list in module.
@@ -930,52 +984,50 @@ class Area:
         params: str = name + ",[" + ",".join(flags) + "]," + align
         return emit("AREADEF", params)
 
-    def pre_lines(self, offset: int) -> list[str]:
+    def pre_lines(self, offset: int, *, debug: bool = False) -> list[str]:
         """Get before label lines for given area offset.
 
         :param offset: offset
         :type offset: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of before label lines
         :rtype: list[str]
         """
+        _ = debug
         out: list[str] = []
         if offset == 0:
             # start of area
             out.append(";")
             out.append(emit("AREA", self.label))
-            off: int
-            if self.labels:
-                out.append("; labels")
-                labels: list[str]
-                for off, labels in self.labels.items():
-                    out.append(f"; {off:04X}: " + ", ".join(repr(v) for v in labels))
-            if self.relocs:
-                out.append("; relocs")
-                reloc: BaseReloc
-                for off, reloc in self.relocs.items():
-                    out.append(f"; {off:04X}: {reloc.emit()} {reloc!s}")
         return out
 
-    def mid_lines(self, offset: int) -> list[str]:
+    def mid_lines(self, offset: int, *, debug: bool = False) -> list[str]:
         """Get after label lines for given area offset.
 
         :param offset: offset
         :type offset: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of after label lines
         :rtype: list[str]
         """
         _ = offset
+        _ = debug
         return []
 
-    def post_lines(self, offset: int) -> list[str]:
+    def post_lines(self, offset: int, *, debug: bool = False) -> list[str]:
         """Get postfix lines for given area offset.
 
         :param offset: offset
         :type offset: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of postfix lines
         :rtype: list[str]
         """
         _ = offset
+        _ = debug
         return []
 
 
@@ -1049,15 +1101,17 @@ class CodeArea(Area):
         self.add_label(offset, "handler_")
 
     @override
-    def mid_lines(self, offset: int) -> list[str]:
+    def mid_lines(self, offset: int, *, debug: bool = False) -> list[str]:
         """Get after label lines for given area offset.
 
         :param offset: offset
         :type offset: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of after label lines
         :rtype: list[str]
         """
-        out: list[str] = super().mid_lines(offset)
+        out: list[str] = super().mid_lines(offset, debug=debug)
         if offset == self.entry:
             out.append(emit("ENTRY"))
         if offset == self.handler:
@@ -2059,7 +2113,7 @@ class AreaEndLink(BaseLink):
         return AreaEndConstant(self.offset, area=self.area)
 
 
-class BaseReloc:
+class BaseReloc(RelocABC):
     """Base class of reloc."""
 
     def __init__(self, r_area: Area, r_offset: int, offset: int) -> None:
@@ -2087,6 +2141,16 @@ class BaseReloc:
     def __str__(self) -> str:
         return f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
 
+    @property
+    @override
+    def width(self) -> int:
+        """Get Reloc width in bytes.
+
+        :return: reloc width
+        :rtype: int
+        """
+        return 4
+
     def get_label(self) -> str:
         """Get label for Reloc.
 
@@ -2111,6 +2175,7 @@ class BaseReloc:
         """
         return None
 
+    @override
     def emit(self) -> str:
         """Emit string for Reloc.
 

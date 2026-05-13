@@ -10,6 +10,13 @@ from n32dis.util import chunk_bytes, emit, hexdump
 INSIDE_A_CLASSIFICATION: int = 0
 
 
+class ProcessorType(enum.Enum):
+    """Processor type enum."""
+
+    UNKNOWN = enum.auto()
+    N32 = enum.auto()
+
+
 class MemTypeFlag(enum.IntFlag, boundary=enum.STRICT):
     """Bitfield of memory classifications."""
 
@@ -62,8 +69,49 @@ class MemError(DisError):
     """Invalid memory read exception."""
 
 
+class RelocABC(ABC):
+    """Reloc abstract base class."""
+
+    @override
+    def __repr__(self) -> str:
+        return "RelocABC"
+
+    @override
+    def __str__(self) -> str:
+        return "RelocABC"
+
+    @property
+    @abstractmethod
+    def width(self) -> int:
+        """Get Reloc width in bytes.
+
+        :return: reloc width
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def emit(self) -> str:
+        """Emit string for reloc.
+
+        :return: reloc string
+        :rtype: str
+        """
+        ...
+
+
 class DisDataABC(ABC):
     """DisData abstract base class."""
+
+    @property
+    @abstractmethod
+    def processor(self) -> ProcessorType:
+        """Get processor type for data.
+
+        :return: processor
+        :rtype: ProcessorType
+        """
+        ...
 
     @property
     @abstractmethod
@@ -104,6 +152,15 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
+    def get_relocs(self) -> dict[int, RelocABC]:
+        """Get relocs.
+
+        :return: dict of relocs
+        :rtype: dict[int, RelocABC]
+        """
+        ...
+
+    @abstractmethod
     def get_byte(self, address: int) -> int:
         """Get single byte of data.
 
@@ -128,51 +185,72 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def header_lines(self) -> list[str]:
+    def get_memtype(self, address: int) -> MemTypeFlag:
+        """Get memory type for address.
+
+        :param address: address
+        :type address: int
+        :return: memory type
+        :rtype: MemTypeFlag
+        """
+        ...
+
+    @abstractmethod
+    def header_lines(self, *, debug: bool = False) -> list[str]:
         """Get header lines.
 
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of header lines
         :rtype: list[str]
         """
         ...
 
     @abstractmethod
-    def footer_lines(self) -> list[str]:
+    def footer_lines(self, *, debug: bool = False) -> list[str]:
         """Get footer lines.
 
+        :param debug: include debug info
+        :type debug: bool, optional
         :return list of footer lines
         :rtype: list[str]
         """
         ...
 
     @abstractmethod
-    def pre_lines(self, address: int) -> list[str]:
+    def pre_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get before label lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of before label lines
         :rtype: list[str]
         """
         ...
 
     @abstractmethod
-    def mid_lines(self, address: int) -> list[str]:
+    def mid_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of after label lines
         :rtype: list[str]
         """
         ...
 
     @abstractmethod
-    def post_lines(self, address: int) -> list[str]:
+    def post_lines(self, address: int, *, debug: bool = False) -> list[str]:
         """Get postfix lines for given address.
 
         :param address: address
         :type address: int
+        :param debug: include debug info
+        :type debug: bool, optional
         :return: list of postfix lines
         :rtype: list[str]
         """
@@ -239,10 +317,10 @@ class Dis:
         self.cf: list[CfABC | int | None] = [None] * dc.length
         self.pc: int = 0
         self.offset: int = 0
-        self.debug: bool = False
+        self.debug_dis: bool = False
         self.include_hexdump: bool = True
-        self.dump_cf: bool = True
-        self.traced: bool = False
+        self.dump_cf: bool = False
+        self._traced: bool = False
         self.labels: dict[int, list[str]] = defaultdict(list)
         self.labels.update(dc.get_labels())
         self.entry_points: list[int] = dc.get_entry_points()
@@ -255,7 +333,8 @@ class Dis:
         :rtype: str
         """
         self.trace()
-        self.classify_bytes()
+        self.fixups()
+        self.classify_remaining()
 
         out: str = self.emit()
         return out
@@ -263,7 +342,7 @@ class Dis:
     def trace(self) -> None:
         """Trace code at each entry point."""
         msg: str
-        if self.traced:
+        if self._traced:
             msg = "Already traced"
             raise DisError(msg)
         while self.entry_points:
@@ -284,9 +363,32 @@ class Dis:
                 except DisError:
                     # stop on bad opcode
                     pass
-        self.traced = True
+        self._traced = True
 
-    def classify_bytes(self) -> None:
+    def fixups(self) -> None:
+        """Do fixups."""
+        for address, reloc in self.dc.get_relocs().items():
+            if reloc.width == 4:
+                self.add_classification(address, DWordRelocCf(reloc))
+        self.classify_uninit()
+
+    def classify_uninit(self) -> None:
+        """Classify uninited bytes."""
+        address: int = self.dc.base
+        end_address: int = address + self.dc.length
+        while address < end_address:
+            c: int = 0
+            while (address + c) < end_address and MemTypeFlag.INIT not in self.dc.get_memtype(address + c):
+                c += 1
+                if (address + c) in self.labels:
+                    break
+            if c:
+                self.add_classification(address, ByteUninitCf(c))
+                address += c
+            else:
+                address += 1
+
+    def classify_remaining(self) -> None:
         """Classify all remaining bytes."""
         address: int = self.dc.base
         end_address: int = address + self.dc.length
@@ -308,33 +410,33 @@ class Dis:
         out: list[str] = []
         address: int = self.dc.base
         end_address: int = address + self.dc.length
-        out.extend(self.dc.header_lines())
+        out.extend(self.dc.header_lines(debug=self.dump_cf))
         while address < end_address:
             c: CfABC | int | None = self.get_classification(address)
             if not isinstance(c, CfABC):
                 msg = f"Unclassified address: {address:#X}"
                 raise DisError(msg)
-            out.extend(self.dc.pre_lines(address))
+            out.extend(self.dc.pre_lines(address, debug=self.dump_cf))
             if address in self.labels:
                 out.extend(v for v in self.labels[address] if v)
-            out.extend(self.dc.mid_lines(address))
+            out.extend(self.dc.mid_lines(address, debug=self.dump_cf))
             out.extend(c.emit(address, self))
-            out.extend(self.dc.post_lines(address))
+            out.extend(self.dc.post_lines(address, debug=self.dump_cf))
             if c.length > 1:
                 for i in range(address + 1, address + c.length):
-                    if self.dc.pre_lines(i):
+                    if self.dc.pre_lines(i, debug=self.dump_cf):
                         msg = f"Got pre_lines for inside address: {address:X}"
                         raise DisError(msg)
-                    if self.dc.mid_lines(i):
+                    if self.dc.mid_lines(i, debug=self.dump_cf):
                         msg = f"Got mid_lines for inside address: {address:X}"
                         raise DisError(msg)
-                    if self.dc.post_lines(i):
+                    if self.dc.post_lines(i, debug=self.dump_cf):
                         msg = f"Got post_lines for inside address: {address:X}"
                         raise DisError(msg)
                     if i in self.labels:
                         out.extend(f"; {x}=0x{i:04X}" for x in self.labels[i])
             address += c.length
-        out.extend(self.dc.footer_lines())
+        out.extend(self.dc.footer_lines(debug=self.dump_cf))
         result: str = "\n".join(out)
         return result
 
@@ -349,17 +451,17 @@ class Dis:
             return
         c.update_references(address, self)
 
-    def get_data_directive(self, type_: str, width: int) -> str | None:
+    def get_data_directive(self, data_type: str, width: int) -> str | None:
         """Get the assembler directive for given data type and size.
 
-        :param type_: data type
-        :type type_: str
+        :param data_type: data type
+        :type data_type: str
         :param width: data width in bytes
         :type width: int
         :return: assembler directive
         :rtype: str|None
         """
-        _ = type_
+        _ = data_type
         _ = width
         return None
 
@@ -615,6 +717,15 @@ class Opcode(CfABC):
         self.operands: list[Operand] = operands
         self._length: int = length
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r}"
+
+    @override
+    def __str__(self) -> str:
+        operands: str = ", ".join(str(i) for i in self.operands)
+        return f"{self.inst} {operands}".strip()
+
     @property
     @override
     def length(self) -> int:
@@ -624,15 +735,6 @@ class Opcode(CfABC):
         :rtype: int
         """
         return self._length
-
-    @override
-    def __repr__(self) -> str:
-        return f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r}"
-
-    @override
-    def __str__(self) -> str:
-        operands: str = ", ".join(str(i) for i in self.operands)
-        return f"{self.inst} {operands}".strip()
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
@@ -820,6 +922,10 @@ class DataCf(CfABC):
         self.width: int = width
         self._length: int = length
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._c}(length={self._length},width={self.width})"
+
     @property
     @override
     def length(self) -> int:
@@ -829,10 +935,6 @@ class DataCf(CfABC):
         :rtype: int
         """
         return self._length
-
-    @override
-    def __repr__(self) -> str:
-        return f"{self._c}(length={self._length},width={self.width})"
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
@@ -959,6 +1061,10 @@ class StringCf(CfABC):
         """
         self._length: int = length
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._c}(length={self._length})"
+
     @property
     @override
     def length(self) -> int:
@@ -968,10 +1074,6 @@ class StringCf(CfABC):
         :rtype: int
         """
         return self._length
-
-    @override
-    def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
@@ -1003,6 +1105,37 @@ class StringCf(CfABC):
 
 class UninitCf(DataCf):
     """Base Uninit Cf class."""
+
+    @override
+    def emit(self, address: int, d: Dis) -> list[str]:
+        """Get string lines for classifcation.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        msg: str
+        out: list[str] = []
+        directive: str | None = d.get_data_directive("uninit", self.width)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
+        line: str = emit(directive, str(self.length // self.width))
+        if d.include_hexdump:
+            bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.length), 8)
+            line = hexdump(address, bc[0]) + " " + line.lstrip()
+            if d.dump_cf:
+                line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
+            out.append(line)
+            out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
+        else:
+            if d.dump_cf:
+                line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
+            out.append(line)
+        return out
 
 
 class ByteUninitCf(UninitCf):
@@ -1051,3 +1184,67 @@ class DWordUninitCf(UninitCf):
     @override
     def __repr__(self) -> str:
         return f"{self._c}(length={self._length})"
+
+
+class RelocCf(CfABC):
+    """Reloc Cf class."""
+
+    def __init__(self, width: int, reloc: RelocABC) -> None:
+        """Initialise RelocCf.
+
+        :param width: width of reloc in bytes
+        :type width: int
+        :param reloc: Reloc instance
+        :type reloc: AbsBaseReloc
+        """
+        self.width: int = width
+        """Reloc width in bytes."""
+        self.reloc: RelocABC = reloc
+        """Reloc instance."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._c}(width={self.width},reloc={self.reloc!r})"
+
+    @property
+    @override
+    def length(self) -> int:
+        """Get length of classification.
+
+        :return: length in bytes of classification
+        :rtype: int
+        """
+        return self.width
+
+    @override
+    def emit(self, address: int, d: Dis) -> list[str]:
+        """Get string lines for classifcation.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        b: bytes = d.get_bytes(address, self.length)
+        line: str = self.reloc.emit()
+        if d.include_hexdump:
+            line = hexdump(address, b) + " " + line.lstrip()
+            if d.dump_cf:
+                line = line.ljust(80) + "; " + repr(self)
+        elif d.dump_cf:
+            line = line.ljust(60) + "; " + repr(self)
+        return [line]
+
+
+class DWordRelocCf(RelocCf):
+    """Reloc Cf class."""
+
+    def __init__(self, reloc: RelocABC) -> None:
+        """Initialise RelocCf.
+
+        :param reloc: Reloc instance
+        :type reloc: AbsBaseReloc
+        """
+        super().__init__(4, reloc)

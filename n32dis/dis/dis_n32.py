@@ -14,6 +14,7 @@ from .dis import (
     JumpOpcode,
     Opcode,
     Operand,
+    ProcessorType,
     StopOpcode,
     UndError,
 )
@@ -95,11 +96,8 @@ _ASM_DATA: dict[str, dict[int, str]] = {
         2: "ALLOCW",
         4: "ALLOCD",
     },
-    "reloc": {
-        4: "ADDRESS",
-    },
     "string": {
-        1: "DCB",
+        1: "DCS",
     },
 }
 
@@ -147,9 +145,13 @@ class DisN32(Dis):
         :param dc: instance of DisDataABC providing data
         :type dc: DisDataABC
         """
+        msg: str
         super().__init__(dc)
         self.cfg_F: bool = True
         self.cfg_M: bool = False
+        if self.dc.processor != ProcessorType.N32:
+            msg = f"Invalid processor: {self.dc.processor.name}"
+            raise DisError(msg)
 
     @override
     def update_references(self, address: int) -> None:
@@ -168,21 +170,21 @@ class DisN32(Dis):
                     self.add_label(target, f"l_{target:04X}")
 
     @override
-    def get_data_directive(self, type_: str, width: int) -> str | None:
+    def get_data_directive(self, data_type: str, width: int) -> str | None:
         """Get the assembler directive for given data type and size.
 
-        :param type_: data type
-        :type type_: str
+        :param data_type: data type
+        :type data_type: str
         :param width: data width in bytes
         :type width: int
         :return: assembler directive
         :rtype: str|None
         """
         msg: str
-        if type_ not in _ASM_DATA:
-            msg = f"Invalid data directive type: {type_!r}"
+        if data_type not in _ASM_DATA:
+            msg = f"Invalid data directive type: {data_type!r}"
             raise ValueError(msg)
-        return _ASM_DATA[type_].get(width)
+        return _ASM_DATA[data_type].get(width)
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:
@@ -195,12 +197,6 @@ class DisN32(Dis):
         self.pc: int = pc
         self.offset: int = 0
         op8: int = self.fetch_byte()
-        if op8 == 0x00:
-            # temp hack to stop at double 0 bytes
-            next_byte: int = self.get_byte(pc + 1)
-            if next_byte == 0x00:
-                msg = "Hit 0x0000"
-                raise UndError(op8, self.pc, msg)
         if op8 & 0b11 != 0b10:
             if op8 & 0b0111_1100 == 0b0111_1100:
                 return self._decode3(op8)
@@ -327,7 +323,7 @@ class DisN32(Dis):
     def _decode0(self, op8: int) -> Opcode:
         # format 0: cccc_1010
         op_cond: int = op8 >> 4 & 0b1111
-        if self.debug:
+        if self.debug_dis:
             print(f"f0 cond:{op_cond:04b}")
         op_imp1: int = self._disp()
         inst: str = f"B{_COND_STR[op_cond]}"
@@ -345,7 +341,7 @@ class DisN32(Dis):
         opcode: int = op8 >> 4 & 0b1111
         op_imp1: int
         op_imp2: int
-        if self.debug:
+        if self.debug_dis:
             print(f"f1 opcode:{opcode:04b}")
         inst: str = ""
         operands: list[Operand] = []
@@ -424,7 +420,7 @@ class DisN32(Dis):
         op_short: int = op16 >> 7 & 0b1111
         op_gen1: int = op16 >> 11 & 0b11111
         op_imp1: int
-        if self.debug:
+        if self.debug_dis:
             print(f"f2 opcode:{opcode:03b} int:{op_int:02b} short:{op_short} gen1:{op_gen1:05b}")
         if opcode in {2, 6} and op_short not in _PROCREG_STR:
             msg = f"Invalid PROCREG in f2 opcode: {op_short:04b}"
@@ -469,7 +465,7 @@ class DisN32(Dis):
         op_int: int = op16 & 0b11
         opcode: int = op16 >> 7 & 0b1111
         op_gen1: int = op16 >> 11 & 0b11111
-        if self.debug:
+        if self.debug_dis:
             print(f"f3 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b}")
         if opcode in {0x1, 0x3, 0x5, 0x7, 0x8, 0x9, 0xB, 0xD, 0xF}:
             msg = f"Invalid f3 opcode: {opcode:04b}"
@@ -513,7 +509,7 @@ class DisN32(Dis):
         opcode: int = op16 >> 2 & 0b1111
         op_gen2: int = op16 >> 6 & 0b11111
         op_gen1: int = op16 >> 11 & 0b11111
-        if self.debug:
+        if self.debug_dis:
             print(f"f4 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode == 0x9 and op_int != 0b11:
             msg = f"Invalid size in f4 opcode: {op_int:02b}"
@@ -560,7 +556,7 @@ class DisN32(Dis):
         op_int: int = op24 >> 8 & 0b11
         opcode: int = op24 >> 10 & 0b1111
         op_short: int = op24 >> 15 & 0b1111
-        if self.debug:
+        if self.debug_dis:
             print(f"f5 opcode:{opcode:04b} int:{op_int:02b} short:{op_short:04b}")
         if op24 & 0b1111_1000_0100_0000_0000_0000:
             msg = "Invalid fixed bits in f5 opcode"
@@ -610,7 +606,7 @@ class DisN32(Dis):
         opcode: int = op24 >> 10 & 0b1111
         op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
-        if self.debug:
+        if self.debug_dis:
             print(f"f6 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode in {0x4, 0xA}:
             msg = f"Invalid f6 opcode: {opcode:04b}"
@@ -669,7 +665,7 @@ class DisN32(Dis):
         op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
         op_imp1: int
-        if self.debug:
+        if self.debug_dis:
             print(f"f7 opcode:{opcode:04b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if opcode == 0xA:
             msg = f"Invalid f7 opcode: {opcode:04b}"
@@ -753,7 +749,7 @@ class DisN32(Dis):
         op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
         op_imp1: int
-        if self.debug:
+        if self.debug_dis:
             print(f"f8 opcode:{opcode:03b} int:{op_int:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b} reg:{op_reg:03b}")
         if opcode == 0x7:
             msg = f"Invalid f8 opcode: {opcode:03b}"
@@ -815,7 +811,7 @@ class DisN32(Dis):
         opcode: int = op24 >> 11 & 0b111
         op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
-        if self.debug:
+        if self.debug_dis:
             print(f"f9 opcode:{opcode:03b} int:{op_int:02b} flt:{op_flt:01b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if not self.cfg_F:
             msg = "F not set in f9 opcode"
@@ -883,7 +879,7 @@ class DisN32(Dis):
     def _decode10(self, op8: int) -> Opcode:
         # format 10: 0111_1110
         msg: str
-        if self.debug:
+        if self.debug_dis:
             print("f10 opcode")
         msg = "f10 opcode"
         raise UndError(op8, self.pc, msg)
@@ -898,7 +894,7 @@ class DisN32(Dis):
         opcode: int = op24 >> 10 & 0b1111
         op_gen2: int = op24 >> 14 & 0b11111
         op_gen1: int = op24 >> 19 & 0b11111
-        if self.debug:
+        if self.debug_dis:
             print(f"f11 opcode:{opcode:04b} flt:{op_flt:02b} gen1:{op_gen1:05b} gen2:{op_gen2:05b}")
         if not self.cfg_F:
             msg = "F not set in f11 opcode"
@@ -937,7 +933,7 @@ class DisN32(Dis):
     def _decode12(self, op8: int) -> Opcode:
         # format 12: 1111_1110
         msg: str
-        if self.debug:
+        if self.debug_dis:
             print("f12 opcode")
         msg = "f12 opcode"
         raise UndError(op8, self.pc, msg)
@@ -945,7 +941,7 @@ class DisN32(Dis):
     def _decode13(self, op8: int) -> Opcode:
         # format 13: 1001_1110
         msg: str
-        if self.debug:
+        if self.debug_dis:
             print("f13 opcode")
         msg = "f13 opcode"
         raise UndError(op8, self.pc, msg)
@@ -960,7 +956,7 @@ class DisN32(Dis):
         opcode: int = op24 >> 10 & 0b1111
         op_short: int = op24 >> 15 & 0b1111
         op_gen1: int = op24 >> 19 & 0b11111
-        if self.debug:
+        if self.debug_dis:
             print(f"f14 opcode:{opcode:04b} int:{op_int:02b} short:{op_short:04b} gen1:{op_gen1:05b}")
         if not self.cfg_M:
             msg = "M not set in f14 opcode"
@@ -1005,7 +1001,7 @@ class DisN32(Dis):
         # format 15: nnn1_0110
         msg: str
         op_form: int = op8 >> 5 & 0b111
-        if self.debug:
+        if self.debug_dis:
             print(f"f15 opcode form:{op_form:03b}")
         msg = f"f15 opcode: {op_form:03b}"
         raise UndError(op8, self.pc, msg)
@@ -1013,7 +1009,7 @@ class DisN32(Dis):
     def _decode16(self, op8: int) -> Opcode:
         # format 16: 0101_1110
         msg: str
-        if self.debug:
+        if self.debug_dis:
             print("f16 opcode")
         msg = "f16 opcode"
         raise UndError(op8, self.pc, msg)
@@ -1021,7 +1017,7 @@ class DisN32(Dis):
     def _decode17(self, op8: int) -> Opcode:
         # format 17: 1101_1110
         msg: str
-        if self.debug:
+        if self.debug_dis:
             print("f17 opcode")
         msg = "f17 opcode"
         raise UndError(op8, self.pc, msg)
@@ -1029,7 +1025,7 @@ class DisN32(Dis):
     def _decode18(self, op8: int) -> Opcode:
         # format 18: 1000_1110
         msg: str
-        if self.debug:
+        if self.debug_dis:
             print("f18 opcode")
         msg = "f18 opcode"
         raise UndError(op8, self.pc, msg)
@@ -1038,7 +1034,7 @@ class DisN32(Dis):
         # format 19: xxx0_0110
         msg: str
         op_ignored: int = op8 >> 5 & 0b111
-        if self.debug:
+        if self.debug_dis:
             print(f"f19 opcode ign:{op_ignored:03b}")
         msg = f"f19 opcode: {op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
