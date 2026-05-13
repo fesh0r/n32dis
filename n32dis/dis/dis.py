@@ -319,7 +319,7 @@ class Dis:
         self.offset: int = 0
         self.debug_dis: bool = False
         self.include_hexdump: bool = True
-        self.dump_cf: bool = False
+        self.dump_cf: bool = True
         self._traced: bool = False
         self.labels: dict[int, list[str]] = defaultdict(list)
         self.labels.update(dc.get_labels())

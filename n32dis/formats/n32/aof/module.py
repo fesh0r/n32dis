@@ -190,7 +190,7 @@ class Module(DisDataABC):
             if offset is not None:
                 return area, offset
         msg = f"Area not found for address: {address}"
-        raise AOFError(msg)
+        raise IndexError(msg)
 
     @property
     @override
@@ -895,7 +895,11 @@ class Area:
         :return: absolute address
         :rtype: int
         """
+        msg: str
         assert self._base is not None
+        if offset < 0 or offset >= self.size:
+            msg = f"Offset outside area: {offset}"
+            raise IndexError(msg)
         return offset + self._base
 
     def add_symbol(self, symbol: "BaseSymbol") -> None:
@@ -905,9 +909,9 @@ class Area:
         :type symbol: BaseSymbol
         """
         msg: str
-        if symbol.offset >= self.size and not (self.size == 0 and symbol.offset == 0):
+        if (symbol.offset < 0 or symbol.offset >= self.size) and not (self.size == 0 and symbol.offset == 0):
             msg = f"Symbol outside area: {symbol.offset}"
-            raise AOFError(msg)
+            raise IndexError(msg)
         name: str = symbol.name
         if name in self.symbols:
             msg = f"Duplicate symbol name: {name!r}"
@@ -924,6 +928,9 @@ class Area:
         :type label: str
         """
         msg: str
+        if offset < 0 or offset >= self.size:
+            msg = f"Label outside area: {offset}"
+            raise IndexError(msg)
         if label not in self.labels[offset]:
             if label:
                 if label in self._label_names:
@@ -949,9 +956,12 @@ class Area:
                     return label
         if code_label:
             label = f"j_{self.address(offset):04X}"
-        else:
+            self.add_label(offset, label)
+        elif offset:
             label = f"l_{self.label}{offset_label(offset, include_zero=True)}"
-        self.add_label(offset, label)
+            self.add_label(offset, label)
+        else:
+            label = self.label
         return label
 
     def emit(self) -> str:
@@ -1851,7 +1861,7 @@ class AreaLink(BaseLink):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(ext_no={self.ext_no},offset={self.offset}),area={self.area!r}"
+        return f"{self._c}(ext_no={self.ext_no},offset={self.offset},area={self.area!r})"
 
     @override
     def __str__(self) -> str:
