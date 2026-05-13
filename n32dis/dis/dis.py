@@ -482,6 +482,10 @@ class Dis:
         :param label: label name
         :type label: str
         """
+        msg: str
+        if not self.address_valid(address):
+            msg = f"Label outside data: {address:4X}"
+            raise IndexError(msg)
         if label not in self.labels[address]:
             self.labels[address].append(label)
 
@@ -505,6 +509,10 @@ class Dis:
         :param name: entry name
         :type name: str|None
         """
+        msg: str
+        if not self.address_valid(address):
+            msg = f"Entry point outside data: {address:4X}"
+            raise IndexError(msg)
         self.entry_points.append(address)
         if name is None:
             name = f"j_{address:04X}"
@@ -632,6 +640,16 @@ class Dis:
         """
         start: int = address - self.dc.base
         return any(x is not None for x in self.cf[start : start + count])
+
+    def address_valid(self, address: int) -> bool:
+        """Check if address within data.
+
+        :param address: address
+        :type: address: int
+        :return: address valid
+        :rtype:bool
+        """
+        return self.dc.base <= address < self.dc.base + self.dc.length
 
 
 class Operand:
@@ -780,7 +798,7 @@ class Opcode(CfABC):
 class JumpOpcode(Opcode):
     """Jump Opcode class."""
 
-    def __init__(self, length: int, inst: str, operands: list[Operand], target_operand: int) -> None:
+    def __init__(self, length: int, inst: str, operands: list[Operand], target_operand: int | None) -> None:
         """Initialise Opcode.
 
         :param length: length of instruction in bytes
@@ -790,15 +808,16 @@ class JumpOpcode(Opcode):
         :param operands: operands
         :type operands: list[Operand]
         :param target_operand: operand index of jump target
-        :type target_operand: int
+        :type target_operand: int|None
         """
         msg: str
-        if target_operand < 0 or target_operand >= len(operands):
+        if target_operand is not None and (target_operand < 0 or target_operand >= len(operands)):
             msg = f"Invalid target_operand: {target_operand}"
             raise CfError(msg)
         super().__init__(length, inst, operands)
-        self.target_operand: int = target_operand
-        self.operands[target_operand].set_jump_target()
+        self.target_operand: int | None = target_operand
+        if target_operand is not None:
+            self.operands[target_operand].set_jump_target()
 
     @override
     def __repr__(self) -> str:
@@ -831,6 +850,8 @@ class JumpOpcode(Opcode):
         :return: jump address
         :rtype: int|None
         """
+        if self.target_operand is None:
+            return None
         return self.operands[self.target_operand].target(address, d)
 
     @override

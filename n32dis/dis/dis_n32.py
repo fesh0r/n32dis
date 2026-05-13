@@ -163,10 +163,16 @@ class DisN32(Dis):
         super().update_references(address)
         c: CfABC | int | None = self.get_classification(address)
         if isinstance(c, Opcode):
-            target: int
+            o: Operand
             for o in c.operands:
-                if not o.is_jump_target and isinstance(o, PCGenOperand):
-                    target = address + o.offset
+                o2: Operand = o
+                target: int | None = None
+                if not o2.is_jump_target:
+                    if isinstance(o2, IndexGenOperand):
+                        o2 = o2.operand
+                    if isinstance(o2, PCGenOperand):
+                        target = o2.target(address, self)
+                if target is not None:
                     self.add_label(target, f"l_{target:04X}")
 
     @override
@@ -1553,6 +1559,20 @@ class IndexGenOperand(GenOperand):
         return f"{self.operand!s}[R{self.value}:{self.scale}]"
 
     @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        base: str = self.operand.emit(address, d)
+        return f"{base}[R{self.value}:{self.scale}]"
+
+    @override
     def target(self, address: int, d: Dis) -> int | None:
         """Return target address of operand.
 
@@ -1585,6 +1605,23 @@ class SvcOpcode(StopOpcode):
 class CaseOpcode(JumpOpcode):
     """CASE jump Opcode class."""
 
+    def __init__(self, length: int, inst: str, operands: list[Operand], target_operand: int | None) -> None:
+        """Initialise Opcode.
+
+        :param length: length of instruction in bytes
+        :type length: int
+        :param inst: instruction
+        :type inst: str
+        :param operands: operands
+        :type operands: list[Operand]
+        :param target_operand: operand index of jump target
+        :type target_operand: int|None
+        """
+        assert target_operand is not None
+        if isinstance(operands[target_operand], IndexGenOperand):
+            target_operand = None
+        super().__init__(length, inst, operands, target_operand)
+
     @override
     def jump_target(self, address: int, d: Dis) -> int | None:
         """Return jump target address.
@@ -1596,7 +1633,8 @@ class CaseOpcode(JumpOpcode):
         :return: jump address
         :rtype: int|None
         """
-        o: Operand = self.operands[self.target_operand]
-        if isinstance(o, ImmGenOperand):
-            return address + o.value
+        if self.target_operand is not None:
+            o: Operand = self.operands[self.target_operand]
+            if isinstance(o, ImmGenOperand):
+                return address + o.value
         return None
