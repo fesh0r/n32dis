@@ -102,12 +102,6 @@ _ASM_DATA: dict[str, dict[int, str]] = {
 }
 
 
-def _short_off(value: int) -> str:
-    if value:
-        return f"{value}"
-    return ""
-
-
 def _short_off_sign(value: int) -> str:
     if value:
         return f"{value:+}"
@@ -1314,7 +1308,7 @@ class RegRelGenOperand(RegGenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"{_short_off(self.offset)}(R{self.value})"
+        return f"{self.offset}(R{self.value})"
 
 
 class MemRelGenOperand(GenOperand):
@@ -1343,7 +1337,7 @@ class MemRelGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"{_short_off(self.offset2)}({_short_off(self.offset1)}({_GENPR_STR[self.value]}))"
+        return f"{self.offset2}({self.offset1}({_GENPR_STR[self.value]}))"
 
 
 class ImmGenOperand(GenOperand):
@@ -1473,7 +1467,7 @@ class MemGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"{_short_off(self.offset)}({_GENPR_STR[self.value]})"
+        return f"{self.offset}({_GENPR_STR[self.value]})"
 
 
 class PCGenOperand(GenOperand):
