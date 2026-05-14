@@ -2,7 +2,6 @@
 
 import enum
 from abc import ABC, abstractmethod
-from collections import defaultdict
 from typing import override
 
 from n32dis.util import chunk_bytes, emit, hexdump
@@ -134,20 +133,59 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
+    def has_label(self, address: int) -> bool:
+        """Check if label exists for address.
+
+        :param address: label address
+        :type address: int
+        :return: label exists
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
+    def get_label(self, address: int) -> str | None:
+        """Get first label for address.
+
+        :param address: label address
+        :type address: int
+        :return: first label at address
+        :rtype: str|None
+        """
+        ...
+
+    @abstractmethod
+    def get_all_labels(self, address: int) -> list[str]:
+        """Get all labels for address.
+
+        :param address: label address
+        :type address: int
+        :return: list of labels at address
+        :rtype: list[str]
+        """
+        ...
+
+    @abstractmethod
+    def make_label(self, address: int, *, name: str | None = None, code_label: bool = False) -> str:
+        """Get or create label for address.
+
+        :param address: label address
+        :type address: int
+        :param name: label name or None to generate name
+        :type name: str, optional
+        :param code_label: is this a code label
+        :type code_label: bool, optional
+        :return: new label
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
     def get_entry_points(self) -> list[int]:
         """Get list of entry points.
 
         :return: list of entry points
         :rtype: list[int]
-        """
-        ...
-
-    @abstractmethod
-    def get_labels(self) -> dict[int, list[str]]:
-        """Get dict of labels.
-
-        :return: dict of labels
-        :rtype: dict[int, list[str]]
         """
         ...
 
@@ -323,17 +361,25 @@ class Dis:
         :type dc: DisDataABC
         """
         self.dc: DisDataABC = dc
+        """Data provider instance."""
         self.cf: list[CfABC | int | None] = [None] * dc.length
+        """List of classifications."""
         self.pc: int = 0
+        """Current program counter."""
         self.offset: int = 0
+        """Current offset from program counter."""
         self.debug_dis: bool = False
+        """Print disassembler debug output."""
         self.include_hexdump: bool = True
+        """Include hexdump of data in output."""
         self.dump_cf: bool = True
+        """Include dump of classifications in output."""
         self._traced: bool = False
-        self.labels: dict[int, list[str]] = defaultdict(list)
-        self.labels.update(dc.get_labels())
+        """If tracing been done yet."""
         self.entry_points: list[int] = dc.get_entry_points()
+        """List of entry points."""
         self.traced_entry_points: set[int] = set()
+        """Set of processed entry points."""
 
     def dis(self) -> str:
         """Do full disassembly.
@@ -389,7 +435,7 @@ class Dis:
             c: int = 0
             while (address + c) < end_address and MemTypeFlag.INIT not in self.dc.get_memtype(address + c):
                 c += 1
-                if (address + c) in self.labels:
+                if self.dc.has_label(address + c):
                     break
             if c:
                 self.add_classification(address, ByteUninitCf(c))
@@ -405,7 +451,7 @@ class Dis:
             c: int = 0
             while (address + c) < end_address and not self.is_classified(address + c):
                 c += 1
-                if (address + c) in self.labels:
+                if self.dc.has_label(address + c):
                     break
             if c:
                 self.add_classification(address, ByteCf(c))
@@ -433,8 +479,7 @@ class Dis:
             else:
                 was_data = True
             out.extend(self.dc.pre_lines(address, debug=self.dump_cf))
-            if address in self.labels:
-                out.extend(v for v in self.labels[address] if v)
+            out.extend(self.dc.get_all_labels(address))
             out.extend(self.dc.mid_lines(address, debug=self.dump_cf))
             out.extend(c.emit(address, self))
             out.extend(self.dc.post_lines(address, debug=self.dump_cf))
@@ -449,8 +494,7 @@ class Dis:
                     if self.dc.post_lines(i, debug=self.dump_cf):
                         msg = f"Got post_lines for inside address: {address:X}"
                         raise DisError(msg)
-                    if i in self.labels:
-                        out.extend(f"; {x}=0x{i:04X}" for x in self.labels[i])
+                    out.extend(f"; {x}=0x{i:04X}" for x in self.dc.get_all_labels(i))
             address += c.length
         out.extend(self.dc.footer_lines(debug=self.dump_cf))
         result: str = "\n".join(out)
@@ -490,33 +534,6 @@ class Dis:
         _ = pc
         raise NotImplementedError
 
-    def add_label(self, address: int, label: str) -> None:
-        """Add label to address.
-
-        :param address: label offset
-        :type address: int
-        :param label: label name
-        :type label: str
-        """
-        msg: str
-        if not self.address_valid(address):
-            msg = f"Label outside data: {address:4X}"
-            raise IndexError(msg)
-        if label not in self.labels[address]:
-            self.labels[address].append(label)
-
-    def get_label(self, address: int) -> str | None:
-        """Get first label for address.
-
-        :param address: address
-        :type address: int
-        :return: first label at adress
-        :rtype: str|None
-        """
-        if address in self.labels:
-            return self.labels[address][0]
-        return None
-
     def add_entry(self, address: int, name: str | None = None) -> None:
         """Add entry point.
 
@@ -530,9 +547,7 @@ class Dis:
             msg = f"Entry point outside data: {address:4X}"
             raise IndexError(msg)
         self.entry_points.append(address)
-        if name is None:
-            name = f"j_{address:04X}"
-        self.add_label(address, name)
+        _ = self.dc.make_label(address, name=name, code_label=True)
 
     def get_byte(self, address: int) -> int:
         """Get single byte at given address.
@@ -884,8 +899,8 @@ class JumpOpcode(Opcode):
         """
         super().update_references(address, d)
         target: int | None = self.jump_target(address, d)
-        if target is not None:
-            d.add_label(target, f"j_{target:04X}")
+        if target is not None and d.address_valid(target):
+            _ = d.dc.make_label(target, code_label=True)
 
     def jump_target(self, address: int, d: Dis) -> int | None:
         """Return jump target address.

@@ -1,5 +1,6 @@
 """Absolute/plain binary file."""
 
+from collections import defaultdict
 from pathlib import Path
 from typing import override
 
@@ -55,11 +56,20 @@ class ABSFile(DisDataABC):
             msg = f"Invalid entry point: {entry}"
             raise ABSError(msg)
         self.data: bytes = data
+        """Data bytes."""
         self._base: int = base
+        """Base of data."""
         self.entry: int = entry
+        """Entry point."""
         self.name: str | None = None
+        """File name."""
         if file_path is not None:
             self.name = file_path.name
+        self.labels: dict[int, list[str]] = defaultdict(list)
+        """Dict of lists of labels in area, keyed by offset."""
+        self._label_names: dict[str, int] = {}
+        """Dict of label offsets keyed by name, used for duplicate check."""
+        _ = self.make_label(entry, name="entry_", code_label=True)
 
     @property
     @override
@@ -91,6 +101,105 @@ class ABSFile(DisDataABC):
         """
         return len(self.data)
 
+    def address_valid(self, address: int) -> bool:
+        """Check if address is valid.
+
+        :param address: address
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        offset: int = address - self._base
+        return 0 <= offset < len(self.data)
+
+    @override
+    def has_label(self, address: int) -> bool:
+        """Check if label exists for address.
+
+        :param address: label address
+        :type address: int
+        :return: label exists
+        :rtype: bool
+        """
+        if not self.address_valid(address):
+            return False
+        return address in self.labels
+
+    @override
+    def get_label(self, address: int) -> str | None:
+        """Get first label for address.
+
+        :param address: label address
+        :type address: int
+        :return: first label at address
+        :rtype: str|None
+        """
+        if not self.address_valid(address):
+            return None
+        if address in self.labels:
+            return self.labels[address][0]
+        return None
+
+    @override
+    def get_all_labels(self, address: int) -> list[str]:
+        """Get all labels for address.
+
+        :param address: label address
+        :type address: int
+        :return: list of labels at address
+        :rtype: list[str]
+        """
+        if not self.address_valid(address):
+            return []
+        return self.labels.get(address, [])
+
+    @override
+    def make_label(self, address: int, *, name: str | None = None, code_label: bool = False) -> str:
+        """Get or create label for address.
+
+        :param address: label address
+        :type address: int
+        :param name: label name or None to generate name
+        :type name: str, optional
+        :param code_label: is this a code label
+        :type code_label: bool, optional
+        :return: new label
+        :rtype: str
+        """
+        msg: str
+        if not self.address_valid(address):
+            msg = f"Invalid label address: {address:04X}"
+            raise IndexError(msg)
+        if name is None:
+            if address in self.labels:
+                return self.labels[address][0]
+            name = self.label_name(address, code_label=code_label)
+        if name == "":
+            msg = "Empty name for label"
+            raise ABSError(msg)
+        old_address: int | None = self._label_names.get(name)
+        if old_address is not None and old_address != address:
+            msg = f"Duplicate label name: {name!r}"
+            raise ABSError(msg)
+        if name not in self.labels[address]:
+            self._label_names[name] = address
+            self.labels[address].append(name)
+        return name
+
+    def label_name(self, address: int, *, code_label: bool = False) -> str:
+        """Generate label name for address.
+
+        :param address: label address
+        :type address: int
+        :param code_label: is this a code label
+        :type code_label: bool, optional
+        :return: label name
+        :rtype: str
+        """
+        if code_label:
+            return f"j_{address:04X}"
+        return f"l_{address:04X}"
+
     @override
     def get_entry_points(self) -> list[int]:
         """Get list of entry points.
@@ -99,15 +208,6 @@ class ABSFile(DisDataABC):
         :rtype: list[int]
         """
         return [self.entry]
-
-    @override
-    def get_labels(self) -> dict[int, list[str]]:
-        """Get dict of labels.
-
-        :return: dict of labels
-        :rtype: dict[int, list[str]]
-        """
-        return {self.entry: ["entry_"]}
 
     @override
     def get_relocs(self) -> dict[int, RelocABC]:
@@ -169,6 +269,7 @@ class ABSFile(DisDataABC):
         if self.name:
             out.append(f"; {self.name}")
         out.append(emit("ABSORG", f":{self._base:04X}"))
+        out.append(";")
         return out
 
     @override
@@ -180,7 +281,10 @@ class ABSFile(DisDataABC):
         :return list of footer lines
         :rtype: list[str]
         """
-        return [emit("END")]
+        return [
+            ";",
+            emit("END"),
+        ]
 
     @override
     def pre_lines(self, address: int, *, debug: bool = False) -> list[str]:

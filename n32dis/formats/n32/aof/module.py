@@ -2,7 +2,6 @@
 
 import datetime as dt
 from collections import defaultdict
-from copy import copy
 from operator import attrgetter
 from typing import ClassVar, override
 
@@ -247,6 +246,93 @@ class Module(DisDataABC):
         return len(self.data)
 
     @override
+    def has_label(self, address: int) -> bool:
+        """Check if label exists for address.
+
+        :param address: label address
+        :type address: int
+        :return: label exists
+        :rtype: bool
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        area: Area
+        offset: int
+        try:
+            area, offset = self.area_address(address)
+        except IndexError:
+            return False
+        return offset in area.labels or offset == 0
+
+    @override
+    def get_label(self, address: int) -> str | None:
+        """Get first label for address.
+
+        :param address: label address
+        :type address: int
+        :return: first label at address
+        :rtype: str
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        area: Area
+        offset: int
+        try:
+            area, offset = self.area_address(address)
+        except IndexError:
+            return None
+        if offset in area.labels:
+            return area.labels[offset][0]
+        return None
+
+    @override
+    def get_all_labels(self, address: int) -> list[str]:
+        """Get all labels for address.
+
+        :param address: label address
+        :type address: int
+        :return: list of labels at address
+        :rtype: list[str]
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        area: Area
+        offset: int
+        try:
+            area, offset = self.area_address(address)
+        except IndexError:
+            return []
+        return area.labels.get(offset, [])
+
+    @override
+    def make_label(self, address: int, *, name: str | None = None, code_label: bool = False) -> str:
+        """Get or create label for address.
+
+        :param address: label address
+        :type address: int
+        :param name: label name or None to generate name
+        :type name: str, optional
+        :param code_label: is this a code label
+        :type code_label: bool, optional
+        :return: new label
+        :rtype: str
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        area: Area
+        offset: int
+        area, offset = self.area_address(address)
+        return area.make_label(offset, name=name, code_label=code_label)
+
+    @override
     def get_entry_points(self) -> list[int]:
         """Get list of entry points.
 
@@ -273,27 +359,6 @@ class Module(DisDataABC):
                 if isinstance(v, LocalCodeLink):
                     entries.add(v.area.address(v.offset))
         return sorted(entries, reverse=True)
-
-    @override
-    def get_labels(self) -> dict[int, list[str]]:
-        """Get dict of labels.
-
-        :return: dict of labels
-        :rtype: dict[int, list[str]]
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        labels: dict[int, list[str]] = {}
-        area: Area
-        for area in self.areas.values():
-            offset: int
-            cur_labels: list[str]
-            for offset, cur_labels in area.labels.items():
-                if cur_labels:
-                    labels[area.address(offset)] = copy(cur_labels)
-        return labels
 
     @override
     def get_relocs(self) -> dict[int, RelocABC]:
@@ -623,7 +688,7 @@ class Module(DisDataABC):
         if type_ is None:
             type_ = MemTypeFlag(0)
         assert type_ is not None
-        if offset < 0 or offset + len(data) > area.size:
+        if not (area.offset_valid(offset) and area.offset_valid(offset + len(data) - 1)):
             msg = f"Store outside area: {offset}"
             raise AOFError(msg)
         full_offset: int = area.address(offset) - self._base
@@ -850,9 +915,6 @@ class Area:
         """Dict of label offsets keyed by name, used for duplicate check."""
         self._base: int | None = None
         """Base address of area."""
-        if size:
-            # add an empty label to start of area so we output a line for it
-            _ = self.make_label(0, name="")
 
     @override
     def __repr__(self) -> str:
@@ -906,9 +968,20 @@ class Area:
         if self.size == 0:
             return None
         assert self._base is not None
-        if self._base <= address < self._base + self.size:
-            return address - self._base
+        offset: int = address - self._base
+        if self.offset_valid(offset):
+            return offset
         return None
+
+    def offset_valid(self, offset: int) -> bool:
+        """Check if offset is valid.
+
+        :param offset: offset
+        :type offset: int
+        :return: address is valid
+        :rtype: bool
+        """
+        return 0 <= offset < self.size
 
     def address(self, offset: int) -> int:
         """Get absolute address for area offset.
@@ -920,7 +993,7 @@ class Area:
         """
         msg: str
         assert self._base is not None
-        if offset < 0 or offset >= self.size:
+        if not self.offset_valid(offset):
             msg = f"Offset outside area: {offset}"
             raise IndexError(msg)
         return offset + self._base
@@ -932,7 +1005,7 @@ class Area:
         :type symbol: BaseSymbol
         """
         msg: str
-        if (symbol.offset < 0 or symbol.offset >= self.size) and not (self.size == 0 and symbol.offset == 0):
+        if not (self.offset_valid(symbol.offset) or (symbol.offset == 0 and self.size == 0)):
             msg = f"Symbol outside area: {symbol.offset}"
             raise IndexError(msg)
         name: str = symbol.name
@@ -959,22 +1032,18 @@ class Area:
         :rtype: str
         """
         msg: str
-        if offset < 0 or offset >= self.size:
+        if not self.offset_valid(offset):
             msg = f"Label outside area: {offset}"
             raise IndexError(msg)
-        if name == "":
-            # empty label, used for start of area
-            if name not in self.labels[offset]:
-                self.labels[offset].append(name)
-            return ""
         if name is None:
             if allow_area and not code_label and offset == 0:
                 return self.label
             if offset in self.labels:
-                for label in self.labels[offset]:
-                    if label:
-                        return label
+                return self.labels[offset][0]
             name = self.label_name(offset, code_label=code_label)
+        if name == "":
+            msg = "Empty name for label"
+            raise AOFError(msg)
         old_offset: int | None = self._label_names.get(name)
         if old_offset is not None and old_offset != offset:
             msg = f"Duplicate label name: {name!r}"
@@ -1126,7 +1195,7 @@ class CodeArea(Area):
         :type offset: int
         """
         msg: str
-        if offset < 0 or offset >= self.size:
+        if not self.offset_valid(offset):
             msg = f"Entry outside code area: {offset}"
             raise AOFError(msg)
         self.entry = offset
@@ -1139,7 +1208,7 @@ class CodeArea(Area):
         :type offset: int
         """
         msg: str
-        if offset < 0 or offset >= self.size:
+        if not self.offset_valid(offset):
             msg = f"Handler outside code area: {offset}"
             raise AOFError(msg)
         self.handler = offset

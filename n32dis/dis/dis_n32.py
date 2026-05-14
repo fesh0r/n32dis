@@ -172,8 +172,8 @@ class DisN32(Dis):
                         o2 = o2.operand
                     if isinstance(o2, PCGenOperand):
                         target = o2.target(address, self)
-                if target is not None:
-                    self.add_label(target, f"l_{target:04X}")
+                if target is not None and self.address_valid(target):
+                    _ = self.dc.make_label(target)
 
     @override
     def get_data_directive(self, data_type: str, width: int) -> str | None:
@@ -1095,7 +1095,7 @@ class PCDispOperand(Operand):
         """
         target: int | None = self.target(address, d)
         assert target is not None
-        if label := d.get_label(target):
+        if label := d.dc.get_label(target):
             return label
         return f"{target:#X}"
 
@@ -1400,7 +1400,7 @@ class AbsGenOperand(GenOperand):
         if self.is_jump_target:
             target: int | None = self.target(address, d)
             assert target is not None
-            if label := d.get_label(target):
+            if label := d.dc.get_label(target):
                 return f"@{label}"
         return str(self)
 
@@ -1524,7 +1524,7 @@ class PCGenOperand(GenOperand):
         """
         target: int | None = self.target(address, d)
         assert target is not None
-        if label := d.get_label(target):
+        if label := d.dc.get_label(target):
             return label
         return f"{target:#X}"
 
