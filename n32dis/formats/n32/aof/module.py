@@ -94,6 +94,8 @@ class Module(DisDataABC):
         """Array of area tags in order of areas in memory."""
         self._base: int = _MODULE_BASE
         """Base of module data."""
+        self._all_names: set[str] = set()
+        """Set of all names in use in module, used for duplicate detection."""
 
     @override
     def __str__(self) -> str:
@@ -150,6 +152,28 @@ class Module(DisDataABC):
         self.parse()
         return stream.eof() or c == Cmd.FILE_END
 
+    def name_exists(self, name: str) -> bool:
+        """Check if name exists in module.
+
+        :param name: name to check
+        :type name: str
+        :return: does name already exist
+        :rtype: bool
+        """
+        return name in self._all_names
+
+    def add_name(self, name: str) -> None:
+        """Add name to use list.
+
+        :param name: name to add
+        :type name: str
+        """
+        msg: str
+        if name in self._all_names:
+            msg = f"Duplicate name: {name!r}"
+            raise AOFError(msg)
+        self._all_names.add(name)
+
     def add_constant(self, constant: "BaseConstant | None") -> None:
         """Add constant to module.
 
@@ -160,6 +184,7 @@ class Module(DisDataABC):
             return
         if constant.label not in self.constants:
             self.constants[constant.label] = constant
+            self.add_name(constant.label)
 
     def add_import(self, import_: "Import | None") -> None:
         """Add import to module.
@@ -171,6 +196,7 @@ class Module(DisDataABC):
             return
         if import_.label not in self.imports:
             self.imports[import_.label] = import_
+            self.add_name(import_.label)
 
     def area_address(self, address: int) -> "tuple[Area, int]":
         """Return tuple of Area and offset for given absolute address.
@@ -260,19 +286,12 @@ class Module(DisDataABC):
             msg = "Not yet parsed"
             raise AOFError(msg)
         labels: dict[int, list[str]] = {}
-        label_names: set[str] = set()
         area: Area
         for area in self.areas.values():
             offset: int
             cur_labels: list[str]
             for offset, cur_labels in area.labels.items():
                 if cur_labels:
-                    for label in cur_labels:
-                        if label:
-                            if label in label_names:
-                                msg = f"Duplicate label name: {label!r}"
-                                raise AOFError(msg)
-                            label_names.add(label)
                     labels[area.address(offset)] = copy(cur_labels)
         return labels
 
@@ -417,6 +436,7 @@ class Module(DisDataABC):
                 out.extend(area.pre_lines(0, debug=debug))
                 out.extend(area.mid_lines(0, debug=debug))
                 out.extend(area.post_lines(0, debug=debug))
+        out.append(";")
         out.append(emit("END"))
         return out
 
@@ -513,22 +533,23 @@ class Module(DisDataABC):
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
             area: Area
             if AreaFlag.CODE in flags:
-                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size, self)
                 assert isinstance(area, CodeArea)
                 if self.code_area is not None:
                     msg = "Multiple code areas"
                     raise AOFError(msg)
                 self.code_area = area
             elif AreaFlag.COMMON in flags:
-                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size, self)
                 assert isinstance(area, CommonArea)
                 if area.name in self.common_areas:
                     msg = f"Duplicate common area: {area.name!r}"
                     raise AOFError(msg)
                 self.common_areas[area.name] = area
             else:
-                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
+                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, self)
             self.areas[area_tag] = area
+            self.add_name(area.label)
         total_size: int = 0
         current_base: int = self._base
         for area in sorted(self.areas.values(), key=attrgetter("order", "area_tag")):
@@ -787,7 +808,7 @@ class Area:
     order: int = 1
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, m: Module) -> None:
         """Initialise new :class:`Area`.
 
         :param area_tag: tag for area
@@ -817,19 +838,21 @@ class Area:
         """Alignment of area content."""
         self.size: int = size
         """Size of area."""
+        self._m: Module = m
+        """Reference to parent module."""
         self.symbols: dict[str, BaseSymbol] = {}
         """Dict of symbols in area, keyed by symbol name."""
         self.relocs: dict[int, BaseReloc] = {}
         """Dict of relocs in area, keyed by offset."""
         self.labels: dict[int, list[str]] = defaultdict(list)
         """Dict of lists of labels in area, keyed by offset."""
-        self._label_names: set[str] = set()
-        """Set of label names, used for duplicate check."""
+        self._label_names: dict[str, int] = {}
+        """Dict of label offsets keyed by name, used for duplicate check."""
         self._base: int | None = None
         """Base address of area."""
         if size:
             # add an empty label to start of area so we output a line for it
-            self.add_label(0, "")
+            _ = self.make_label(0, name="")
 
     @override
     def __repr__(self) -> str:
@@ -917,30 +940,53 @@ class Area:
             msg = f"Duplicate symbol name: {name!r}"
             raise AOFError(msg)
         self.symbols[name] = symbol
-        self.add_label(symbol.offset, name)
+        _ = self.make_label(symbol.offset, name=name)
 
-    def add_label(self, offset: int, label: str) -> None:
-        """Add label to area offset.
+    def make_label(
+        self, offset: int, *, name: str | None = None, code_label: bool = False, allow_area: bool = False
+    ) -> str:
+        """Get or create label for area offset.
 
         :param offset: label offset
         :type offset: int
-        :param label: label name
-        :type label: str
+        :param name: label name or None to generate name
+        :type name: str, optional
+        :param code_label: is this a code label
+        :type code_label: bool, optional
+        :param allow_area: allow bare area label
+        :type allow_area: bool, optional
+        :return: new label
+        :rtype: str
         """
         msg: str
         if offset < 0 or offset >= self.size:
             msg = f"Label outside area: {offset}"
             raise IndexError(msg)
-        if label not in self.labels[offset]:
-            if label:
-                if label in self._label_names:
-                    msg = f"Duplicate label name: {label!r}"
-                    raise AOFError(msg)
-                self._label_names.add(label)
-            self.labels[offset].append(label)
+        if name == "":
+            # empty label, used for start of area
+            if name not in self.labels[offset]:
+                self.labels[offset].append(name)
+            return ""
+        if name is None:
+            if allow_area and not code_label and offset == 0:
+                return self.label
+            if offset in self.labels:
+                for label in self.labels[offset]:
+                    if label:
+                        return label
+            name = self.label_name(offset, code_label=code_label)
+        old_offset: int | None = self._label_names.get(name)
+        if old_offset is not None and old_offset != offset:
+            msg = f"Duplicate label name: {name!r}"
+            raise AOFError(msg)
+        if name not in self.labels[offset]:
+            self._label_names[name] = offset
+            self._m.add_name(name)
+            self.labels[offset].append(name)
+        return name
 
-    def make_label(self, offset: int, *, code_label: bool = False) -> str:
-        """Get or create label for area offset.
+    def label_name(self, offset: int, *, code_label: bool = False) -> str:
+        """Generate label name for area offset.
 
         :param offset: label offset
         :type offset: int
@@ -949,20 +995,9 @@ class Area:
         :return: label name
         :rtype: str
         """
-        label: str
-        if offset in self.labels:
-            for label in self.labels[offset]:
-                if label:
-                    return label
         if code_label:
-            label = f"j_{self.address(offset):04X}"
-            self.add_label(offset, label)
-        elif offset:
-            label = f"l_{self.label}{offset_label(offset, include_zero=True)}"
-            self.add_label(offset, label)
-        else:
-            label = self.label
-        return label
+            return f"j_{offset}"
+        return f"l_{self.label}{offset_label(offset, include_zero=True)}"
 
     def emit(self) -> str:
         """Emit AREADEF for area.
@@ -1047,7 +1082,7 @@ class CodeArea(Area):
     order: int = 0
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, m: Module) -> None:
         """Initialise new :class:`CodeArea`.
 
         :param area_tag: tag for area
@@ -1062,7 +1097,7 @@ class CodeArea(Area):
         :type size: int
         """
         msg: str
-        super().__init__(area_tag, flags, name, align, size)
+        super().__init__(area_tag, flags, name, align, size, m)
         self.entry: int | None = None
         """Offset of code entry if present in area."""
         self.handler: int | None = None
@@ -1095,7 +1130,7 @@ class CodeArea(Area):
             msg = f"Entry outside code area: {offset}"
             raise AOFError(msg)
         self.entry = offset
-        self.add_label(offset, "entry_")
+        _ = self.make_label(offset, name="entry_")
 
     def set_handler(self, offset: int) -> None:
         """Set handler offset for :class:`CodeArea`.
@@ -1108,7 +1143,7 @@ class CodeArea(Area):
             msg = f"Handler outside code area: {offset}"
             raise AOFError(msg)
         self.handler = offset
-        self.add_label(offset, "handler_")
+        _ = self.make_label(offset, name="handler_")
 
     @override
     def mid_lines(self, offset: int, *, debug: bool = False) -> list[str]:
@@ -1135,7 +1170,7 @@ class CommonArea(Area):
     order: int = 2
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, m: Module) -> None:
         """Initialise new :class:`ComonArea`.
 
         :param area_tag: tag for area
@@ -1150,7 +1185,7 @@ class CommonArea(Area):
         :type size: int
         """
         msg: str
-        super().__init__(area_tag, flags, name, align, size)
+        super().__init__(area_tag, flags, name, align, size, m)
         if AreaFlag.COMMON not in self.flags:
             msg = "CommonArea without COMMON flag"
             raise AOFError(msg)
@@ -1265,9 +1300,7 @@ class BaseConstant:
         :return: label
         :rtype: str
         """
-        if self._label:
-            return self._label
-        return ""
+        raise NotImplementedError
 
     def emit(self) -> str:
         """Emit string for constant.
@@ -1874,7 +1907,7 @@ class AreaLink(BaseLink):
         :return: label
         :rtype: str
         """
-        return self.area.make_label(self.offset)
+        return self.area.make_label(self.offset, allow_area=True)
 
 
 class SymbolLink(BaseLink):
