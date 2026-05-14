@@ -261,6 +261,15 @@ class CfABC(ABC):
     """Cf abstract base class."""
 
     @property
+    def is_code(self) -> bool:
+        """Is this classifcation code.
+
+        :return: is this code
+        :rtype: bool
+        """
+        return False
+
+    @property
     @abstractmethod
     def length(self) -> int:
         """Get length of classification.
@@ -332,8 +341,8 @@ class Dis:
         :return: disassembly
         :rtype: str
         """
-        self.trace()
         self.fixups()
+        self.trace()
         self.classify_remaining()
 
         out: str = self.emit()
@@ -411,11 +420,18 @@ class Dis:
         address: int = self.dc.base
         end_address: int = address + self.dc.length
         out.extend(self.dc.header_lines(debug=self.dump_cf))
+        was_data: bool = False
         while address < end_address:
             c: CfABC | int | None = self.get_classification(address)
             if not isinstance(c, CfABC):
                 msg = f"Unclassified address: {address:#X}"
                 raise DisError(msg)
+            if c.is_code:
+                if was_data:
+                    out.append("")
+                    was_data = False
+            else:
+                was_data = True
             out.extend(self.dc.pre_lines(address, debug=self.dump_cf))
             if address in self.labels:
                 out.extend(v for v in self.labels[address] if v)
@@ -754,6 +770,25 @@ class Opcode(CfABC):
         """
         return self._length
 
+    @property
+    @override
+    def is_code(self) -> bool:
+        """Is this classifcation code.
+
+        :return: is this code
+        :rtype: bool
+        """
+        return True
+
+    @property
+    def end_of_block(self) -> bool:
+        """Is this opcode the end of a block.
+
+        :return: end of block
+        :rtype: bool
+        """
+        return False
+
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
         """Get string lines for classifcation.
@@ -779,6 +814,8 @@ class Opcode(CfABC):
             if d.dump_cf:
                 line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
             out.append(line)
+        if self.end_of_block:
+            out.append("")
         return out
 
     def next_pc(self, address: int, d: Dis) -> list[int | None]:
@@ -826,6 +863,16 @@ class JumpOpcode(Opcode):
             f"target_operand={self.target_operand!r})"
         )
 
+    @property
+    @override
+    def end_of_block(self) -> bool:
+        """Is this opcode the end of a block.
+
+        :return: end of block
+        :rtype: bool
+        """
+        return True
+
     @override
     def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
@@ -871,6 +918,16 @@ class JumpOpcode(Opcode):
 class CondJumpOpcode(JumpOpcode):
     """Conditional Jump Opcode class."""
 
+    @property
+    @override
+    def end_of_block(self) -> bool:
+        """Is this opcode the end of a block.
+
+        :return: end of block
+        :rtype: bool
+        """
+        return False
+
     @override
     def next_pc(self, address: int, d: Dis) -> list[int | None]:
         """Get list of possible next pc addresses.
@@ -888,6 +945,16 @@ class CondJumpOpcode(JumpOpcode):
 class JsrOpcode(JumpOpcode):
     """Subroutine Jump Opcode class."""
 
+    @property
+    @override
+    def end_of_block(self) -> bool:
+        """Is this opcode the end of a block.
+
+        :return: end of block
+        :rtype: bool
+        """
+        return False
+
     @override
     def next_pc(self, address: int, d: Dis) -> list[int | None]:
         """Get list of possible next pc addresses.
@@ -904,6 +971,16 @@ class JsrOpcode(JumpOpcode):
 
 class StopOpcode(Opcode):
     """Stop Opcode class."""
+
+    @property
+    @override
+    def end_of_block(self) -> bool:
+        """Is this opcode the end of a block.
+
+        :return: end of block
+        :rtype: bool
+        """
+        return True
 
     @override
     def next_pc(self, address: int, d: Dis) -> list[int | None]:
