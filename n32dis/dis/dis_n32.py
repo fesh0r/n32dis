@@ -5,7 +5,6 @@ from typing import NamedTuple, override
 from n32dis.util import int_to_float, sign_extend4, sign_extend7, sign_extend14, sign_extend30, to_unsigned
 
 from .dis import (
-    CfABC,
     CondJumpOpcode,
     Dis,
     DisDataABC,
@@ -142,32 +141,12 @@ class DisN32(Dis):
         msg: str
         super().__init__(dc)
         self.cfg_F: bool = True
+        """FPU configuration flag."""
         self.cfg_M: bool = False
+        """MMU configuration flag."""
         if self.dc.processor != ProcessorType.N32:
             msg = f"Invalid processor: {self.dc.processor.name}"
             raise DisError(msg)
-
-    @override
-    def update_references(self, address: int) -> None:
-        """Generate references for address.
-
-        :param address: address
-        :type address: int
-        """
-        super().update_references(address)
-        c: CfABC | int | None = self.get_classification(address)
-        if isinstance(c, Opcode):
-            o: Operand
-            for o in c.operands:
-                o2: Operand = o
-                target: int | None = None
-                if not o2.is_jump_target:
-                    if isinstance(o2, IndexGenOperand):
-                        o2 = o2.operand
-                    if isinstance(o2, PCGenOperand):
-                        target = o2.target(address, self)
-                if target is not None and self.address_valid(target):
-                    _ = self.dc.make_label(target)
 
     @override
     def get_data_directive(self, data_type: str, width: int) -> str | None:

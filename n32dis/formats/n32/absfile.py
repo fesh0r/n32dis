@@ -4,15 +4,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import override
 
-from n32dis.dis.dis import DisDataABC, MemTypeFlag, ProcessorType, RelocABC
+from n32dis.dis.dis import DisDataABC, DisDataError, MemTypeFlag, ProcessorType, RelocABC
 from n32dis.util import emit
 
 
-class Error(Exception):
-    """Base class for abs exceptions."""
-
-
-class ABSError(Error):
+class ABSError(DisDataError):
     """Exception for abs file format errors."""
 
 
@@ -100,17 +96,6 @@ class ABSFile(DisDataABC):
         :rtype: int
         """
         return len(self.data)
-
-    def address_valid(self, address: int) -> bool:
-        """Check if address is valid.
-
-        :param address: address
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        offset: int = address - self._base
-        return 0 <= offset < len(self.data)
 
     @override
     def has_label(self, address: int) -> bool:
@@ -219,6 +204,37 @@ class ABSFile(DisDataABC):
         return {}
 
     @override
+    def data_offset(self, address: int) -> int:
+        """Return offset of address in data.
+
+        :param address: absolute address
+        :type address: int
+        :return: data offset
+        :rtype: int
+        """
+        msg: str
+        offset: int = address - self.base
+        if offset < 0 or offset >= len(self.data):
+            msg = f"Address outside data: {address}"
+            raise IndexError(msg)
+        return offset
+
+    @override
+    def address_valid(self, address: int) -> bool:
+        """Check if address is valid.
+
+        :param address: address
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        try:
+            _ = self.data_offset(address)
+        except IndexError:
+            return False
+        return True
+
+    @override
     def get_byte(self, address: int) -> int:
         """Get single byte of data.
 
@@ -227,7 +243,7 @@ class ABSFile(DisDataABC):
         :return: data at address
         :rtype: int
         """
-        offset: int = address - self._base
+        offset: int = self.data_offset(address)
         return self.data[offset]
 
     @override
@@ -241,7 +257,10 @@ class ABSFile(DisDataABC):
         :return: data at address
         :rtype: bytes
         """
-        offset: int = address - self._base
+        offset: int = self.data_offset(address)
+        if count <= 0:
+            msg = f"Bad count: {count}"
+            raise IndexError(msg)
         return self.data[offset : offset + count]
 
     @override
@@ -268,7 +287,7 @@ class ABSFile(DisDataABC):
         out: list[str] = []
         if self.name:
             out.append(f"; {self.name}")
-        out.append(emit("ABSORG", f":{self._base:04X}"))
+        out.append(emit("ABSORG", f":{self.base:04X}"))
         out.append(";")
         return out
 

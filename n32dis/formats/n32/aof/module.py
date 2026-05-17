@@ -197,26 +197,6 @@ class Module(DisDataABC):
             self.imports[import_.label] = import_
             self.add_name(import_.label)
 
-    def area_address(self, address: int) -> "tuple[Area, int]":
-        """Return tuple of Area and offset for given absolute address.
-
-        :param address: absolute address
-        :type address: int
-        :return: tuple of Area and offset
-        :rtype: (Area, int)
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        for area_tag in self.area_order:
-            area: Area = self.areas[area_tag]
-            offset: int | None = area.offset(address)
-            if offset is not None:
-                return area, offset
-        msg = f"Area not found for address: {address}"
-        raise IndexError(msg)
-
     @property
     @override
     def base(self) -> int:
@@ -285,7 +265,7 @@ class Module(DisDataABC):
             area, offset = self.area_address(address)
         except IndexError:
             return None
-        if offset in area.labels:
+        if offset in area.labels and len(area.labels[offset]):
             return area.labels[offset][0]
         return None
 
@@ -367,6 +347,10 @@ class Module(DisDataABC):
         :return: dict of relocs
         :rtype: dict[int, RelocABC]
         """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
         out: dict[int, RelocABC] = {}
         area: Area
         for area in self.areas.values():
@@ -375,6 +359,61 @@ class Module(DisDataABC):
             for offset, reloc in area.relocs.items():
                 out[area.address(offset)] = reloc
         return out
+
+    def area_address(self, address: int) -> "tuple[Area, int]":
+        """Return tuple of Area and offset for given absolute address.
+
+        :param address: absolute address
+        :type address: int
+        :return: tuple of Area and offset
+        :rtype: (Area, int)
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        for area_tag in self.area_order:
+            area: Area = self.areas[area_tag]
+            offset: int | None = area.offset(address)
+            if offset is not None:
+                return area, offset
+        msg = f"Area not found for address: {address}"
+        raise IndexError(msg)
+
+    @override
+    def data_offset(self, address: int) -> int:
+        """Return offset of address in data.
+
+        :param address: absolute address
+        :type address: int
+        :return: data offset
+        :rtype: int
+        """
+        msg: str
+        offset: int = address - self._base
+        if offset < 0 or offset >= len(self.data):
+            msg = f"Address outside data: {address}"
+            raise IndexError(msg)
+        return offset
+
+    @override
+    def address_valid(self, address: int) -> bool:
+        """Check if address is valid.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        try:
+            _ = self.data_offset(address)
+        except IndexError:
+            return False
+        return True
 
     @override
     def get_byte(self, address: int) -> int:
@@ -389,7 +428,7 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        offset: int = address - self._base
+        offset: int = self.data_offset(address)
         return self.data[offset]
 
     @override
@@ -407,7 +446,10 @@ class Module(DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        offset: int = address - self._base
+        if count <= 0:
+            msg = f"Bad count: {count}"
+            raise IndexError(msg)
+        offset: int = self.data_offset(address)
         return bytes(self.data[offset : offset + count])
 
     @override
@@ -419,7 +461,11 @@ class Module(DisDataABC):
         :return: memory type
         :rtype: MemTypeFlag
         """
-        offset: int = address - self._base
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        offset: int = self.data_offset(address)
         return MemTypeFlag(self.data_type[offset])
 
     @override
@@ -626,8 +672,8 @@ class Module(DisDataABC):
         self.data = bytearray(total_size)
         self.data_type = bytearray(total_size)
         if ca := self.code_area:
-            full_offset: int = ca.address(0) - self._base
-            for i in range(full_offset, full_offset + ca.size):
+            data_offset: int = self.data_offset(ca.address(0))
+            for i in range(data_offset, data_offset + ca.size):
                 self.data_type[i] |= MemTypeFlag.CODE
 
     def _process_full(self) -> None:
@@ -691,9 +737,9 @@ class Module(DisDataABC):
         if not (area.offset_valid(offset) and area.offset_valid(offset + len(data) - 1)):
             msg = f"Store outside area: {offset}"
             raise AOFError(msg)
-        full_offset: int = area.address(offset) - self._base
-        self.data[full_offset : full_offset + len(data)] = data
-        for i in range(full_offset, full_offset + len(data)):
+        data_offset: int = self.data_offset(area.address(offset))
+        self.data[data_offset : data_offset + len(data)] = data
+        for i in range(data_offset, data_offset + len(data)):
             self.data_type[i] |= MemTypeFlag.INIT | type_
 
     def _process_sb(self, cmd: SBCmd) -> None:

@@ -24,12 +24,8 @@ class MemTypeFlag(enum.IntFlag, boundary=enum.STRICT):
     RELOC = enum.auto()
 
 
-class Error(Exception):
-    """Base class for DisN32 exceptions."""
-
-
-class DisError(Error):
-    """General exeception."""
+class DisError(Exception):
+    """General exception."""
 
 
 class UndError(DisError):
@@ -97,6 +93,10 @@ class RelocABC(ABC):
         :rtype: str
         """
         ...
+
+
+class DisDataError(Exception):
+    """DisData error exception."""
 
 
 class DisDataABC(ABC):
@@ -195,6 +195,28 @@ class DisDataABC(ABC):
 
         :return: dict of relocs
         :rtype: dict[int, RelocABC]
+        """
+        ...
+
+    @abstractmethod
+    def data_offset(self, address: int) -> int:
+        """Return offset of address in data.
+
+        :param address: absolute address
+        :type address: int
+        :return: data offset
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def address_valid(self, address: int) -> bool:
+        """Check if address is valid.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
         """
         ...
 
@@ -407,7 +429,6 @@ class Dis:
                 try:
                     o: Opcode = self.disassemble_single(address)
                     self.add_classification(address, o)
-                    self.update_references(address)
                     new_entry_points: list[int | None] = o.next_pc(address, self)
                     next_pc: int | None = new_entry_points.pop(0)
                     for a in new_entry_points:
@@ -543,9 +564,9 @@ class Dis:
         :type name: str|None
         """
         msg: str
-        if not self.address_valid(address):
+        if not self.dc.address_valid(address):
             msg = f"Entry point outside data: {address:4X}"
-            raise IndexError(msg)
+            raise MemError(msg)
         self.entry_points.append(address)
         _ = self.dc.make_label(address, name=name, code_label=True)
 
@@ -623,6 +644,7 @@ class Dis:
         self.set_classification(address, c)
         for i in range(1, c.length):
             self.set_classification(address + i, INSIDE_A_CLASSIFICATION)
+        c.update_references(address, self)
 
     def get_classification(self, address: int) -> CfABC | int | None:
         """Get classification of given address.
@@ -634,7 +656,8 @@ class Dis:
         """
         msg: str
         try:
-            val: CfABC | int | None = self.cf[address - self.dc.base]
+            offset: int = self.dc.data_offset(address)
+            val: CfABC | int | None = self.cf[offset]
         except IndexError as exc:
             msg = f"Address outside memory: {address:#X}"
             raise MemError(msg) from exc
@@ -654,7 +677,8 @@ class Dis:
             msg = f"Invalid classification: {c}"
             raise CfError(msg)
         try:
-            self.cf[address - self.dc.base] = c
+            offset: int = self.dc.data_offset(address)
+            self.cf[offset] = c
         except IndexError as exc:
             msg = f"Address outside memory: {address:#X}"
             raise MemError(msg) from exc
@@ -669,18 +693,15 @@ class Dis:
         :return: status of range of addresses
         :rtype: bool
         """
-        start: int = address - self.dc.base
-        return any(x is not None for x in self.cf[start : start + count])
-
-    def address_valid(self, address: int) -> bool:
-        """Check if address within data.
-
-        :param address: address
-        :type: address: int
-        :return: address valid
-        :rtype:bool
-        """
-        return self.dc.base <= address < self.dc.base + self.dc.length
+        try:
+            offset: int = self.dc.data_offset(address)
+        except IndexError as exc:
+            msg = f"Address outside memory: {address:#X}"
+            raise MemError(msg) from exc
+        if count <= 0:
+            msg = f"Bad count: {count}"
+            raise MemError(msg)
+        return any(x is not None for x in self.cf[offset : offset + count])
 
 
 class Operand:
@@ -693,7 +714,9 @@ class Operand:
         :type value: int
         """
         self.value: int = value
+        """Operand value."""
         self.is_jump_target: bool = False
+        """Is this operand a jump target."""
 
     @override
     def __repr__(self) -> str:
@@ -739,6 +762,18 @@ class Operand:
         _ = d
         return str(self)
 
+    def update_references(self, address: int, d: "Dis") -> None:
+        """Update references for operands.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        target: int | None = self.target(address, d)
+        if target is not None and d.dc.address_valid(target):
+            _ = d.dc.make_label(target, code_label=self.is_jump_target)
+
     @property
     def _c(self) -> str:
         """Get class name.
@@ -763,8 +798,11 @@ class Opcode(CfABC):
         :type operands: list[Operand]
         """
         self.inst: str = inst
+        """String of instruction."""
         self.operands: list[Operand] = operands
+        """List of instruction operands."""
         self._length: int = length
+        """Length of classification."""
 
     @override
     def __repr__(self) -> str:
@@ -833,6 +871,20 @@ class Opcode(CfABC):
             out.append("")
         return out
 
+    @override
+    def update_references(self, address: int, d: "Dis") -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        super().update_references(address, d)
+        o: Operand
+        for o in self.operands:
+            o.update_references(address, d)
+
     def next_pc(self, address: int, d: Dis) -> list[int | None]:
         """Get list of possible next pc addresses.
 
@@ -868,6 +920,7 @@ class JumpOpcode(Opcode):
             raise CfError(msg)
         super().__init__(length, inst, operands)
         self.target_operand: int | None = target_operand
+        """Index of jump target operand."""
         if target_operand is not None:
             self.operands[target_operand].set_jump_target()
 
@@ -887,20 +940,6 @@ class JumpOpcode(Opcode):
         :rtype: bool
         """
         return True
-
-    @override
-    def update_references(self, address: int, d: Dis) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: Dis
-        """
-        super().update_references(address, d)
-        target: int | None = self.jump_target(address, d)
-        if target is not None and d.address_valid(target):
-            _ = d.dc.make_label(target, code_label=True)
 
     def jump_target(self, address: int, d: Dis) -> int | None:
         """Return jump target address.
@@ -1033,7 +1072,9 @@ class DataCf(CfABC):
             msg = f"Data length not multiple of width: {length}"
             raise CfError(msg)
         self.width: int = width
+        """Width of classification element in bytes."""
         self._length: int = length
+        """Length of classification in bytes."""
 
     @override
     def __repr__(self) -> str:
@@ -1173,6 +1214,7 @@ class StringCf(CfABC):
         :type length: int
         """
         self._length: int = length
+        """Length of classification in bytes."""
 
     @override
     def __repr__(self) -> str:

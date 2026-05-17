@@ -1,11 +1,9 @@
 """AOF utils."""
 
-
-class Error(Exception):
-    """Base class for aof exceptions."""
+from n32dis.dis.dis import DisDataError
 
 
-class AOFError(Error):
+class AOFError(DisDataError):
     """Exception for aof file format errors."""
 
 
