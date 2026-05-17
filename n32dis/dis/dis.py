@@ -411,6 +411,7 @@ class Dis:
         """
         self.fixups()
         self.trace()
+        self.classify_uninit()
         self.classify_remaining()
 
         out: str = self.emit()
@@ -446,7 +447,6 @@ class Dis:
         for address, reloc in self.dc.get_relocs().items():
             if reloc.width == 4:
                 self.add_classification(address, DWordRelocCf(reloc))
-        self.classify_uninit()
 
     def classify_uninit(self) -> None:
         """Classify uninited bytes."""

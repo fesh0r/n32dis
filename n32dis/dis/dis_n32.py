@@ -1,5 +1,6 @@
 """N32 disassembler."""
 
+from abc import ABC, abstractmethod
 from typing import NamedTuple, override
 
 from n32dis.util import int_to_float, sign_extend4, sign_extend7, sign_extend14, sign_extend30, to_unsigned
@@ -111,6 +112,54 @@ def _short_off_pc(value: int) -> str:
     return _short_off_sign(value).replace("+", " + ").replace("-", " - ")
 
 
+class N32DisDataABC(DisDataABC, ABC):
+    """N32DisDataABC abstract base class."""
+
+    @abstractmethod
+    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+        """Get address for given ext_no and offset.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :param offset: ext_no offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        ...
+
+    @abstractmethod
+    def get_ext_label(self, ext_no: int) -> str | None:
+        """Get label for given ext_no.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :return: label
+        :rtype: str|None
+        """
+        ...
+
+    @abstractmethod
+    def get_sb_address(self, offset: int) -> int | None:
+        """Get address for given SB offset.
+
+        :param offset: SB offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        ...
+
+    @abstractmethod
+    def get_sb_label(self) -> str | None:
+        """Get label for SB.
+
+        :return: label
+        :rtype: str|None
+        """
+        ...
+
+
 class GenError(DisError):
     """Invalid gen operand exception."""
 
@@ -144,6 +193,9 @@ class DisN32(Dis):
         """FPU configuration flag."""
         self.cfg_M: bool = False
         """MMU configuration flag."""
+        if not isinstance(dc, N32DisDataABC):
+            msg = "Invalid data class"
+            raise DisError(msg)
         if self.dc.processor != ProcessorType.N32:
             msg = f"Invalid processor: {self.dc.processor.name}"
             raise DisError(msg)
@@ -264,10 +316,14 @@ class DisN32(Dis):
             elif 8 <= m.gen <= 15:
                 disp1 = self._disp()
                 op[i] = RegRelGenOperand(m.size, m.gen & 0b111, disp1)
-            elif 16 <= m.gen <= 18:
+            elif 16 <= m.gen <= 17:
                 disp1 = self._disp()
                 disp2 = self._disp()
                 op[i] = MemRelGenOperand(m.size, m.gen & 0b11, disp1, disp2)
+            elif m.gen == 18:
+                disp1 = self._disp()
+                disp2 = self._disp()
+                op[i] = SBRelGenOperand(m.size, disp1, disp2)
             elif m.gen == 19:
                 msg = "Reserved mode"
                 raise GenError(msg)
@@ -289,9 +345,12 @@ class DisN32(Dis):
                 op[i] = ExtGenOperand(m.size, disp1, disp2)
             elif m.gen == 23:
                 op[i] = TOSGenOperand(m.size)
-            elif 24 <= m.gen <= 26:
+            elif 24 <= m.gen <= 25:
                 disp1 = self._disp()
                 op[i] = MemGenOperand(m.size, m.gen & 0b11, disp1)
+            elif m.gen == 26:
+                disp1 = self._disp()
+                op[i] = SBGenOperand(m.size, disp1)
             elif m.gen == 27:
                 disp1 = self._disp()
                 op[i] = PCGenOperand(m.size, disp1)
@@ -1034,6 +1093,37 @@ class ExternalOperand(Operand):
     def __str__(self) -> str:
         return f"EXTERNAL({self.value})"
 
+    @override
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        assert isinstance(d.dc, N32DisDataABC)
+        return d.dc.get_ext_address(self.value, 0)
+
+    @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        assert isinstance(d.dc, N32DisDataABC)
+        label: str | None
+        if label := d.dc.get_ext_label(self.value):
+            return label
+        return str(self)
+
 
 class PCDispOperand(Operand):
     """PCDisp Operand class."""
@@ -1220,7 +1310,7 @@ class GenOperand(Operand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value})"
 
     @override
     def __str__(self) -> str:
@@ -1283,7 +1373,7 @@ class RegRelGenOperand(RegGenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset})"
 
     @override
     def __str__(self) -> str:
@@ -1312,11 +1402,69 @@ class MemRelGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},offset1={self.offset1:#X},offset2={self.offset2:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset1={self.offset1},offset2={self.offset2})"
 
     @override
     def __str__(self) -> str:
         return f"{self.offset2}({self.offset1}({_GENPR_STR[self.value]}))"
+
+
+class SBRelGenOperand(MemRelGenOperand):
+    """SB Relative Gen Operand class."""
+
+    def __init__(self, size: str, offset1: int, offset2: int) -> None:
+        """Initialise MemRelGenOperand.
+
+        :param size: gen size
+        :type size: str
+        :param offset1: offset 1
+        :type offset1: int
+        :param offset2: offset 2
+        :type offset2: int
+        """
+        super().__init__(size, 2, offset1, offset2)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._c}(size={self.size!r},offset1={self.offset1},offset2={self.offset2})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.offset2}({self.offset1}({_GENPR_STR[self.value]}))"
+
+    @override
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        assert isinstance(d.dc, N32DisDataABC)
+        return d.dc.get_sb_address(self.offset1)
+
+    @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        assert isinstance(d.dc, N32DisDataABC)
+        label: str | None
+        target: int | None = self.target(address, d)
+        if target is not None and (label := d.dc.get_label(target)):
+            return f"{self.offset2}({label})"
+        if label := d.dc.get_sb_label():
+            return f"{self.offset2}({label}{_short_off_sign(self.offset1)})"
+        return str(self)
 
 
 class ImmGenOperand(GenOperand):
@@ -1396,11 +1544,45 @@ class ExtGenOperand(GenOperand):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset})"
 
     @override
     def __str__(self) -> str:
         return f"EXT({self.value}){_short_off_sign(self.offset)}"
+
+    @override
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        assert isinstance(d.dc, N32DisDataABC)
+        return d.dc.get_ext_address(self.value, self.offset)
+
+    @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        assert isinstance(d.dc, N32DisDataABC)
+        label: str | None
+        target: int | None = self.target(address, d)
+        if target is not None and (label := d.dc.get_label(target)):
+            return label
+        if label := d.dc.get_ext_label(self.value):
+            return f"{label}{_short_off_sign(self.offset)}"
+        return str(self)
 
 
 class TOSGenOperand(GenOperand):
@@ -1436,20 +1618,76 @@ class MemGenOperand(GenOperand):
         :param offset: offset
         :type offset: int
         """
-        assert 0 <= value <= 2
+        assert 0 <= value <= 3
         super().__init__(size, value)
         self.offset: int = offset
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset:#X})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset})"
 
     @override
     def __str__(self) -> str:
         return f"{self.offset}({_GENPR_STR[self.value]})"
 
 
-class PCGenOperand(GenOperand):
+class SBGenOperand(MemGenOperand):
+    """SB Gen Operand class."""
+
+    def __init__(self, size: str, offset: int) -> None:
+        """Initialise PCGenOperand.
+
+        :param size: gen size
+        :type size: str
+        :param offset: offset
+        :type offset: int
+        """
+        super().__init__(size, 2, offset)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{self._c}(size={self.size!r},offset={self.offset})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{self.offset}({_GENPR_STR[self.value]})"
+
+    @override
+    def target(self, address: int, d: Dis) -> int | None:
+        """Return target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: target address
+        :rtype: int|None
+        """
+        assert isinstance(d.dc, N32DisDataABC)
+        return d.dc.get_sb_address(self.offset)
+
+    @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
+        assert isinstance(d.dc, N32DisDataABC)
+        label: str | None
+        target: int | None = self.target(address, d)
+        if target is not None and (label := d.dc.get_label(target)):
+            return label
+        if label := d.dc.get_sb_label():
+            return f"{label}{_short_off_sign(self.offset)}"
+        return str(self)
+
+
+class PCGenOperand(MemGenOperand):
     """PC Gen Operand class."""
 
     def __init__(self, size: str, offset: int) -> None:
@@ -1460,12 +1698,11 @@ class PCGenOperand(GenOperand):
         :param offset: offset
         :type offset: int
         """
-        super().__init__(size, 3)
-        self.offset: int = offset
+        super().__init__(size, 3, offset)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},offset={self.offset:#X})"
+        return f"{self._c}(size={self.size!r},offset={self.offset})"
 
     @override
     def __str__(self) -> str:

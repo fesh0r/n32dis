@@ -6,8 +6,8 @@ from operator import attrgetter
 from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
-from n32dis.dis.dis import DisDataABC, MemTypeFlag, ProcessorType, RelocABC
-from n32dis.dis.dis_n32 import ALIGN_STR
+from n32dis.dis.dis import MemTypeFlag, ProcessorType, RelocABC
+from n32dis.dis.dis_n32 import ALIGN_STR, N32DisDataABC
 from n32dis.util import emit
 
 from .commands import (
@@ -39,7 +39,7 @@ RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 _MODULE_BASE: int = 0x1000
 
 
-class Module(DisDataABC):
+class Module(N32DisDataABC):
     """Class implementing single :class:`Module` of aof file."""
 
     # build mapping of command byte to class
@@ -329,15 +329,30 @@ class Module(DisDataABC):
                 entries.add(self.code_area.address(self.code_area.entry))
             if self.code_area.handler is not None:
                 entries.add(self.code_area.address(self.code_area.handler))
-            for v in self.symbols.values():
-                if isinstance(v, CodeSymbol):
-                    if v.name == self.name and v.offset == 0 and "F_MAIN" in self.code_area.symbols:
+            address: int | None
+            symbol: BaseSymbol
+            for symbol in self.symbols.values():
+                if isinstance(symbol, CodeSymbol):
+                    if symbol.name == self.name and symbol.offset == 0 and "F_MAIN" in self.code_area.symbols:
                         # skip base of area code symbol in main f77 module
                         continue
-                    entries.add(v.area.address(v.offset))
-            for v in self.linktable.values():
-                if isinstance(v, LocalCodeLink):
-                    entries.add(v.area.address(v.offset))
+                    address = symbol.get_address()
+                    if address is not None:
+                        entries.add(address)
+            link: BaseLink
+            for link in self.linktable.values():
+                if isinstance(link, LocalCodeLink):
+                    address = link.get_address(0)
+                    if address is not None:
+                        entries.add(address)
+            area: Area
+            for area in self.areas.values():
+                reloc: BaseReloc
+                for reloc in area.relocs.values():
+                    if isinstance(reloc, LocalCodeReloc):
+                        address = reloc.get_address()
+                        if address is not None:
+                            entries.add(address)
         return sorted(entries, reverse=True)
 
     @override
@@ -467,6 +482,62 @@ class Module(DisDataABC):
             raise AOFError(msg)
         offset: int = self.data_offset(address)
         return MemTypeFlag(self.data_type[offset])
+
+    @override
+    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+        """Get address for given ext_no and offset.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :param offset: ext_no offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        msg: str
+        if ext_no not in self.linktable:
+            msg = f"Invalid ext_no: {ext_no}"
+            raise AOFError(msg)
+        return self.linktable[ext_no].get_address(offset)
+
+    @override
+    def get_ext_label(self, ext_no: int) -> str | None:
+        """Get label for given ext_no.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :return: label
+        :rtype: str|None
+        """
+        msg: str
+        if ext_no not in self.linktable:
+            msg = f"Invalid ext_no: {ext_no}"
+            raise AOFError(msg)
+        return self.linktable[ext_no].get_label()
+
+    @override
+    def get_sb_address(self, offset: int) -> int | None:
+        """Get address for given SB offset.
+
+        :param offset: SB offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        if self.sb is None:
+            return None
+        return self.sb.get_address(offset)
+
+    @override
+    def get_sb_label(self) -> str | None:
+        """Get label for SB.
+
+        :return: label
+        :rtype: str|None
+        """
+        if self.sb is None:
+            return None
+        return self.sb.get_label()
 
     @override
     def header_lines(self, *, debug: bool = False) -> list[str]:
@@ -1641,6 +1712,14 @@ class BaseSymbol:
         """
         return None
 
+    def get_address(self) -> int | None:
+        """Get address for symbol.
+
+        :return: symbol address
+        :rtype: int|None
+        """
+        return None
+
     def emit(self) -> str:
         """Emit string for symbol.
 
@@ -1699,6 +1778,15 @@ class DataSymbol(BaseSymbol):
     def __str__(self) -> str:
         return f"{self._c} name:{self.name!r} offset:{self.offset} area:{self.area.label!r}"
 
+    @override
+    def get_address(self) -> int | None:
+        """Get address for symbol.
+
+        :return: symbol address
+        :rtype: int|None
+        """
+        return self.area.address(self.offset)
+
 
 class CodeSymbol(BaseSymbol):
     """Class implementing :class:`CodeSymbol`."""
@@ -1722,6 +1810,15 @@ class CodeSymbol(BaseSymbol):
     @override
     def __repr__(self) -> str:
         return f"{self._c}(offset={self.offset},name={self.name!r},area={self.area!r},type_info={self.type_info!r})"
+
+    @override
+    def get_address(self) -> int | None:
+        """Get address for symbol.
+
+        :return: symbol address
+        :rtype: int|None
+        """
+        return self.area.address(self.offset)
 
     @override
     def emit(self) -> str:
@@ -1777,6 +1874,17 @@ class BaseSB:
         """
         return None
 
+    def get_address(self, offset: int) -> int | None:
+        """Get address for given SB offset.
+
+        :param offset: SB offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        _ = offset
+        return None
+
     def emit(self) -> str:
         """Emit string for DEFSB.
 
@@ -1819,6 +1927,17 @@ class AbsoluteSB(BaseSB):
         return ValueConstant(self.offset)
 
     @override
+    def get_address(self, offset: int) -> int | None:
+        """Get address for given SB offset.
+
+        :param offset: SB offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        return self.offset + offset
+
+    @override
     def emit(self) -> str:
         """Emit string for DEFSB.
 
@@ -1859,6 +1978,17 @@ class AreaSB(BaseSB):
         :rtype: str
         """
         return self.area.label
+
+    @override
+    def get_address(self, offset: int) -> int | None:
+        """Get address for given SB offset.
+
+        :param offset: SB offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        return self.area.address(self.offset + offset)
 
 
 class SymbolSB(BaseSB):
@@ -1957,6 +2087,17 @@ class BaseLink:
         """
         return None
 
+    def get_address(self, offset: int) -> int | None:
+        """Get target address of link with offset.
+
+        :param offset: offset from link
+        :type offset:int
+        :return: address of link with offset
+        :rtype: int|None
+        """
+        _ = offset
+        return None
+
     @property
     def _c(self) -> str:
         """Return class name.
@@ -2023,6 +2164,20 @@ class AreaLink(BaseLink):
         :rtype: str
         """
         return self.area.make_label(self.offset, allow_area=True)
+
+    @override
+    def get_address(self, offset: int) -> int | None:
+        """Get target address of link with offset.
+
+        :param offset: offset from link
+        :type offset:int
+        :return: address of link with offset
+        :rtype: int|None
+        """
+        try:
+            return self.area.address(self.offset + offset)
+        except IndexError:
+            return None
 
 
 class SymbolLink(BaseLink):
@@ -2177,6 +2332,17 @@ class LocalCodeLink(BaseLink):
         :rtype: str
         """
         return self.area.make_label(self.offset, code_label=True)
+
+    @override
+    def get_address(self, offset: int) -> int | None:
+        """Get target address of link with offset.
+
+        :param offset: offset from link
+        :type offset:int
+        :return: address of link with offset
+        :rtype: int|None
+        """
+        return self.area.address(self.offset + offset)
 
 
 class AreaLenLink(BaseLink):
@@ -2333,6 +2499,14 @@ class BaseReloc(RelocABC):
         """
         return None
 
+    def get_address(self) -> int | None:
+        """Get target address of reloc.
+
+        :return: address of reloc
+        :rtype: int|None
+        """
+        return None
+
     @override
     def emit(self) -> str:
         """Emit string for Reloc.
@@ -2405,6 +2579,15 @@ class AreaReloc(BaseReloc):
         :rtype: str
         """
         return self.area.make_label(self.offset)
+
+    @override
+    def get_address(self) -> int | None:
+        """Get target address of reloc.
+
+        :return: address of reloc
+        :rtype: int|None
+        """
+        return self.area.address(self.offset)
 
     @override
     def emit(self) -> str:
@@ -2578,6 +2761,15 @@ class LocalCodeReloc(BaseReloc):
         :rtype: str
         """
         return self.area.make_label(self.offset, code_label=True)
+
+    @override
+    def get_address(self) -> int | None:
+        """Get target address of reloc.
+
+        :return: address of reloc
+        :rtype: int|None
+        """
+        return self.area.address(self.offset)
 
     @override
     def emit(self) -> str:

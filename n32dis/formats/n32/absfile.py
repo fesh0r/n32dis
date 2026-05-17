@@ -4,7 +4,8 @@ from collections import defaultdict
 from pathlib import Path
 from typing import override
 
-from n32dis.dis.dis import DisDataABC, DisDataError, MemTypeFlag, ProcessorType, RelocABC
+from n32dis.dis.dis import DisDataError, MemTypeFlag, ProcessorType, RelocABC
+from n32dis.dis.dis_n32 import N32DisDataABC
 from n32dis.util import emit
 
 
@@ -12,7 +13,7 @@ class ABSError(DisDataError):
     """Exception for abs file format errors."""
 
 
-class ABSFile(DisDataABC):
+class ABSFile(N32DisDataABC):
     """Absolute/plain binary file class."""
 
     def __init__(
@@ -274,6 +275,51 @@ class ABSFile(DisDataABC):
         """
         _ = address
         return MemTypeFlag.INIT
+
+    @override
+    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+        """Get address for given ext_no and offset.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :param offset: ext_no offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        return None
+
+    @override
+    def get_ext_label(self, ext_no: int) -> str | None:
+        """Get label for given ext_no.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :return: label
+        :rtype: str|None
+        """
+        return None
+
+    @override
+    def get_sb_address(self, offset: int) -> int | None:
+        """Get address for given SB offset.
+
+        :param offset: SB offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        _ = offset
+        return None
+
+    @override
+    def get_sb_label(self) -> str | None:
+        """Get label for SB.
+
+        :return: label
+        :rtype: str|None
+        """
+        return None
 
     @override
     def header_lines(self, *, debug: bool = False) -> list[str]:
