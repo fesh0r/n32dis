@@ -69,7 +69,7 @@ class RelocABC(ABC):
 
     @override
     def __repr__(self) -> str:
-        return "RelocABC"
+        return "RelocABC()"
 
     @override
     def __str__(self) -> str:
@@ -176,6 +176,19 @@ class DisDataABC(ABC):
         :param code_label: is this a code label
         :type code_label: bool, optional
         :return: new label
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def make_constant(self, value: int, *, name: str | None = None) -> str:
+        """Make a constant with given value.
+
+        :param value: constant value
+        :type value: int
+        :param name: constant name or None to generate name
+        :type name: str, optional
+        :return: new constant
         :rtype: str
         """
         ...
@@ -320,9 +333,13 @@ class DisDataABC(ABC):
 class CfABC(ABC):
     """Cf abstract base class."""
 
+    @override
+    def __repr__(self) -> str:
+        return f"{self._c}()"
+
     @property
     def is_code(self) -> bool:
-        """Is this classifcation code.
+        """Is this classification code.
 
         :return: is this code
         :rtype: bool
@@ -341,7 +358,7 @@ class CfABC(ABC):
 
     @abstractmethod
     def emit(self, address: int, d: "Dis") -> list[str]:
-        """Get string lines for classifcation.
+        """Get string lines for classification.
 
         :param address: address
         :type address: int
@@ -454,7 +471,11 @@ class Dis:
         end_address: int = address + self.dc.length
         while address < end_address:
             c: int = 0
-            while (address + c) < end_address and MemTypeFlag.INIT not in self.dc.get_memtype(address + c):
+            while (
+                (address + c) < end_address
+                and not self.is_classified(address + c)
+                and MemTypeFlag.INIT not in self.dc.get_memtype(address + c)
+            ):
                 c += 1
                 if self.dc.has_label(address + c):
                     break
@@ -545,6 +566,40 @@ class Dis:
         _ = data_type
         _ = width
         return None
+
+    def format_string(self, b: bytes, *, quote: str = "'") -> str:
+        """Format string for assembler.
+
+        :param b: string
+        :type b: bytes
+        :param quote: quote character
+        :type quote: str, optional
+        :return: formatted string
+        :rtype: str
+        """
+        out: list[str] = []
+        in_string: bool = False
+        cur_string: str = quote
+        c: int
+        for c in b:
+            if 32 <= c < 127:
+                if not in_string:
+                    in_string = True
+                    cur_string = quote
+                if chr(c) == quote:
+                    cur_string += quote + quote
+                else:
+                    cur_string += chr(c)
+            else:
+                if in_string:
+                    in_string = False
+                    cur_string += quote
+                    out.append(cur_string)
+                out.append(str(c))
+        if in_string:
+            cur_string += quote
+            out.append(cur_string)
+        return ", ".join(out)
 
     def disassemble_single(self, pc: int) -> "Opcode":
         """Disassemble single instuction at given address.
@@ -806,7 +861,7 @@ class Opcode(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r}"
+        return f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r})"
 
     @override
     def __str__(self) -> str:
@@ -826,7 +881,7 @@ class Opcode(CfABC):
     @property
     @override
     def is_code(self) -> bool:
-        """Is this classifcation code.
+        """Is this classification code.
 
         :return: is this code
         :rtype: bool
@@ -844,7 +899,7 @@ class Opcode(CfABC):
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
-        """Get string lines for classifcation.
+        """Get string lines for classification.
 
         :param address: address
         :type address: int
@@ -903,7 +958,7 @@ class JumpOpcode(Opcode):
     """Jump Opcode class."""
 
     def __init__(self, length: int, inst: str, operands: list[Operand], target_operand: int | None) -> None:
-        """Initialise Opcode.
+        """Initialise JumpOpcode.
 
         :param length: length of instruction in bytes
         :type length: int
@@ -1092,7 +1147,7 @@ class DataCf(CfABC):
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
-        """Get string lines for classifcation.
+        """Get string lines for classification.
 
         :param address: address
         :type address: int
@@ -1232,7 +1287,7 @@ class StringCf(CfABC):
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
-        """Get string lines for classifcation.
+        """Get string lines for classification.
 
         :param address: address
         :type address: int
@@ -1243,18 +1298,23 @@ class StringCf(CfABC):
         """
         msg: str
         out: list[str] = []
+        b: bytes = d.get_bytes(address, self.length)
         directive: str | None = d.get_data_directive("string", 1)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
-        bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.length), 8)
-        line: str = hexdump(address, bc[0])
-        if d.dump_cf:
-            line = line.ljust(70) + "; " + repr(self)
-        out.append(line)
-        for b in bc[1:]:
-            address += 8
-            out.append(hexdump(address, b))
+        line: str = emit(directive, d.format_string(b))
+        if d.include_hexdump:
+            bc: list[bytes] = chunk_bytes(b, 8)
+            line = hexdump(address, bc[0]) + " " + line.lstrip()
+            if d.dump_cf:
+                line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
+            out.append(line)
+            out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
+        else:
+            if d.dump_cf:
+                line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
+            out.append(line)
         return out
 
 
@@ -1263,7 +1323,7 @@ class UninitCf(DataCf):
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
-        """Get string lines for classifcation.
+        """Get string lines for classification.
 
         :param address: address
         :type address: int
@@ -1373,7 +1433,7 @@ class RelocCf(CfABC):
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
-        """Get string lines for classifcation.
+        """Get string lines for classification.
 
         :param address: address
         :type address: int

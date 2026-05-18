@@ -182,8 +182,8 @@ class Module(N32DisDataABC):
         if constant is None:
             return
         if constant.label not in self.constants:
-            self.constants[constant.label] = constant
             self.add_name(constant.label)
+            self.constants[constant.label] = constant
 
     def add_import(self, import_: "Import | None") -> None:
         """Add import to module.
@@ -194,8 +194,8 @@ class Module(N32DisDataABC):
         if import_ is None:
             return
         if import_.label not in self.imports:
-            self.imports[import_.label] = import_
             self.add_name(import_.label)
+            self.imports[import_.label] = import_
 
     @property
     @override
@@ -311,6 +311,21 @@ class Module(N32DisDataABC):
         offset: int
         area, offset = self.area_address(address)
         return area.make_label(offset, name=name, code_label=code_label)
+
+    @override
+    def make_constant(self, value: int, *, name: str | None = None) -> str:
+        """Make a constant with given value.
+
+        :param value: constant value
+        :type value: int
+        :param name: constant name or None to generate name
+        :type name: str, optional
+        :return: new constant
+        :rtype: str
+        """
+        constant: BaseConstant = ValueConstant(value, label=name)
+        self.add_constant(constant)
+        return constant.label
 
     @override
     def get_entry_points(self) -> list[int]:
@@ -1166,8 +1181,8 @@ class Area:
             msg = f"Duplicate label name: {name!r}"
             raise AOFError(msg)
         if name not in self.labels[offset]:
-            self._label_names[name] = offset
             self._m.add_name(name)
+            self._label_names[name] = offset
             self.labels[offset].append(name)
         return name
 

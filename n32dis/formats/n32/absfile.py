@@ -8,6 +8,8 @@ from n32dis.dis.dis import DisDataError, MemTypeFlag, ProcessorType, RelocABC
 from n32dis.dis.dis_n32 import N32DisDataABC
 from n32dis.util import emit
 
+from .aof.util import offset_label
+
 
 class ABSError(DisDataError):
     """Exception for abs file format errors."""
@@ -64,8 +66,12 @@ class ABSFile(N32DisDataABC):
             self.name = file_path.name
         self.labels: dict[int, list[str]] = defaultdict(list)
         """Dict of lists of labels in area, keyed by offset."""
+        self.constants: dict[str, int] = {}
+        """Dict of constants in module, keyed by name."""
         self._label_names: dict[str, int] = {}
-        """Dict of label offsets keyed by name, used for duplicate check."""
+        """Dict of label offsets keyed by name, used for exact duplicate check."""
+        self._all_names: set[str] = set()
+        """Set of all names in use, used for duplicate detection."""
         _ = self.make_label(entry, name="entry_", code_label=True)
 
     @property
@@ -97,6 +103,28 @@ class ABSFile(N32DisDataABC):
         :rtype: int
         """
         return len(self.data)
+
+    def name_exists(self, name: str) -> bool:
+        """Check if name exists in module.
+
+        :param name: name to check
+        :type name: str
+        :return: does name already exist
+        :rtype: bool
+        """
+        return name in self._all_names
+
+    def add_name(self, name: str) -> None:
+        """Add name to use list.
+
+        :param name: name to add
+        :type name: str
+        """
+        msg: str
+        if name in self._all_names:
+            msg = f"Duplicate name: {name!r}"
+            raise ABSError(msg)
+        self._all_names.add(name)
 
     @override
     def has_label(self, address: int) -> bool:
@@ -169,6 +197,7 @@ class ABSFile(N32DisDataABC):
             raise ABSError(msg)
         if name not in self.labels[address]:
             self._label_names[name] = address
+            self.add_name(name)
             self.labels[address].append(name)
         return name
 
@@ -185,6 +214,24 @@ class ABSFile(N32DisDataABC):
         if code_label:
             return f"j_{address:04X}"
         return f"l_{address:04X}"
+
+    @override
+    def make_constant(self, value: int, *, name: str | None = None) -> str:
+        """Make a constant with given value.
+
+        :param value: constant value
+        :type value: int
+        :param name: constant name or None to generate name
+        :type name: str, optional
+        :return: new constant
+        :rtype: str
+        """
+        if name is None:
+            name = f"const{offset_label(value, include_zero=True)}"
+        if name not in self.constants:
+            self.add_name(name)
+            self.constants[name] = value
+        return name
 
     @override
     def get_entry_points(self) -> list[int]:
@@ -334,6 +381,10 @@ class ABSFile(N32DisDataABC):
         if self.name:
             out.append(f"; {self.name}")
         out.append(emit("ABSORG", f":{self.base:04X}"))
+        if self.constants:
+            out.append(";")
+            for k, v in self.constants.items():
+                out.append(emit("EQU", str(v), k))
         out.append(";")
         return out
 
