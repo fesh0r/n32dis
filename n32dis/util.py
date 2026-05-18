@@ -166,7 +166,7 @@ def emit(o: str, p: str = "", n: str = "") -> str:
     :return: formatted output
     :rtype: str
     """
-    return f"{n:7} {o:7} {p}".rstrip().replace("0X", "0x")
+    return f"{n:7} {o:7} {p}".rstrip()
 
 
 def float_from_bytes(v: bytes | bytearray) -> float:

@@ -1212,7 +1212,7 @@ class PCDispOperand(Operand):
         assert target is not None
         if label := d.dc.get_label(target):
             return label
-        return f"{target:#X}"
+        return f":{target:X}"
 
 
 class RegListOperand(Operand):
@@ -1532,6 +1532,19 @@ class ImmFGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
+        return f"=:{self.value:X}"
+
+    @override
+    def emit(self, address: int, d: Dis) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: string representation of operand
+        :rtype: str
+        """
         v: float = int_to_float(self.value, _REG_SIZE[self.size])
         return f"={v}"
 
@@ -1788,7 +1801,7 @@ class PCGenOperand(MemGenOperand):
         assert target is not None
         if label := d.dc.get_label(target):
             return label
-        return f"{target:#X}"
+        return f":{target:X}"
 
 
 class IndexGenOperand(GenOperand):
@@ -2086,9 +2099,9 @@ class SvcNumCf(CfABC):
         if d.include_hexdump:
             line = hexdump(address, b) + " " + line.lstrip()
             if d.dump_cf:
-                line = line.ljust(80) + "; " + repr(self)
+                line = f"{line:80}; {self}"
         elif d.dump_cf:
-            line = line.ljust(60) + "; " + repr(self)
+            line = f"{line:60}; {self}"
         out.append(line)
         return [line]
 
@@ -2135,11 +2148,11 @@ class CntStringCf(StringCf):
             bc: list[bytes] = chunk_bytes(b, 8)
             line = hexdump(address, bc[0]) + " " + line.lstrip()
             if d.dump_cf:
-                line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
+                line = f"{line:80}; {self}"
             out.append(line)
             out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
         else:
             if d.dump_cf:
-                line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
+                line = f"{line:60}; {self}"
             out.append(line)
         return out

@@ -578,24 +578,24 @@ class Module(N32DisDataABC):
         for import_ in self.imports.values():
             line = import_.emit()
             if debug:
-                line = line.ljust(60) + " ; " + repr(import_).replace("0X", "0x")
+                line = f"{line:60}; {import_}"
             out.append(line)
         symbol: BaseSymbol
         for symbol in self.symbols.values():
             line = symbol.emit()
             if debug:
-                line = line.ljust(60) + " ; " + repr(symbol).replace("0X", "0x")
+                line = f"{line:60}; {symbol}"
             out.append(line)
         area: Area
         for area in self.areas.values():
             line = area.emit()
             if debug:
-                line = line.ljust(60) + " ; " + repr(area).replace("0X", "0x")
+                line = f"{line:60}; {area}"
             out.append(line)
         if self.sb is not None:
             line = self.sb.emit()
             if debug:
-                line = line.ljust(60) + " ; " + repr(self.sb).replace("0X", "0x")
+                line = f"{line:60}; {self.sb}"
             out.append(line)
         if self.linktable:
             out.append(";")
@@ -604,7 +604,7 @@ class Module(N32DisDataABC):
                 entry: BaseLink = self.linktable[ext_no]
                 line = f"; EXT({ext_no}) {entry.get_label()}"
                 if debug:
-                    line = line.ljust(60) + " ; " + repr(entry).replace("0X", "0x")
+                    line = f"{line:60}; {entry}"
                 out.append(line)
         if self.constants:
             out.append(";")
@@ -612,7 +612,7 @@ class Module(N32DisDataABC):
             for constant in self.constants.values():
                 line = constant.emit()
                 if debug:
-                    line = line.ljust(60) + " ; " + repr(constant).replace("0X", "0x")
+                    line = f"{line:60}; {constant}"
                 out.append(line)
         return out
 
@@ -2478,7 +2478,7 @@ class BaseReloc(RelocABC):
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
+        return f"{self._c} offset:{self.offset}"
 
     @property
     @override
@@ -2581,10 +2581,7 @@ class AreaReloc(BaseReloc):
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
-            f" area:{self.area.label!r}"
-        )
+        return f"{self._c} offset:{self.offset} area:{self.area.label!r}"
 
     @override
     def get_label(self) -> str:
@@ -2646,10 +2643,7 @@ class SymbolReloc(BaseReloc):
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
-            f" symbol:{full_sym(self.module, self.symbol)}"
-        )
+        return f"{self._c} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
 
     @override
     def get_label(self) -> str:
@@ -2705,10 +2699,7 @@ class GlobalCodeReloc(BaseReloc):
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset}"
-            f" symbol:{full_sym(self.module, self.symbol)}"
-        )
+        return f"{self._c} symbol:{full_sym(self.module, self.symbol)}"
 
     @override
     def get_label(self) -> str:
@@ -2766,7 +2757,7 @@ class LocalCodeReloc(BaseReloc):
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
+        return f"{self._c} offset:{self.offset}"
 
     @override
     def get_label(self) -> str:
@@ -2821,10 +2812,7 @@ class AreaLenReloc(BaseReloc):
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
-            f" area:{self.area.label!r}"
-        )
+        return f"{self._c} offset:{self.offset} area:{self.area.label!r}"
 
     @override
     def get_label(self) -> str:
@@ -2873,10 +2861,7 @@ class AreaEndReloc(BaseReloc):
 
     @override
     def __str__(self) -> str:
-        return (
-            f"{self._c} r_area:{self.r_area.label!r} r_offset:{self.r_offset} offset:{self.offset}"
-            f" area:{self.area.label!r}"
-        )
+        return f"{self._c} offset:{self.offset} area:{self.area.label!r}"
 
     @override
     def get_label(self) -> str:

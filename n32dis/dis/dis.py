@@ -337,6 +337,10 @@ class CfABC(ABC):
     def __repr__(self) -> str:
         return f"{self._c}()"
 
+    @override
+    def __str__(self) -> str:
+        return f"{self._c} length:{self.length}"
+
     @property
     def is_code(self) -> bool:
         """Is this classification code.
@@ -775,7 +779,7 @@ class Operand:
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(value={self.value:#X})"
+        return f"{self._c}(value={self.value})"
 
     @override
     def __str__(self) -> str:
@@ -865,7 +869,7 @@ class Opcode(CfABC):
 
     @override
     def __str__(self) -> str:
-        operands: str = ", ".join(str(i) for i in self.operands)
+        operands: str = ",".join(str(i) for i in self.operands)
         return f"{self.inst} {operands}".strip()
 
     @property
@@ -915,12 +919,12 @@ class Opcode(CfABC):
             bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.length), 8)
             line = hexdump(address, bc[0]) + " " + line.lstrip()
             if d.dump_cf:
-                line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
+                line = f"{line:80}; {self}"
             out.append(line)
             out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
         else:
             if d.dump_cf:
-                line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
+                line = f"{line:60}; {self}"
             out.append(line)
         if self.end_of_block:
             out.append("")
@@ -1168,9 +1172,9 @@ class DataCf(CfABC):
             if d.include_hexdump:
                 line = hexdump(address + i * 8, b) + " " + line.lstrip()
                 if i == 0 and d.dump_cf:
-                    line = line.ljust(80) + "; " + repr(self)
+                    line = f"{line:80}; {self}"
             elif i == 0 and d.dump_cf:
-                line = line.ljust(60) + "; " + repr(self)
+                line = f"{line:60}; {self}"
             out.append(line)
         return out
 
@@ -1308,12 +1312,12 @@ class StringCf(CfABC):
             bc: list[bytes] = chunk_bytes(b, 8)
             line = hexdump(address, bc[0]) + " " + line.lstrip()
             if d.dump_cf:
-                line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
+                line = f"{line:80}; {self}"
             out.append(line)
             out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
         else:
             if d.dump_cf:
-                line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
+                line = f"{line:60}; {self}"
             out.append(line)
         return out
 
@@ -1343,12 +1347,12 @@ class UninitCf(DataCf):
             bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.length), 8)
             line = hexdump(address, bc[0]) + " " + line.lstrip()
             if d.dump_cf:
-                line = line.ljust(80) + "; " + repr(self).replace("0X", "0x")
+                line = f"{line:80}; {self}"
             out.append(line)
             out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
         else:
             if d.dump_cf:
-                line = line.ljust(60) + "; " + repr(self).replace("0X", "0x")
+                line = f"{line:60}; {self}"
             out.append(line)
         return out
 
@@ -1421,6 +1425,10 @@ class RelocCf(CfABC):
     def __repr__(self) -> str:
         return f"{self._c}(width={self.width},reloc={self.reloc!r})"
 
+    @override
+    def __str__(self) -> str:
+        return f"{self._c} {self.reloc}"
+
     @property
     @override
     def length(self) -> int:
@@ -1447,9 +1455,9 @@ class RelocCf(CfABC):
         if d.include_hexdump:
             line = hexdump(address, b) + " " + line.lstrip()
             if d.dump_cf:
-                line = line.ljust(80) + "; " + repr(self)
+                line = f"{line:80}; {self}"
         elif d.dump_cf:
-            line = line.ljust(60) + "; " + repr(self)
+            line = f"{line:60}; {self}"
         return [line]
 
 
