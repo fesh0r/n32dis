@@ -35,8 +35,14 @@ PANDORA_SVC: dict[int, str] = {
     57: "OS_CONTROL",
 }
 
-SYMBOL_NORETURN: set[str] = {
+SYMBOL_NORETURN: list[str] = [
+    "OS_EXIT",
+    "OS_ABORT",
     "_F_HANDLER",
     "_F_ZSTP",
     "_STOP",
-}
+]
+
+SYMBOL_PSTRING: list[str] = [
+    "OS_INLINE",
+]

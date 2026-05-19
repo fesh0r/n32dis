@@ -38,3 +38,7 @@ ignore = [
 
 [tool.ruff.lint.pydocstyle]
 convention = "pep257"
+
+[tool.basedpyright]
+pythonVersion = "3.12"
+reportIncompatibleUnannotatedOverride = true

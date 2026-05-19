@@ -68,8 +68,8 @@ class ABSFile(N32DisDataABC):
         """Dict of lists of labels in area, keyed by offset."""
         self.constants: dict[str, int] = {}
         """Dict of constants in module, keyed by name."""
-        self._label_names: dict[str, int] = {}
-        """Dict of label offsets keyed by name, used for exact duplicate check."""
+        self._label_address: dict[str, int] = {}
+        """Dict of label addresses keyed by name, used for exact duplicate check and label lookup."""
         self._all_names: set[str] = set()
         """Set of all names in use, used for duplicate detection."""
         _ = self.make_label(entry, name="entry_", code_label=True)
@@ -191,15 +191,32 @@ class ABSFile(N32DisDataABC):
         if name == "":
             msg = "Empty name for label"
             raise ABSError(msg)
-        old_address: int | None = self._label_names.get(name)
+        old_address: int | None = self._label_address.get(name)
         if old_address is not None and old_address != address:
             msg = f"Duplicate label name: {name!r}"
             raise ABSError(msg)
         if name not in self.labels[address]:
-            self._label_names[name] = address
+            self._label_address[name] = address
             self.add_name(name)
             self.labels[address].append(name)
         return name
+
+    @override
+    def get_label_address(self, address: int | str) -> int:
+        """Get address for label or address.
+
+        :param address: address or label
+        :type address: int|str
+        :return: address
+        :rtype: int
+        """
+        msg: str
+        if isinstance(address, int):
+            return address
+        if address not in self._label_address:
+            msg = f"Invalid label: {address!r}"
+            raise ABSError(msg)
+        return self._label_address[address]
 
     def label_name(self, address: int, *, code_label: bool = False) -> str:
         """Generate label name for address.
@@ -320,7 +337,7 @@ class ABSFile(N32DisDataABC):
         :return: memory type
         :rtype: MemTypeFlag
         """
-        _ = address
+        _ = self.data_offset(address)
         return MemTypeFlag.INIT
 
     @override

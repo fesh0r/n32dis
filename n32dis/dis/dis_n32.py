@@ -3,9 +3,7 @@
 from abc import ABC, abstractmethod
 from typing import NamedTuple, override
 
-from n32dis.formats.n32.procs import PANDORA_SVC, SYMBOL_NORETURN
 from n32dis.util import (
-    chunk_bytes,
     emit,
     hexdump,
     int_to_float,
@@ -16,6 +14,8 @@ from n32dis.util import (
     to_unsigned,
 )
 
+from .callbacks import noreturn_sub, pstring_sub
+from .data_n32 import PANDORA_SVC, SYMBOL_NORETURN, SYMBOL_PSTRING
 from .dis import (
     CfABC,
     CondJumpOpcode,
@@ -28,7 +28,6 @@ from .dis import (
     Operand,
     ProcessorType,
     StopOpcode,
-    StringCf,
     UndError,
 )
 
@@ -201,17 +200,22 @@ class DisN32(Dis):
         :type dc: DisDataABC
         """
         msg: str
+        if not isinstance(dc, N32DisDataABC):
+            msg = "Invalid data class"
+            raise DisError(msg)
+        if dc.processor != ProcessorType.N32:
+            msg = f"Invalid processor: {dc.processor.name}"
+            raise DisError(msg)
         super().__init__(dc)
         self.cfg_F: bool = True
         """FPU configuration flag."""
         self.cfg_M: bool = False
         """MMU configuration flag."""
-        if not isinstance(dc, N32DisDataABC):
-            msg = "Invalid data class"
-            raise DisError(msg)
-        if self.dc.processor != ProcessorType.N32:
-            msg = f"Invalid processor: {self.dc.processor.name}"
-            raise DisError(msg)
+        name: str
+        for name in SYMBOL_NORETURN:
+            self.add_sub_callback(name, noreturn_sub)
+        for name in SYMBOL_PSTRING:
+            self.add_sub_callback(name, pstring_sub)
 
     @override
     def get_data_directive(self, data_type: str, width: int) -> str | None:
@@ -231,16 +235,20 @@ class DisN32(Dis):
         return _ASM_DATA[data_type].get(width)
 
     @override
-    def format_string(self, b: bytes, *, quote: str = "'") -> str:
+    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
         """Format string for assembler.
 
         :param b: string
         :type b: bytes
-        :param quote: quote character
-        :type quote: str, optional
-        :return: formatted string
+        :param is_pstring: is this a pstring
+        :type is_pstring: bool, optional
+        return: formatted string
         :rtype: str
         """
+        quote: str = "'"
+        if is_pstring:
+            quote = '"'
+            b = b[1:]
         out: list[str] = [quote]
         c: int
         for c in b:
@@ -256,18 +264,6 @@ class DisN32(Dis):
                 out.append(f"*{c:02X}")
         out.append(quote)
         return "".join(out)
-
-    def make_cnt_string(self, address: int) -> int:
-        """Make a counted string classification.
-
-        :param address: address of string
-        :type address: int
-        :return: length of classification
-        :rtype: int
-        """
-        length: int = self.get_byte(address)
-        self.add_classification(address, CntStringCf(length + 1))
-        return length + 1
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:
@@ -1864,22 +1860,6 @@ class IndexGenOperand(GenOperand):
 class CxpOpcode(JsrOpcode):
     """CXP jump Opcode class."""
 
-    def __init__(self, length: int, inst: str, operands: list[Operand], target_operand: int | None) -> None:
-        """Initialise CxpOpcode.
-
-        :param length: length of instruction in bytes
-        :type length: int
-        :param inst: instruction
-        :type inst: str
-        :param operands: operands
-        :type operands: list[Operand]
-        :param target_operand: operand index of jump target
-        :type target_operand: int|None
-        """
-        super().__init__(length, inst, operands, target_operand)
-        self.no_return: bool = False
-        """Does the subroutine call return."""
-
     @property
     @override
     def end_of_block(self) -> bool:
@@ -1888,7 +1868,7 @@ class CxpOpcode(JsrOpcode):
         :return: end of block
         :rtype: bool
         """
-        return self.no_return
+        return self._next_pc is None
 
     @override
     def update_references(self, address: int, d: "Dis") -> None:
@@ -1904,25 +1884,7 @@ class CxpOpcode(JsrOpcode):
         assert self.target_operand is not None
         operand: Operand = self.operands[self.target_operand]
         assert isinstance(operand, ExternalOperand)
-        label: str | None = d.dc.get_ext_label(operand.value)
-        if label is not None and label.upper() in SYMBOL_NORETURN:
-            self.no_return = True
-
-    @override
-    def next_pc(self, address: int, d: Dis) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :param d: disassembler instance
-        :type d: Dis
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        n: int | None = address + self.length
-        if self.no_return:
-            n = None
-        return [n, self.jump_target(address, d)]
+        self._next_pc: int | None = d.sub_callback(d.dc.get_ext_label(operand.value), address + self.length)
 
 
 class CxpdOpcode(JsrOpcode):
@@ -1984,9 +1946,7 @@ class SvcOpcode(StopOpcode):
         """
         svc_cf: CfABC | int | None = d.get_classification(address + self.length)
         assert isinstance(svc_cf, SvcNumCf)
-        if svc_cf.svc == 17:
-            return [None]
-        return [address + self.length + svc_cf.full_length]
+        return svc_cf.next_pc(address, d)
 
 
 class CaseOpcode(JumpOpcode):
@@ -2048,7 +2008,8 @@ class SvcNumCf(CfABC):
         """SVC number."""
         self.svc_label: str | None = None
         """SVC name."""
-        self.full_length: int = self.length
+        self._next_pc: int | None = None
+        """Next PC."""
 
     @property
     @override
@@ -2059,24 +2020,6 @@ class SvcNumCf(CfABC):
         :rtype: int
         """
         return 1
-
-    @override
-    def update_references(self, address: int, d: "Dis") -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: Dis
-        """
-        super().update_references(address, d)
-        svc: int = d.get_byte(address)
-        self.svc = svc
-        if svc in PANDORA_SVC:
-            self.svc_label = d.dc.make_constant(svc, name=PANDORA_SVC[svc])
-        if svc == 21:
-            assert isinstance(d, DisN32)
-            self.full_length = self.length + d.make_cnt_string(address + 1)
 
     @override
     def emit(self, address: int, d: Dis) -> list[str]:
@@ -2105,10 +2048,6 @@ class SvcNumCf(CfABC):
         out.append(line)
         return [line]
 
-
-class CntStringCf(StringCf):
-    """CntString Cf class."""
-
     @override
     def update_references(self, address: int, d: "Dis") -> None:
         """Update references for classification.
@@ -2118,41 +2057,23 @@ class CntStringCf(StringCf):
         :param d: disassembler instance
         :type d: Dis
         """
-        msg: str
         super().update_references(address, d)
-        length: int = d.get_byte(address)
-        if length != self.length - 1:
-            msg = f"Invalid CntString length: {length} != {self.length - 1}"
-            raise DisError(msg)
+        svc: int = d.get_byte(address)
+        label: str = d.dc.make_constant(svc, name=PANDORA_SVC.get(svc, f"SVC_{svc}"))
+        self.svc = svc
+        self.svc_label = label
+        self._next_pc = d.sub_callback(label, address + self.length)
 
-    @override
-    def emit(self, address: int, d: Dis) -> list[str]:
-        """Get string lines for classification.
+    def next_pc(self, address: int, d: Dis) -> list[int | None]:
+        """Get list of possible next pc addresses.
 
-        :param address: address
+        :param address: instruction address
         :type address: int
         :param d: disassembler instance
         :type d: Dis
-        :return: list of lines of classification
-        :rtype: list[str]
+        :return: list of next pc addresses
+        :rtype: list[int|None]
         """
-        msg: str
-        out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
-        directive: str | None = d.get_data_directive("string", 1)
-        if directive is None:
-            msg = "Invalid data directive"
-            raise DisError(msg)
-        line: str = emit(directive, d.format_string(b[1:], quote='"'))
-        if d.include_hexdump:
-            bc: list[bytes] = chunk_bytes(b, 8)
-            line = hexdump(address, bc[0]) + " " + line.lstrip()
-            if d.dump_cf:
-                line = f"{line:80}; {self}"
-            out.append(line)
-            out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
-        else:
-            if d.dump_cf:
-                line = f"{line:60}; {self}"
-            out.append(line)
-        return out
+        _ = address
+        _ = d
+        return [self._next_pc]

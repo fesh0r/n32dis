@@ -95,6 +95,8 @@ class Module(N32DisDataABC):
         """Base of module data."""
         self._all_names: set[str] = set()
         """Set of all names in use in module, used for duplicate detection."""
+        self._label_address: dict[str, int] = {}
+        """Dict of label addresses keyed by name, used for label lookup."""
 
     @override
     def __str__(self) -> str:
@@ -196,6 +198,16 @@ class Module(N32DisDataABC):
         if import_.label not in self.imports:
             self.add_name(import_.label)
             self.imports[import_.label] = import_
+
+    def add_label_address(self, name: str, address: int) -> None:
+        """Add label to label_address.
+
+        :param name: label name
+        :type name: str
+        :param address: label address
+        :type address: int
+        """
+        self._label_address[name] = address
 
     @property
     @override
@@ -311,6 +323,23 @@ class Module(N32DisDataABC):
         offset: int
         area, offset = self.area_address(address)
         return area.make_label(offset, name=name, code_label=code_label)
+
+    @override
+    def get_label_address(self, address: int | str) -> int:
+        """Get address for label or address.
+
+        :param address: address or label
+        :type address: int|str
+        :return: address
+        :rtype: int
+        """
+        msg: str
+        if isinstance(address, int):
+            return address
+        if address not in self._label_address:
+            msg = f"Invalid label: {address!r}"
+            raise AOFError(msg)
+        return self._label_address[address]
 
     @override
     def make_constant(self, value: int, *, name: str | None = None) -> str:
@@ -1043,7 +1072,7 @@ class Area:
         """Dict of relocs in area, keyed by offset."""
         self.labels: dict[int, list[str]] = defaultdict(list)
         """Dict of lists of labels in area, keyed by offset."""
-        self._label_names: dict[str, int] = {}
+        self._label_offset: dict[str, int] = {}
         """Dict of label offsets keyed by name, used for duplicate check."""
         self._base: int | None = None
         """Base address of area."""
@@ -1176,14 +1205,15 @@ class Area:
         if name == "":
             msg = "Empty name for label"
             raise AOFError(msg)
-        old_offset: int | None = self._label_names.get(name)
+        old_offset: int | None = self._label_offset.get(name)
         if old_offset is not None and old_offset != offset:
             msg = f"Duplicate label name: {name!r}"
             raise AOFError(msg)
         if name not in self.labels[offset]:
             self._m.add_name(name)
-            self._label_names[name] = offset
+            self._label_offset[name] = offset
             self.labels[offset].append(name)
+            self._m.add_label_address(name, self.address(offset))
         return name
 
     def label_name(self, offset: int, *, code_label: bool = False) -> str:
