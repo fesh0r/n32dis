@@ -1480,6 +1480,22 @@ class GenOperand(Operand):
     def __hash__(self) -> int:
         return hash((type(self), self.size, self.value))
 
+    @override
+    def update_references(self, address: int, d: "Dis") -> None:
+        """Update references for operands.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        super().update_references(address, d)
+        if not self.is_jump_target and self.type == OperandType.DATA:
+            assert isinstance(d, DisN32)
+            target: int | None = self.target(address, d)
+            if target is not None and d.dc.address_valid(target):
+                d.make_gen_data(self.size, target)
+
 
 class RegGenOperand(GenOperand):
     """Register Gen Operand class."""
@@ -1582,7 +1598,8 @@ class MemRelGenOperand(GenOperand):
         :type t: OperandType, optional
         """
         assert 0 <= value <= 2
-        super().__init__(size, value, t=t)
+        _ = t
+        super().__init__(size, value)
         self.offset1: int = offset1
         self.offset2: int = offset2
 
@@ -1613,6 +1630,15 @@ class MemRelGenOperand(GenOperand):
     @override
     def __hash__(self) -> int:
         return hash((type(self), self.size, self.value, self.offset1, self.offset2))
+
+    @override
+    def set_type(self, t: OperandType) -> None:
+        """Set operand data type.
+
+        :param t: operand data type
+        :type t: OperandType
+        """
+        super().set_type(OperandType.OTHER)
 
 
 class SBRelGenOperand(MemRelGenOperand):
@@ -1819,22 +1845,6 @@ class ExtGenOperand(GenOperand):
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
 
-    @override
-    def update_references(self, address: int, d: "Dis") -> None:
-        """Update references for operands.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: Dis
-        """
-        super().update_references(address, d)
-        if self.type == OperandType.DATA:
-            assert isinstance(d, DisN32)
-            target: int | None = self.target(address, d)
-            if target is not None and d.dc.address_valid(target):
-                d.make_gen_data(self.size, target)
-
 
 class TOSGenOperand(GenOperand):
     """TOS Gen Operand class."""
@@ -1955,22 +1965,6 @@ class SBGenOperand(MemGenOperand):
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
 
-    @override
-    def update_references(self, address: int, d: "Dis") -> None:
-        """Update references for operands.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: Dis
-        """
-        super().update_references(address, d)
-        if self.type == OperandType.DATA:
-            assert isinstance(d, DisN32)
-            target: int | None = self.target(address, d)
-            if target is not None and d.dc.address_valid(target):
-                d.make_gen_data(self.size, target)
-
 
 class PCGenOperand(MemGenOperand):
     """PC Gen Operand class."""
@@ -2025,22 +2019,6 @@ class PCGenOperand(MemGenOperand):
             return label
         return f":{target:X}"
 
-    @override
-    def update_references(self, address: int, d: "Dis") -> None:
-        """Update references for operands.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: Dis
-        """
-        super().update_references(address, d)
-        if not self.is_jump_target and self.type == OperandType.DATA:
-            assert isinstance(d, DisN32)
-            target: int | None = self.target(address, d)
-            if target is not None and d.dc.address_valid(target):
-                d.make_gen_data(self.size, target)
-
 
 class IndexGenOperand(GenOperand):
     """Indexed Gen Operand class."""
@@ -2063,7 +2041,8 @@ class IndexGenOperand(GenOperand):
         """
         assert 0 <= value <= 7
         assert scale in _INDEXSCALE_STR
-        super().__init__(size, value, t=t)
+        _ = t
+        super().__init__(size, value)
         self.scale: str = scale
         self.operand: GenOperand = operand
 
@@ -2112,8 +2091,8 @@ class IndexGenOperand(GenOperand):
         :param t: operand data type
         :type t: OperandType
         """
-        super().set_type(t)
-        self.operand.set_type(t)
+        super().set_type(OperandType.OTHER)
+        self.operand.set_type(OperandType.OTHER)
 
     @override
     def emit(self, address: int, d: Dis) -> str:
