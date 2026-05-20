@@ -18,6 +18,7 @@ from .callbacks import noreturn_sub, pstring_sub
 from .data_n32 import PANDORA_SVC, SYMBOL_NORETURN, SYMBOL_PSTRING
 from .dis import (
     CfABC,
+    CfError,
     CondJumpOpcode,
     Dis,
     DisDataABC,
@@ -102,6 +103,10 @@ _ASM_DATA: dict[str, dict[int, str]] = {
         1: "DCB",
         2: "DCW",
         4: "DCD",
+    },
+    "float": {
+        4: "DCF",
+        8: "DCL",
     },
     "uninit": {
         1: "ALLOCB",
@@ -1125,6 +1130,37 @@ class DisN32(Dis):
         msg = f"f19 opcode: {op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
 
+    def make_gen_data(self, size: str, address: int | str, count: int = 1) -> None:
+        """Make a data classification based on gen operand size.
+
+        :param size: operand size
+        :type size: str
+        :param address: address
+        :type address: int|str
+        :param count: count
+        :type count: int, optional
+        """
+        msg: str
+        # print(f"??? 0x{address:04X}: {size}x{count}")
+        if size not in _REG_SIZE:
+            msg = f"Invalid size: {size!r}"
+            raise DisError(msg)
+        try:
+            if size == "B":
+                self.make_byte(address, count)
+            elif size == "W":
+                self.make_word(address, count)
+            elif size == "D":
+                self.make_dword(address, count)
+            elif size == "Q":
+                self.make_dword(address, count * 2)
+            elif size == "F":
+                self.make_float(address, count)
+            elif size == "L":
+                self.make_double(address, count)
+        except CfError as exc:
+            print(f"!!! 0x{address:04X}: {exc.__class__.__name__}: {exc}")
+
 
 class QuickOperand(Operand):
     """Quick Operand class."""
@@ -1698,6 +1734,21 @@ class ExtGenOperand(GenOperand):
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
 
+    @override
+    def update_references(self, address: int, d: "Dis") -> None:
+        """Update references for operands.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        super().update_references(address, d)
+        assert isinstance(d, DisN32)
+        target: int | None = self.target(address, d)
+        if target is not None:
+            d.make_gen_data(self.size, target)
+
 
 class TOSGenOperand(GenOperand):
     """TOS Gen Operand class."""
@@ -1812,6 +1863,21 @@ class SBGenOperand(MemGenOperand):
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
 
+    @override
+    def update_references(self, address: int, d: "Dis") -> None:
+        """Update references for operands.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        super().update_references(address, d)
+        assert isinstance(d, DisN32)
+        target: int | None = self.target(address, d)
+        if target is not None:
+            d.make_gen_data(self.size, target)
+
 
 class PCGenOperand(MemGenOperand):
     """PC Gen Operand class."""
@@ -1864,6 +1930,22 @@ class PCGenOperand(MemGenOperand):
             return label
         return f":{target:X}"
 
+    @override
+    def update_references(self, address: int, d: "Dis") -> None:
+        """Update references for operands.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        super().update_references(address, d)
+        if not self.is_jump_target:
+            assert isinstance(d, DisN32)
+            target: int | None = self.target(address, d)
+            if target is not None:
+                d.make_gen_data(self.size, target)
+
 
 class IndexGenOperand(GenOperand):
     """Indexed Gen Operand class."""
@@ -1910,6 +1992,16 @@ class IndexGenOperand(GenOperand):
     @override
     def __hash__(self) -> int:
         return hash((type(self), self.size, self.value, self.scale, self.operand))
+
+    @override
+    def set_jump_target(self, *, is_jump_target: bool = True) -> None:
+        """Set if this operand is a jump target.
+
+        :param is_jump_target: is this a jump target
+        :type is_jump_target: bool
+        """
+        super().set_jump_target(is_jump_target=is_jump_target)
+        self.operand.set_jump_target(is_jump_target=is_jump_target)
 
     @override
     def emit(self, address: int, d: Dis) -> str:

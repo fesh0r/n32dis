@@ -4,7 +4,7 @@ import enum
 from abc import ABC, abstractmethod
 from typing import Protocol, override
 
-from n32dis.util import chunk_bytes, emit, hexdump
+from n32dis.util import chunk_bytes, emit, float_from_bytes, hexdump
 
 INSIDE_A_CLASSIFICATION: int = 0
 
@@ -489,7 +489,7 @@ class Dis:
                         self.entry_points.append(next_pc)
                 except (DisError, CfError) as exc:
                     # skip on bad opcode or already classified
-                    print(f"!!! 0x{address:04x}: {exc.__class__.__name__}: {exc}")
+                    print(f"!!! 0x{address:04X}: {exc.__class__.__name__}: {exc}")
         self._traced = True
 
     def fixups(self) -> None:
@@ -744,12 +744,12 @@ class Dis:
         :type count: int, optional
         """
         address = self.dc.get_label_address(address)
-        length: int = count * 4
+        length: int = count * 8
         is_init: bool = self.is_all_init(address, length)
         if is_init:
             self.add_classification(address, DoubleCf(length))
         else:
-            self.add_classification(address, DWordUninitCf(length * 2))
+            self.add_classification(address, DWordUninitCf(length))
 
     def make_string(self, address: int | str, length: int) -> int:
         """Make a string classification.
@@ -879,7 +879,8 @@ class Dis:
         if self.is_classified(address, c.length):
             old_c: CfABC | int | None = self.get_classification(address)
             if c == old_c:
-                print(f"!!! 0x{address:04X}: Duplicate classification {old_c!r}")
+                return
+            if isinstance(c, DataCf) and isinstance(old_c, RelocCf) and c.width == old_c.width:
                 return
             c_list: list[str] = []
             for i in range(c.length):
@@ -1532,6 +1533,35 @@ class DWordCf(DataCf):
 
 class BaseFloatCf(DataCf):
     """Base of Float Cf classes."""
+
+    @override
+    def emit(self, address: int, d: Dis) -> list[str]:
+        """Get string lines for classification.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        msg: str
+        out: list[str] = []
+        directive: str | None = d.get_data_directive("float", self.width)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
+        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), 8)):
+            vals: list[float] = [float_from_bytes(v) for v in chunk_bytes(b, self.width)]
+            line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
+            if d.include_hexdump:
+                line = hexdump(address + i * 8, b) + " " + line.lstrip()
+                if i == 0 and d.dump_cf:
+                    line = f"{line:80}; {self}"
+            elif i == 0 and d.dump_cf:
+                line = f"{line:60}; {self}"
+            out.append(line)
+        return out
 
 
 class FloatCf(BaseFloatCf):
