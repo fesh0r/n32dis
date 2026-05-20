@@ -40,6 +40,14 @@ class MemTypeFlag(enum.IntFlag, boundary=enum.STRICT):
     RELOC = enum.auto()
 
 
+class OperandType(enum.Enum):
+    """Operand type enum."""
+
+    OTHER = enum.auto()
+    ADDRESS = enum.auto()
+    DATA = enum.auto()
+
+
 class DisError(Exception):
     """General exception."""
 
@@ -1013,20 +1021,24 @@ class Dis:
 class Operand:
     """Base Operand class."""
 
-    def __init__(self, value: int) -> None:
+    def __init__(self, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise Operand class.
 
         :param value: operand value
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         self.value: int = value
         """Operand value."""
+        self.type: OperandType = t
+        """Operand data type."""
         self.is_jump_target: bool = False
         """Is this operand a jump target."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(value={self.value})"
+        return f"{self._c}(value={self.value},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1051,6 +1063,14 @@ class Operand:
         :type is_jump_target: bool
         """
         self.is_jump_target = is_jump_target
+
+    def set_type(self, t: OperandType) -> None:
+        """Set operand data type.
+
+        :param t: operand data type
+        :type t: OperandType
+        """
+        self.type = t
 
     def target(self, address: int, d: Dis) -> int | None:
         """Return target address of operand.

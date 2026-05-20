@@ -27,6 +27,7 @@ from .dis import (
     JumpOpcode,
     Opcode,
     Operand,
+    OperandType,
     ProcessorType,
     StopOpcode,
     UndError,
@@ -519,6 +520,7 @@ class DisN32(Dis):
         inst: str = ""
         s: str = _INT_STR[op_int]
         gen: list[GenOperand] = self._gen([GenMode(op_gen1, s)])
+        gen[0].set_type(OperandType.DATA)
         operands: list[Operand] = []
         match opcode:
             case 0:
@@ -567,15 +569,18 @@ class DisN32(Dis):
         inst: str = ""
         s: str = _INT_STR[op_int]
         gen: list[GenOperand] = self._gen([GenMode(op_gen1, s)])
+        gen[0].set_type(OperandType.DATA)
         operands: list[Operand] = [gen[0]]
         match opcode:
             case 0x0:
                 inst = "CXPD"
+                gen[0].set_type(OperandType.ADDRESS)
                 return CxpdOpcode(self.offset, inst, operands, target_operand=0)
             case 0x2:
                 inst = f"BICPSR{s}"
             case 0x4:
                 inst = "JUMP"
+                gen[0].set_type(OperandType.ADDRESS)
                 return JumpOpcode(self.offset, inst, operands, target_operand=0)
             case 0x6:
                 inst = f"BISPSR{s}"
@@ -583,9 +588,11 @@ class DisN32(Dis):
                 inst = f"ADJSP{s}"
             case 0xC:
                 inst = "JSR"
+                gen[0].set_type(OperandType.ADDRESS)
                 return CondJumpOpcode(self.offset, inst, operands, target_operand=0)
             case 0xE:
                 inst = f"CASE{s}"
+                gen[0].set_type(OperandType.OTHER)
                 return CaseOpcode(self.offset, inst, operands, target_operand=0)
             case _:
                 raise UndError(op8, self.pc)
@@ -608,6 +615,8 @@ class DisN32(Dis):
         inst: str = ""
         s: str = _INT_STR[op_int]
         gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s)])
+        gen[0].set_type(OperandType.DATA)
+        gen[1].set_type(OperandType.DATA)
         operands: list[Operand] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
@@ -626,12 +635,14 @@ class DisN32(Dis):
                 inst = f"SUB{s}"
             case 0x9:
                 inst = "ADDR"
+                gen[0].set_type(OperandType.ADDRESS)
             case 0xA:
                 inst = f"AND{s}"
             case 0xC:
                 inst = f"SUBC{s}"
             case 0xD:
                 inst = f"TBIT{s}"
+                gen[1].set_type(OperandType.OTHER)
             case 0xE:
                 inst = f"XOR{s}"
             case _:
@@ -711,6 +722,8 @@ class DisN32(Dis):
         if opcode in {0x0, 0x1, 0x5}:
             s1 = "B"
         gen: list[GenOperand] = self._gen([GenMode(op_gen1, s1), GenMode(op_gen2, s)])
+        gen[0].set_type(OperandType.DATA)
+        gen[1].set_type(OperandType.DATA)
         operands: list[Operand] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
@@ -719,14 +732,18 @@ class DisN32(Dis):
                 inst = f"ASH{s}"
             case 0x2:
                 inst = f"CBIT{s}"
+                gen[1].set_type(OperandType.OTHER)
             case 0x3:
                 inst = f"CBITI{s}"
+                gen[1].set_type(OperandType.OTHER)
             case 0x5:
                 inst = f"LSH{s}"
             case 0x6:
                 inst = f"SBIT{s}"
+                gen[1].set_type(OperandType.OTHER)
             case 0x7:
                 inst = f"SBITI{s}"
+                gen[1].set_type(OperandType.OTHER)
             case 0x8:
                 inst = f"NEG{s}"
             case 0x9:
@@ -739,6 +756,7 @@ class DisN32(Dis):
                 inst = f"COM{s}"
             case 0xE:
                 inst = f"IBIT{s}"
+                gen[1].set_type(OperandType.OTHER)
             case 0xF:
                 inst = f"ADDP{s}"
             case _:
@@ -782,26 +800,34 @@ class DisN32(Dis):
         elif opcode in {0x9, 0xB}:
             s2 = _DBLREG[s]
         gen: list[GenOperand] = self._gen([GenMode(op_gen1, s1), GenMode(op_gen2, s2)])
+        gen[0].set_type(OperandType.DATA)
+        gen[1].set_type(OperandType.DATA)
         operands: list[Operand] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
                 op_imp1 = self._disp()
                 inst = f"MOVM{s}"
                 operands.append(Operand(op_imp1 // _REG_SIZE[s] + 1))
+                gen[0].set_type(OperandType.ADDRESS)
+                gen[1].set_type(OperandType.ADDRESS)
             case 0x1:
                 op_imp1 = self._disp()
                 inst = f"CMPM{s}"
                 operands.append(Operand(op_imp1 // _REG_SIZE[s] + 1))
+                gen[0].set_type(OperandType.ADDRESS)
+                gen[1].set_type(OperandType.ADDRESS)
             case 0x2:
                 op_imp1 = self.fetch_byte()
                 inst = f"INSS{s}"
                 operands.append(Operand(op_imp1 >> 5))
                 operands.append(Operand(op_imp1 & 0b11111 + 1))
+                gen[1].set_type(OperandType.OTHER)
             case 0x3:
                 op_imp1 = self.fetch_byte()
                 inst = f"EXTS{s}"
                 operands.append(Operand(op_imp1 >> 5))
                 operands.append(Operand(op_imp1 & 0b11111 + 1))
+                gen[0].set_type(OperandType.OTHER)
             case 0x4:
                 inst = f"MOVX{s1}{s2}"
             case 0x5:
@@ -859,22 +885,28 @@ class DisN32(Dis):
         elif opcode == 0x5:
             s2 = "B"
         gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s2)])
+        gen[0].set_type(OperandType.DATA)
+        gen[1].set_type(OperandType.DATA)
         operands: list[Operand] = []
         match opcode:
             case 0x0:
                 op_imp1 = self._disp()
                 inst = f"EXT{s}"
                 operands = [RegOperand(op_reg), gen[0], gen[1], Operand(op_imp1)]
+                gen[0].set_type(OperandType.OTHER)
             case 0x1:
                 inst = "CVTP"
                 operands = [RegOperand(op_reg), gen[0], gen[1]]
+                gen[0].set_type(OperandType.ADDRESS)
             case 0x2:
                 op_imp1 = self._disp()
                 inst = f"INS{s}"
                 operands = [RegOperand(op_reg), gen[0], gen[1], Operand(op_imp1)]
+                gen[1].set_type(OperandType.OTHER)
             case 0x3:
                 inst = f"CHECK{s}"
                 operands = [RegOperand(op_reg), gen[0], gen[1]]
+                gen[0].set_type(OperandType.ADDRESS)
             case 0x4:
                 inst = f"INDEX{s}"
                 operands = [RegOperand(op_reg), gen[0], gen[1]]
@@ -887,6 +919,8 @@ class DisN32(Dis):
                 else:
                     inst = f"MOVSU{s}"
                 operands = [gen[0], gen[1]]
+                gen[0].set_type(OperandType.ADDRESS)
+                gen[0].set_type(OperandType.ADDRESS)
             case _:
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
@@ -934,34 +968,48 @@ class DisN32(Dis):
             case 0x0:
                 gen = self._gen([GenMode(op_gen1, si), GenMode(op_gen2, sf)])
                 inst = f"MOV{si}{sf}"
+                gen[0].set_type(OperandType.DATA)
+                gen[1].set_type(OperandType.DATA)
                 operands = [gen[0], gen[1]]
             case 0x1:
                 gen = self._gen([GenMode(op_gen1, "D"), GenMode(op_gen2, "D")])
                 inst = "LFSR"
+                gen[0].set_type(OperandType.DATA)
                 operands = [gen[0]]
             case 0x2:
                 gen = self._gen([GenMode(op_gen1, "L"), GenMode(op_gen2, "F")])
                 inst = "MOVLF"
+                gen[0].set_type(OperandType.DATA)
+                gen[1].set_type(OperandType.DATA)
                 operands = [gen[0], gen[1]]
             case 0x3:
                 gen = self._gen([GenMode(op_gen1, "F"), GenMode(op_gen2, "L")])
                 inst = "MOVFL"
+                gen[0].set_type(OperandType.DATA)
+                gen[1].set_type(OperandType.DATA)
                 operands = [gen[0], gen[1]]
             case 0x4:
                 gen = self._gen([GenMode(op_gen1, sf), GenMode(op_gen2, si)])
                 inst = f"ROUND{sf}{si}"
+                gen[0].set_type(OperandType.DATA)
+                gen[1].set_type(OperandType.DATA)
                 operands = [gen[0], gen[1]]
             case 0x5:
                 gen = self._gen([GenMode(op_gen1, sf), GenMode(op_gen2, si)])
                 inst = f"TRUNC{sf}{si}"
+                gen[0].set_type(OperandType.DATA)
+                gen[1].set_type(OperandType.DATA)
                 operands = [gen[0], gen[1]]
             case 0x6:
                 gen = self._gen([GenMode(op_gen1, "D"), GenMode(op_gen2, "D")])
                 inst = "SFSR"
+                gen[1].set_type(OperandType.DATA)
                 operands = [gen[1]]
             case 0x7:
                 gen = self._gen([GenMode(op_gen1, sf), GenMode(op_gen2, si)])
                 inst = f"FLOOR{sf}{si}"
+                gen[0].set_type(OperandType.DATA)
+                gen[1].set_type(OperandType.DATA)
                 operands = [gen[0], gen[1]]
             case _:
                 raise UndError(op8, self.pc)
@@ -999,6 +1047,8 @@ class DisN32(Dis):
         inst: str = ""
         s: str = _FLT_STR[op_flt]
         gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s)])
+        gen[0].set_type(OperandType.DATA)
+        gen[1].set_type(OperandType.DATA)
         operands: list[Operand] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
@@ -1074,15 +1124,19 @@ class DisN32(Dis):
         match opcode:
             case 0x0:
                 inst = "RDVAL"
+                gen[0].set_type(OperandType.ADDRESS)
                 operands = [gen[0]]
             case 0x1:
                 inst = "WRVAL"
+                gen[0].set_type(OperandType.ADDRESS)
                 operands = [gen[0]]
             case 0x2:
                 inst = "LMR"
+                gen[0].set_type(OperandType.DATA)
                 operands = [MMURegOperand(op_short), gen[0]]
             case 0x3:
                 inst = "SMR"
+                gen[0].set_type(OperandType.DATA)
                 operands = [MMURegOperand(op_short), gen[0]]
             case _:
                 raise UndError(op8, self.pc)
@@ -1250,14 +1304,16 @@ class PCDispOperand(Operand):
 class RegListOperand(Operand):
     """RegList Operand class."""
 
-    def __init__(self, value: int) -> None:
+    def __init__(self, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise RegListOperand.
 
         :param value: reglist
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert 0x00 <= value <= 0xFF
-        super().__init__(value)
+        super().__init__(value, t=t)
 
     @override
     def __str__(self) -> str:
@@ -1277,14 +1333,16 @@ class RegListROperand(RegListOperand):
 class ProcRegOperand(Operand):
     """ProcReg Operand class."""
 
-    def __init__(self, value: int) -> None:
+    def __init__(self, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise ProcRegOperand.
 
         :param value: procreg
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert value in _PROCREG_STR
-        super().__init__(value)
+        super().__init__(value, t=t)
 
     @override
     def __str__(self) -> str:
@@ -1294,14 +1352,16 @@ class ProcRegOperand(Operand):
 class StrOperand(Operand):
     """Str Operand class."""
 
-    def __init__(self, value: int) -> None:
+    def __init__(self, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise StrOperand.
 
         :param value: str operand
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert 0b0000 <= value <= 0b1111
-        super().__init__(value)
+        super().__init__(value, t=t)
 
     @override
     def __str__(self) -> str:
@@ -1320,14 +1380,16 @@ class StrOperand(Operand):
 class CfgListOperand(Operand):
     """CfgList Operand class."""
 
-    def __init__(self, value: int) -> None:
+    def __init__(self, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise CfgListOperand.
 
         :param value: cfglist
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert 0b0000 <= value <= 0b1111
-        super().__init__(value)
+        super().__init__(value, t=t)
 
     @override
     def __str__(self) -> str:
@@ -1346,14 +1408,16 @@ class CfgListOperand(Operand):
 class RegOperand(Operand):
     """Register Operand class."""
 
-    def __init__(self, value: int) -> None:
+    def __init__(self, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise RegOperand.
 
         :param value: register
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert 0 <= value <= 7
-        super().__init__(value)
+        super().__init__(value, t=t)
 
     @override
     def __str__(self) -> str:
@@ -1363,14 +1427,16 @@ class RegOperand(Operand):
 class MMURegOperand(Operand):
     """MMUReg Operand class."""
 
-    def __init__(self, value: int) -> None:
+    def __init__(self, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise MMURegOperand.
 
         :param value: mmureg
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert value in _MMUREG_STR
-        super().__init__(value)
+        super().__init__(value, t=t)
 
     @override
     def __str__(self) -> str:
@@ -1380,21 +1446,23 @@ class MMURegOperand(Operand):
 class GenOperand(Operand):
     """Gen Operand class."""
 
-    def __init__(self, size: str, value: int) -> None:
+    def __init__(self, size: str, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise GenOperand.
 
         :param size: gen size
         :type size: str
         :param value: operand value
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert size in _REG_SIZE
-        super().__init__(value)
+        super().__init__(value, t=t)
         self.size: str = size
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value})"
+        return f"{self._c}(size={self.size!r},value={self.value},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1416,16 +1484,18 @@ class GenOperand(Operand):
 class RegGenOperand(GenOperand):
     """Register Gen Operand class."""
 
-    def __init__(self, size: str, value: int) -> None:
+    def __init__(self, size: str, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise RegGenOperand.
 
         :param size: gen size
         :type size: str
         :param value: register
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert 0 <= value <= 7
-        super().__init__(size, value)
+        super().__init__(size, value, t=t)
 
     @override
     def __str__(self) -> str:
@@ -1435,16 +1505,18 @@ class RegGenOperand(GenOperand):
 class RegFGenOperand(RegGenOperand):
     """Float Register Gen Operand class."""
 
-    def __init__(self, size: str, value: int) -> None:
+    def __init__(self, size: str, value: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise RegFGenOperand.
 
         :param size: gen size
         :type size: str
         :param value: register
         :type value: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert size in {"F", "L"}
-        super().__init__(size, value)
+        super().__init__(size, value, t=t)
 
     @override
     def __str__(self) -> str:
@@ -1454,7 +1526,7 @@ class RegFGenOperand(RegGenOperand):
 class RegRelGenOperand(RegGenOperand):
     """Register Relative Gen Operand class."""
 
-    def __init__(self, size: str, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise RegRelGenOperand.
 
         :param size: gen size
@@ -1463,13 +1535,15 @@ class RegRelGenOperand(RegGenOperand):
         :type value: int
         :param offset: relative offset
         :type offset: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
-        super().__init__(size, value)
+        super().__init__(size, value, t=t)
         self.offset: int = offset
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1491,7 +1565,9 @@ class RegRelGenOperand(RegGenOperand):
 class MemRelGenOperand(GenOperand):
     """Memory Relative Gen Operand class."""
 
-    def __init__(self, size: str, value: int, offset1: int, offset2: int) -> None:
+    def __init__(
+        self, size: str, value: int, offset1: int, offset2: int, *, t: OperandType = OperandType.OTHER
+    ) -> None:
         """Initialise MemRelGenOperand.
 
         :param size: gen size
@@ -1502,15 +1578,20 @@ class MemRelGenOperand(GenOperand):
         :type offset1: int
         :param offset2: offset 2
         :type offset2: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert 0 <= value <= 2
-        super().__init__(size, value)
+        super().__init__(size, value, t=t)
         self.offset1: int = offset1
         self.offset2: int = offset2
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},offset1={self.offset1},offset2={self.offset2})"
+        return (
+            f"{self._c}(size={self.size!r},value={self.value},"
+            f"offset1={self.offset1},offset2={self.offset2},t={self.type})"
+        )
 
     @override
     def __str__(self) -> str:
@@ -1537,8 +1618,8 @@ class MemRelGenOperand(GenOperand):
 class SBRelGenOperand(MemRelGenOperand):
     """SB Relative Gen Operand class."""
 
-    def __init__(self, size: str, offset1: int, offset2: int) -> None:
-        """Initialise MemRelGenOperand.
+    def __init__(self, size: str, offset1: int, offset2: int, *, t: OperandType = OperandType.OTHER) -> None:
+        """Initialise SBRelGenOperand.
 
         :param size: gen size
         :type size: str
@@ -1546,12 +1627,14 @@ class SBRelGenOperand(MemRelGenOperand):
         :type offset1: int
         :param offset2: offset 2
         :type offset2: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
-        super().__init__(size, 2, offset1, offset2)
+        super().__init__(size, 2, offset1, offset2, t=t)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},offset1={self.offset1},offset2={self.offset2})"
+        return f"{self._c}(size={self.size!r},offset1={self.offset1},offset2={self.offset2},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1667,7 +1750,7 @@ class AbsGenOperand(GenOperand):
 class ExtGenOperand(GenOperand):
     """External Gen Operand class."""
 
-    def __init__(self, size: str, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise ExtGenOperand.
 
         :param size: gen size
@@ -1676,13 +1759,15 @@ class ExtGenOperand(GenOperand):
         :type value: int
         :param offset: offset from link entry
         :type offset: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
-        super().__init__(size, value)
+        super().__init__(size, value, t=t)
         self.offset: int = offset
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1744,26 +1829,29 @@ class ExtGenOperand(GenOperand):
         :type d: Dis
         """
         super().update_references(address, d)
-        assert isinstance(d, DisN32)
-        target: int | None = self.target(address, d)
-        if target is not None:
-            d.make_gen_data(self.size, target)
+        if self.type == OperandType.DATA:
+            assert isinstance(d, DisN32)
+            target: int | None = self.target(address, d)
+            if target is not None and d.dc.address_valid(target):
+                d.make_gen_data(self.size, target)
 
 
 class TOSGenOperand(GenOperand):
     """TOS Gen Operand class."""
 
-    def __init__(self, size: str) -> None:
+    def __init__(self, size: str, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise TOSGenOperand.
 
         :param size: gen size
         :type size: str
+        :param t: operand data type
+        :type t: OperandType, optional
         """
-        super().__init__(size, 0)
+        super().__init__(size, 0, t=t)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r})"
+        return f"{self._c}(size={self.size!r},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1773,7 +1861,7 @@ class TOSGenOperand(GenOperand):
 class MemGenOperand(GenOperand):
     """Memory Gen Operand class."""
 
-    def __init__(self, size: str, value: int, offset: int) -> None:
+    def __init__(self, size: str, value: int, offset: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise MemGenOperand.
 
         :param size: gen size
@@ -1782,14 +1870,16 @@ class MemGenOperand(GenOperand):
         :type value: int
         :param offset: offset
         :type offset: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert 0 <= value <= 3
-        super().__init__(size, value)
+        super().__init__(size, value, t=t)
         self.offset: int = offset
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset})"
+        return f"{self._c}(size={self.size!r},value={self.value},offset={self.offset},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1811,19 +1901,21 @@ class MemGenOperand(GenOperand):
 class SBGenOperand(MemGenOperand):
     """SB Gen Operand class."""
 
-    def __init__(self, size: str, offset: int) -> None:
+    def __init__(self, size: str, offset: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise PCGenOperand.
 
         :param size: gen size
         :type size: str
         :param offset: offset
         :type offset: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
-        super().__init__(size, 2, offset)
+        super().__init__(size, 2, offset, t=t)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},offset={self.offset})"
+        return f"{self._c}(size={self.size!r},offset={self.offset},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1873,28 +1965,31 @@ class SBGenOperand(MemGenOperand):
         :type d: Dis
         """
         super().update_references(address, d)
-        assert isinstance(d, DisN32)
-        target: int | None = self.target(address, d)
-        if target is not None:
-            d.make_gen_data(self.size, target)
+        if self.type == OperandType.DATA:
+            assert isinstance(d, DisN32)
+            target: int | None = self.target(address, d)
+            if target is not None and d.dc.address_valid(target):
+                d.make_gen_data(self.size, target)
 
 
 class PCGenOperand(MemGenOperand):
     """PC Gen Operand class."""
 
-    def __init__(self, size: str, offset: int) -> None:
+    def __init__(self, size: str, offset: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise PCGenOperand.
 
         :param size: gen size
         :type size: str
         :param offset: offset
         :type offset: int
+        :param t: operand data type
+        :type t: OperandType, optional
         """
-        super().__init__(size, 3, offset)
+        super().__init__(size, 3, offset, t=t)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},offset={self.offset})"
+        return f"{self._c}(size={self.size!r},offset={self.offset},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1940,17 +2035,19 @@ class PCGenOperand(MemGenOperand):
         :type d: Dis
         """
         super().update_references(address, d)
-        if not self.is_jump_target:
+        if not self.is_jump_target and self.type == OperandType.DATA:
             assert isinstance(d, DisN32)
             target: int | None = self.target(address, d)
-            if target is not None:
+            if target is not None and d.dc.address_valid(target):
                 d.make_gen_data(self.size, target)
 
 
 class IndexGenOperand(GenOperand):
     """Indexed Gen Operand class."""
 
-    def __init__(self, size: str, value: int, scale: str, operand: GenOperand) -> None:
+    def __init__(
+        self, size: str, value: int, scale: str, operand: GenOperand, *, t: OperandType = OperandType.OTHER
+    ) -> None:
         """Initialise IndexGenOperand.
 
         :param size: gen size
@@ -1961,16 +2058,21 @@ class IndexGenOperand(GenOperand):
         :type scale: str
         :param operand: base operand
         :type operand: GenOperand
+        :param t: operand data type
+        :type t: OperandType, optional
         """
         assert 0 <= value <= 7
         assert scale in _INDEXSCALE_STR
-        super().__init__(size, value)
+        super().__init__(size, value, t=t)
         self.scale: str = scale
         self.operand: GenOperand = operand
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(size={self.size!r},value={self.value},scale={self.scale!r},operand={self.operand!r})"
+        return (
+            f"{self._c}(size={self.size!r},value={self.value},"
+            f"scale={self.scale!r},operand={self.operand!r},t={self.type})"
+        )
 
     @override
     def __str__(self) -> str:
@@ -2002,6 +2104,16 @@ class IndexGenOperand(GenOperand):
         """
         super().set_jump_target(is_jump_target=is_jump_target)
         self.operand.set_jump_target(is_jump_target=is_jump_target)
+
+    @override
+    def set_type(self, t: OperandType) -> None:
+        """Set operand data type.
+
+        :param t: operand data type
+        :type t: OperandType
+        """
+        super().set_type(t)
+        self.operand.set_type(t)
 
     @override
     def emit(self, address: int, d: Dis) -> str:
