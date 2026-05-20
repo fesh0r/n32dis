@@ -1364,6 +1364,18 @@ class GenOperand(Operand):
     def __str__(self) -> str:
         return f"gen{self.size}({self.value})"
 
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, GenOperand):
+            return NotImplemented
+        return (self.size, self.value) == (value.size, value.value)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.size, self.value))
+
 
 class RegGenOperand(GenOperand):
     """Register Gen Operand class."""
@@ -1427,6 +1439,18 @@ class RegRelGenOperand(RegGenOperand):
     def __str__(self) -> str:
         return f"{self.offset}(R{self.value})"
 
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, RegRelGenOperand):
+            return NotImplemented
+        return (self.size, self.value, self.offset) == (value.size, value.value, value.offset)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.size, self.value, self.offset))
+
 
 class MemRelGenOperand(GenOperand):
     """Memory Relative Gen Operand class."""
@@ -1455,6 +1479,23 @@ class MemRelGenOperand(GenOperand):
     @override
     def __str__(self) -> str:
         return f"{self.offset2}({self.offset1}({_GENPR_STR[self.value]}))"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, MemRelGenOperand):
+            return NotImplemented
+        return (self.size, self.value, self.offset1, self.offset2) == (
+            value.size,
+            value.value,
+            value.offset1,
+            value.offset2,
+        )
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.size, self.value, self.offset1, self.offset2))
 
 
 class SBRelGenOperand(MemRelGenOperand):
@@ -1612,6 +1653,18 @@ class ExtGenOperand(GenOperand):
         return f"EXT({self.value}){_short_off_sign(self.offset)}"
 
     @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, ExtGenOperand):
+            return NotImplemented
+        return (self.size, self.value, self.offset) == (value.size, value.value, value.offset)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.size, self.value, self.offset))
+
+    @override
     def target(self, address: int, d: Dis) -> int | None:
         """Return target address of operand.
 
@@ -1690,6 +1743,18 @@ class MemGenOperand(GenOperand):
     @override
     def __str__(self) -> str:
         return f"{self.offset}({_GENPR_STR[self.value]})"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, MemGenOperand):
+            return NotImplemented
+        return (self.size, self.value, self.offset) == (value.size, value.value, value.offset)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.size, self.value, self.offset))
 
 
 class SBGenOperand(MemGenOperand):
@@ -1828,6 +1893,23 @@ class IndexGenOperand(GenOperand):
     @override
     def __str__(self) -> str:
         return f"{self.operand!s}[R{self.value}:{self.scale}]"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, IndexGenOperand):
+            return NotImplemented
+        return (self.size, self.value, self.scale, self.operand) == (
+            value.size,
+            value.value,
+            value.scale,
+            value.operand,
+        )
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.size, self.value, self.scale, self.operand))
 
     @override
     def emit(self, address: int, d: Dis) -> str:

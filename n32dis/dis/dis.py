@@ -679,18 +679,13 @@ class Dis:
         :param count: count
         :type count: int, optional
         """
-        try:
-            address = self.dc.get_label_address(address)
-            length: int = count
-            is_init: bool = self.is_all_init(address, length)
-            if is_init:
-                self.add_classification(address, ByteCf(length))
-            else:
-                self.add_classification(address, ByteUninitCf(length))
-        except DisDataError as exc:
-            print(f"!!! {address}: {exc.__class__.__name__}: {exc}")
-        except CfError as exc:
-            print(f"!!! 0x{address:04X}: {exc.__class__.__name__}: {exc}")
+        address = self.dc.get_label_address(address)
+        length: int = count
+        is_init: bool = self.is_all_init(address, length)
+        if is_init:
+            self.add_classification(address, ByteCf(length))
+        else:
+            self.add_classification(address, ByteUninitCf(length))
 
     def make_word(self, address: int | str, count: int = 1) -> None:
         """Make a word classification.
@@ -748,18 +743,13 @@ class Dis:
         :param count: count
         :type count: int, optional
         """
-        try:
-            address = self.dc.get_label_address(address)
-            length: int = count * 4
-            is_init: bool = self.is_all_init(address, length)
-            if is_init:
-                self.add_classification(address, DoubleCf(length))
-            else:
-                self.add_classification(address, DWordUninitCf(length * 2))
-        except DisDataError as exc:
-            print(f"!!! {address}: {exc.__class__.__name__}: {exc}")
-        except CfError as exc:
-            print(f"!!! 0x{address:04X}: {exc.__class__.__name__}: {exc}")
+        address = self.dc.get_label_address(address)
+        length: int = count * 4
+        is_init: bool = self.is_all_init(address, length)
+        if is_init:
+            self.add_classification(address, DoubleCf(length))
+        else:
+            self.add_classification(address, DWordUninitCf(length * 2))
 
     def make_string(self, address: int | str, length: int) -> int:
         """Make a string classification.
@@ -887,9 +877,13 @@ class Dis:
         """
         msg: str
         if self.is_classified(address, c.length):
+            old_c: CfABC | int | None = self.get_classification(address)
+            if c == old_c:
+                print(f"!!! 0x{address:04X}: Duplicate classification {old_c!r}")
+                return
             c_list: list[str] = []
             for i in range(c.length):
-                old_c: CfABC | int | None = self.get_classification(address + i)
+                old_c = self.get_classification(address + i)
                 if old_c is None:
                     c_list.append("")
                 elif old_c == INSIDE_A_CLASSIFICATION:
@@ -1037,6 +1031,18 @@ class Operand:
     def __str__(self) -> str:
         return f"{self.value}"
 
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, Operand):
+            return NotImplemented
+        return self.value == value.value
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.value))
+
     def set_jump_target(self, *, is_jump_target: bool = True) -> None:
         """Set if this operand is a jump target.
 
@@ -1123,6 +1129,18 @@ class Opcode(CfABC):
     def __str__(self) -> str:
         operands: str = ",".join(str(i) for i in self.operands)
         return f"{self.inst} {operands}".strip()
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, Opcode):
+            return NotImplemented
+        return (self.inst, tuple(self.operands), self._length) == (value.inst, tuple(value.operands), value._length)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.inst, tuple(self.operands), self._length))
 
     @property
     @override
@@ -1243,6 +1261,23 @@ class JumpOpcode(Opcode):
             f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r},"
             f"target_operand={self.target_operand!r})"
         )
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, JumpOpcode):
+            return NotImplemented
+        return (self.inst, tuple(self.operands), self.target_operand, self._length) == (
+            value.inst,
+            tuple(value.operands),
+            value.target_operand,
+            value._length,
+        )
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.inst, tuple(self.operands), self.target_operand, self._length))
 
     @property
     @override
@@ -1395,6 +1430,18 @@ class DataCf(CfABC):
     def __repr__(self) -> str:
         return f"{self._c}(length={self._length},width={self.width})"
 
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, DataCf):
+            return NotImplemented
+        return (self.width, self._length) == (value.width, value._length)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.width, self._length))
+
     @property
     @override
     def length(self) -> int:
@@ -1534,6 +1581,18 @@ class StringCf(CfABC):
     @override
     def __repr__(self) -> str:
         return f"{self._c}(length={self._length})"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, StringCf):
+            return NotImplemented
+        return self._length == value._length
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self._length))
 
     @property
     @override
@@ -1736,6 +1795,18 @@ class RelocCf(CfABC):
     @override
     def __str__(self) -> str:
         return f"{self._c} {self.reloc}"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, RelocCf):
+            return NotImplemented
+        return (self.width, self.reloc) == (value.width, value.reloc)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.width, self.reloc))
 
     @property
     @override
