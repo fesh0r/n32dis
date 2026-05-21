@@ -163,40 +163,48 @@ class Module(N32DisDataABC):
         """
         return name in self._all_names
 
-    def add_name(self, name: str) -> None:
+    def add_name(self, name: str, *, force: bool = False) -> None:
         """Add name to use list.
 
         :param name: name to add
         :type name: str
+        :param force: allow already exists
+        :type force: bool, optional
         """
         msg: str
         if name in self._all_names:
+            if force:
+                return
             msg = f"Duplicate name: {name!r}"
             raise AOFError(msg)
         self._all_names.add(name)
 
-    def add_constant(self, constant: "BaseConstant | None") -> None:
+    def add_constant(self, constant: "BaseConstant | None", *, force: bool = False) -> None:
         """Add constant to module.
 
         :param constant: constant class to add
         :type constant: BaseConstant
+        :param force: allow already exists
+        :type force: bool, optional
         """
         if constant is None:
             return
         if constant.label not in self.constants:
-            self.add_name(constant.label)
+            self.add_name(constant.label, force=force)
             self.constants[constant.label] = constant
 
-    def add_import(self, import_: "Import | None") -> None:
+    def add_import(self, import_: "Import | None", *, force: bool = False) -> None:
         """Add import to module.
 
         :param import_: import class to add
         :type import_: Import
+        :param force: allow already exists
+        :type force: bool, optional
         """
         if import_ is None:
             return
         if import_.label not in self.imports:
-            self.add_name(import_.label)
+            self.add_name(import_.label, force=force)
             self.imports[import_.label] = import_
 
     def add_label_address(self, name: str, address: int) -> None:
@@ -325,35 +333,66 @@ class Module(N32DisDataABC):
         return area.make_label(offset, name=name, code_label=code_label)
 
     @override
-    def get_label_address(self, address: int | str) -> int:
+    def get_label_address(self, label: int | str, *, name: str | None = None) -> int:
         """Get address for label or address.
 
-        :param address: address or label
-        :type address: int|str
+        If no label exists for address and name is provided will create one.
+
+        :param label: address or label
+        :type label: int|str
+        :param name: new label name
+        :type name: str, optional
         :return: address
         :rtype: int
         """
         msg: str
-        if isinstance(address, int):
-            return address
-        if address not in self._label_address:
-            msg = f"Invalid label: {address!r}"
-            raise AOFError(msg)
-        return self._label_address[address]
+        address: int
+        if isinstance(label, str):
+            if label not in self._label_address:
+                msg = f"Invalid label: {label!r}"
+                raise AOFError(msg)
+            address = self._label_address[label]
+        else:
+            address = label
+        if name is not None:
+            _ = self.make_label(address, name=name)
+        return address
 
     @override
-    def make_constant(self, value: int, *, name: str | None = None) -> str:
+    def make_constant(self, value: int, *, name: str | None = None, force: bool = False) -> str:
         """Make a constant with given value.
 
         :param value: constant value
         :type value: int
         :param name: constant name or None to generate name
         :type name: str, optional
+        :param force: force creation of constant
+        :type force: bool, optional
         :return: new constant
         :rtype: str
         """
         constant: BaseConstant = ValueConstant(value, label=name)
-        self.add_constant(constant)
+        self.add_constant(constant, force=force)
+        return constant.label
+
+    @override
+    def make_offset(self, base: str, offset: int, *, name: str | None = None, force: bool = False) -> str:
+        """Make a offset constant with given value.
+
+        :param base: constant base
+        :type base: str
+        :param offset: constant offset
+        :type offset: int
+        :param name: constant name or None to generate name
+        :type name: str, optional
+        :param force: force creation of constant
+        :type force: bool, optional
+        :return: new constant
+        :rtype: str
+        """
+        _ = self.get_label_address(base)
+        constant: BaseConstant = OffsetConstant(offset, base=base, label=name)
+        self.add_constant(constant, force=force)
         return constant.label
 
     @override
@@ -1565,6 +1604,53 @@ class ValueConstant(BaseConstant):
         :rtype: str
         """
         return emit("EQU", str(self.offset), self.label)
+
+
+class OffsetConstant(BaseConstant):
+    """OffsetConstant class."""
+
+    def __init__(self, offset: int, *, base: str, label: str | None = None) -> None:
+        """Initialise new :class:`OffsetConstant`.
+
+        :param offset: constant offset/value
+        :type offset: int
+        :param base: constant base
+        :type base: str
+        :param label: constant label
+        :type label: str, optional
+        """
+        super().__init__(offset, label=label)
+        self.base: str = base
+        """Constant base."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(offset={self.offset},base={self.base!r},label={self._label!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} offset:{self.offset} base:{self.base!r} label:{self.label!r}"
+
+    @property
+    @override
+    def label(self) -> str:
+        """Get label for Constant.
+
+        :return: label
+        :rtype: str
+        """
+        if self._label:
+            return self._label
+        return f"off_{self.base}{offset_label(self.offset, include_zero=True)}"
+
+    @override
+    def emit(self) -> str:
+        """Emit string for constant.
+
+        :return: constant line
+        :rtype: str
+        """
+        return emit("EQU", f"{self.base}{offset_sign(self.offset)}", self.label)
 
 
 class ImportOffsetConstant(BaseConstant):

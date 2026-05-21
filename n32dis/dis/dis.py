@@ -2,11 +2,12 @@
 
 import enum
 from abc import ABC, abstractmethod
+from collections import defaultdict
 from typing import Protocol, override
 
-from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, hexdump
+from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, hexdump, is_printable
 
-INSIDE_A_CLASSIFICATION: int = 0
+INSIDE_CF: int = 0
 
 
 class SubCB(Protocol):
@@ -205,24 +206,47 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def get_label_address(self, address: int | str) -> int:
+    def get_label_address(self, label: int | str, *, name: str | None = None) -> int:
         """Get address for label or address.
 
-        :param address: address or label
-        :type address: int|str
+        If no label exists for address and name is provided will create one.
+
+        :param label: address or label
+        :type label: int|str
+        :param name: new label name
+        :type name: str, optional
         :return: address
         :rtype: int
         """
         ...
 
     @abstractmethod
-    def make_constant(self, value: int, *, name: str | None = None) -> str:
+    def make_constant(self, value: int, *, name: str | None = None, force: bool = False) -> str:
         """Make a constant with given value.
 
         :param value: constant value
         :type value: int
         :param name: constant name or None to generate name
         :type name: str, optional
+        :param force: force creation of constant
+        :type force: bool, optional
+        :return: new constant
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def make_offset(self, base: str, offset: int, *, name: str | None = None, force: bool = False) -> str:
+        """Make a offset constant with given value.
+
+        :param base: constant base
+        :type base: str
+        :param offset: constant offset
+        :type offset: int
+        :param name: constant name or None to generate name
+        :type name: str, optional
+        :param force: force creation of constant
+        :type force: bool, optional
         :return: new constant
         :rtype: str
         """
@@ -447,6 +471,8 @@ class Dis:
         """Set of processed entry points."""
         self._sub_callbacks: dict[str, SubCB] = {}
         """Dict of callbacks for subroutines."""
+        self.notes: dict[int, list[str]] = defaultdict(list)
+        """Dict of notes per address."""
 
     def dis(self) -> str:
         """Do full disassembly.
@@ -456,6 +482,8 @@ class Dis:
         """
         self.fixups()
         self.trace()
+        self.classify_strings()
+        self.add_interior_labels()
         self.classify_uninit()
         self.classify_remaining()
 
@@ -474,7 +502,7 @@ class Dis:
                 self.traced_entry_points.add(address)
                 try:
                     o: Opcode = self.disassemble_single(address)
-                    self.add_classification(address, o)
+                    self.add_cf(address, o)
                     new_entry_points: list[int | None] = o.next_pc(address, self)
                     next_pc: int | None = new_entry_points.pop(0)
                     for a in new_entry_points:
@@ -484,14 +512,77 @@ class Dis:
                         self.entry_points.append(next_pc)
                 except (DisError, CfError) as exc:
                     # stop on bad opcode or already classified
-                    print(f"!!! 0x{address:04X}: {cn(exc)}: {exc}")
+                    self.notes[address].append(f"{cn(exc)}: {exc}")
         self._traced = True
 
     def fixups(self) -> None:
         """Do fixups."""
         for address, reloc in self.dc.get_relocs().items():
             if reloc.width == 4:
-                self.add_classification(address, DWordRelocCf(reloc))
+                self.add_cf(address, DWordRelocCf(reloc))
+
+    def classify_strings(self, *, allow_cstring: bool = True, allow_pstring: bool = True) -> None:
+        """Classify strings.
+
+        :param allow_cstring: check for cstring
+        :type allow_cstring: bool, optional
+        :param allow_pstring: check for pstring
+        :type allow_pstring: bool, optional
+        """
+        address: int = self.dc.base
+        end_address: int = address + self.dc.length
+        while address < end_address:
+            c: int = 0
+            ca: int = address + c
+            cb: int = self.dc.get_byte(ca)
+            while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
+                c += 1
+                ca = address + c
+                if self._cf_check(ca):
+                    cb = self.dc.get_byte(ca)
+                if self.dc.has_label(ca):
+                    break
+            if c >= 4:
+                is_cstring: bool = False
+                if allow_cstring and cb == 0 and not self.dc.has_label(ca) and self._cf_check(ca):
+                    # cstring
+                    c += 1
+                    is_cstring = True
+                is_pstring: bool = False
+                if allow_pstring:
+                    ca = address - 1
+                    if self._cf_check(ca):
+                        cb = self.dc.get_byte(ca)
+                        if cb == c:
+                            is_pstring = True
+
+                if is_pstring:
+                    address += self.make_pstring(address - 1) - 1
+                elif is_cstring:
+                    address += self.make_cstring(address)
+                else:
+                    address += self.make_string(address, c)
+            else:
+                address += 1
+
+    def add_interior_labels(self) -> None:
+        """Add labels/constants for all labels inside another classification."""
+        address: int = self.dc.base
+        end_address: int = address + self.dc.length
+        while address < end_address:
+            c: CfABC | int | None = self.get_cf(address)
+            if not isinstance(c, CfABC):
+                address += 1
+                continue
+            if c.length > 1:
+                for i in range(1, c.length):
+                    all_labels: list[str] = self.dc.get_all_labels(address + i)
+                    if all_labels:
+                        label: str = self.dc.make_label(address)
+                        for l in all_labels:
+                            self.notes[address + i].append(f"Interior label {l!r}")
+                            _ = self.dc.make_offset(label, i, name=l, force=True)
+            address += c.length
 
     def classify_uninit(self) -> None:
         """Classify uninited bytes."""
@@ -499,16 +590,23 @@ class Dis:
         end_address: int = address + self.dc.length
         while address < end_address:
             c: int = 0
-            while (
-                (address + c) < end_address
-                and not self.is_classified(address + c)
-                and MemTypeFlag.INIT not in self.dc.get_memtype(address + c)
-            ):
+            ca: int = address + c
+            while self._cf_check(ca, is_init=False):
                 c += 1
-                if self.dc.has_label(address + c):
+                ca = address + c
+                if self.dc.has_label(ca):
                     break
             if c:
-                self.add_classification(address, ByteUninitCf(c))
+                cf: CfABC
+                if self.is_code(address):
+                    cf = ByteUninitCf(c)
+                elif c % 4 == 0:
+                    cf = DWordUninitCf(c)
+                elif c % 2 == 0:
+                    cf = WordUninitCf(c)
+                else:
+                    cf = ByteUninitCf(c)
+                self.add_cf(address, cf)
                 address += c
             else:
                 address += 1
@@ -519,15 +617,33 @@ class Dis:
         end_address: int = address + self.dc.length
         while address < end_address:
             c: int = 0
-            while (address + c) < end_address and not self.is_classified(address + c):
+            ca: int = address + c
+            while self._cf_check(ca):
                 c += 1
-                if self.dc.has_label(address + c):
+                ca = address + c
+                if self.dc.has_label(ca):
                     break
             if c:
-                self.add_classification(address, ByteCf(c))
+                cf: CfABC
+                if self.is_code(address):
+                    cf = ByteCf(c)
+                elif c % 4 == 0:
+                    cf = DWordCf(c)
+                elif c % 2 == 0:
+                    cf = WordCf(c)
+                else:
+                    cf = ByteCf(c)
+                self.add_cf(address, cf)
                 address += c
             else:
                 address += 1
+
+    def _cf_check(self, address: int, *, is_init: bool = True) -> bool:
+        return (
+            self.dc.base <= address < self.dc.base + self.dc.length
+            and not self.has_cf(address)
+            and self.is_init(address) == is_init
+        )
 
     def emit(self) -> str:
         """Emit disassembly for all bytes."""
@@ -538,7 +654,7 @@ class Dis:
         out.extend(self.dc.header_lines(debug=self.dump_cf))
         was_data: bool = False
         while address < end_address:
-            c: CfABC | int | None = self.get_classification(address)
+            c: CfABC | int | None = self.get_cf(address)
             if not isinstance(c, CfABC):
                 msg = f"Unclassified address: 0x{address:04X}"
                 raise DisError(msg)
@@ -553,20 +669,36 @@ class Dis:
             out.extend(self.dc.mid_lines(address, debug=self.dump_cf))
             out.extend(c.emit(address, self))
             out.extend(self.dc.post_lines(address, debug=self.dump_cf))
+            if address in self.notes:
+                out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
             if c.length > 1:
-                for i in range(address + 1, address + c.length):
-                    if self.dc.pre_lines(i, debug=self.dump_cf):
-                        msg = f"Got pre_lines for inside address: 0x{address:04X}"
+                for a in range(address + 1, address + c.length):
+                    if a in self.notes:
+                        out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
+                    if self.dc.pre_lines(a, debug=self.dump_cf):
+                        msg = f"Got pre_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
-                    if self.dc.mid_lines(i, debug=self.dump_cf):
-                        msg = f"Got mid_lines for inside address: 0x{address:04X}"
+                    if self.dc.mid_lines(a, debug=self.dump_cf):
+                        msg = f"Got mid_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
-                    if self.dc.post_lines(i, debug=self.dump_cf):
-                        msg = f"Got post_lines for inside address: 0x{address:04X}"
+                    if self.dc.post_lines(a, debug=self.dump_cf):
+                        msg = f"Got post_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
-                    out.extend(f"; {x}=0x{i:04X}" for x in self.dc.get_all_labels(i))
             address += c.length
         out.extend(self.dc.footer_lines(debug=self.dump_cf))
+        out.append("")
+        result: str = "\n".join(out)
+        return result
+
+    def get_notes(self) -> str:
+        """Get string of all notes.
+
+        :return: all notes
+        :rtype: str
+        """
+        out: list[str] = []
+        for a in sorted(self.notes.keys()):
+            out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
         result: str = "\n".join(out)
         return result
 
@@ -576,7 +708,7 @@ class Dis:
         :param address: address
         :type address: int
         """
-        c: CfABC | int | None = self.get_classification(address)
+        c: CfABC | int | None = self.get_cf(address)
         if not isinstance(c, CfABC):
             return
         c.update_references(address, self)
@@ -611,7 +743,7 @@ class Dis:
         cur_string: str = quote
         c: int
         for i, c in enumerate(b):
-            if (is_pstring and i == 0) or c < 32 or c > 126:
+            if (is_pstring and i == 0) or not is_printable(c):
                 if in_string:
                     in_string = False
                     cur_string += quote
@@ -639,17 +771,17 @@ class Dis:
         _ = pc
         raise NotImplementedError
 
-    def add_entry(self, address: int, name: str | None = None) -> None:
+    def add_entry(self, address: int, *, name: str | None = None) -> None:
         """Add entry point.
 
         :param address: entry address
         :type address: int
         :param name: entry name
-        :type name: str|None
+        :type name: str, optional
         """
         msg: str
         if not self.dc.address_valid(address):
-            msg = f"Entry point outside data: {address:4X}"
+            msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.entry_points.append(address)
         _ = self.dc.make_label(address, name=name, code_label=True)
@@ -662,145 +794,185 @@ class Dis:
         """
         msg: str
         if not self.dc.address_valid(address):
-            msg = f"Nonentry point outside data: {address:4X}"
+            msg = f"Nonentry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.traced_entry_points.add(address)
 
-    def make_byte(self, address: int | str, count: int = 1) -> None:
+    def make_byte(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
         """Make a byte classification.
 
         :param address: address
         :type address: int|str
         :param count: count
         :type count: int, optional
+        :param name: label name
+        :type name: str, optional
+        :return: length of classification
+        :rtype: int
         """
-        address = self.dc.get_label_address(address)
+        address = self.dc.get_label_address(address, name=name)
         length: int = count
         is_init: bool = self.is_all_init(address, length)
         if is_init:
-            self.add_classification(address, ByteCf(length))
+            self.add_cf(address, ByteCf(length))
         else:
-            self.add_classification(address, ByteUninitCf(length))
+            self.add_cf(address, ByteUninitCf(length))
+        return length
 
-    def make_word(self, address: int | str, count: int = 1) -> None:
+    def make_word(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
         """Make a word classification.
 
         :param address: address
         :type address: int|str
         :param count: count
         :type count: int, optional
+        :param name: label name
+        :type name: str, optional
+        :return: length of classification
+        :rtype: int
         """
-        address = self.dc.get_label_address(address)
+        address = self.dc.get_label_address(address, name=name)
         length: int = count * 2
         is_init: bool = self.is_all_init(address, length)
         if is_init:
-            self.add_classification(address, WordCf(length))
+            self.add_cf(address, WordCf(length))
         else:
-            self.add_classification(address, WordUninitCf(length))
+            self.add_cf(address, WordUninitCf(length))
+        return length
 
-    def make_dword(self, address: int | str, count: int = 1) -> None:
+    def make_dword(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
         """Make a dword classification.
 
         :param address: address
         :type address: int|str
         :param count: count
         :type count: int, optional
+        :param name: label name
+        :type name: str, optional
+        :return: length of classification
+        :rtype: int
         """
-        address = self.dc.get_label_address(address)
+        address = self.dc.get_label_address(address, name=name)
         length: int = count * 4
         is_init: bool = self.is_all_init(address, length)
         if is_init:
-            self.add_classification(address, DWordCf(length))
+            self.add_cf(address, DWordCf(length))
         else:
-            self.add_classification(address, DWordUninitCf(length))
+            self.add_cf(address, DWordUninitCf(length))
+        return length
 
-    def make_float(self, address: int | str, count: int = 1) -> None:
+    def make_float(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
         """Make a float classification.
 
         :param address: address
         :type address: int|str
         :param count: count
         :type count: int, optional
+        :param name: label name
+        :type name: str, optional
+        :return: length of classification
+        :rtype: int
         """
-        address = self.dc.get_label_address(address)
+        address = self.dc.get_label_address(address, name=name)
         length: int = count * 4
         is_init: bool = self.is_all_init(address, length)
         if is_init:
-            self.add_classification(address, FloatCf(length))
+            self.add_cf(address, FloatCf(length))
         else:
-            self.add_classification(address, DWordUninitCf(length))
+            self.add_cf(address, FloatUninitCf(length))
+        return length
 
-    def make_double(self, address: int | str, count: int = 1) -> None:
+    def make_double(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
         """Make a double classification.
 
         :param address: address
         :type address: int|str
         :param count: count
         :type count: int, optional
+        :param name: label name
+        :type name: str, optional
+        :return: length of classification
+        :rtype: int
         """
-        address = self.dc.get_label_address(address)
+        address = self.dc.get_label_address(address, name=name)
         length: int = count * 8
         is_init: bool = self.is_all_init(address, length)
         if is_init:
-            self.add_classification(address, DoubleCf(length))
+            self.add_cf(address, DoubleCf(length))
         else:
-            self.add_classification(address, DWordUninitCf(length))
+            self.add_cf(address, DoubleUninitCf(length))
+        return length
 
-    def make_string(self, address: int | str, length: int) -> int:
+    def make_string(self, address: int | str, length: int, *, name: str | None = None) -> int:
         """Make a string classification.
 
         :param address: address of string
         :type address: int|str
         :param length: length of string
         :type length: int
+        :param name: label name
+        :type name: str, optional
         :return: length of classification
         :rtype: int
         """
         msg: str
-        address = self.dc.get_label_address(address)
+        address = self.dc.get_label_address(address, name=name)
+        if length < 1:
+            msg = f"String empty: 0x{address:04X}"
+            raise CfError(msg)
         if not self.is_all_init(address, length):
             msg = f"String has UNINIT: 0x{address:04X}:0x{address + length:04X}"
             raise CfError(msg)
-        self.add_classification(address, StringCf(length))
+        self.add_cf(address, StringCf(length))
         return length
 
-    def make_pstring(self, address: int | str) -> int:
+    def make_pstring(self, address: int | str, *, name: str | None = None) -> int:
         """Make a pascal string classification.
 
         :param address: address of string
         :type address: int|str
+        :param name: label name
+        :type name: str, optional
         :return: length of classification
         :rtype: int
         """
         msg: str
-        address = self.dc.get_label_address(address)
+        address = self.dc.get_label_address(address, name=name)
         length: int = self.get_byte(address)
-        if not self.is_all_init(address + 1, length):
-            msg = f"PString has UNINIT: 0x{address + 1:04X}:0x{address + 1 + length:04X}"
+        if length < 1:
+            msg = f"PString empty: 0x{address:04X}"
             raise CfError(msg)
-        self.add_classification(address, PStringCf(length + 1))
+        if not self.is_all_init(address, length + 1):
+            msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length + 1:04X}"
+            raise CfError(msg)
+        self.add_cf(address, PStringCf(length + 1))
         return length + 1
 
-    def make_cstring(self, address: int | str) -> int:
+    def make_cstring(self, address: int | str, *, name: str | None = None) -> int:
         """Make a c string classification.
 
         :param address: address of string
         :type address: int|str
+        :param name: label name
+        :type name: str, optional
         :return: length of classification
         :rtype: int
         """
         msg: str
-        address = self.dc.get_label_address(address)
+        address = self.dc.get_label_address(address, name=name)
         length: int = 0
         while True:
             cur_char: int = self.get_byte(address + length)
             length += 1
             if cur_char == 0:
                 break
-        if not self.is_all_init(address + 1, length):
+        if length < 2:
+            msg = f"CString empty: 0x{address:04X}"
+            raise CfError(msg)
+        if not self.is_all_init(address, length):
             msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
             raise CfError(msg)
-        self.add_classification(address, StringCf(length))
+        self.add_cf(address, StringCf(length))
         return length
 
     def get_byte(self, address: int) -> int:
@@ -815,7 +987,7 @@ class Dis:
         try:
             val: int = self.dc.get_byte(address)
         except IndexError as exc:
-            msg = f"Address outside memory: 0x{address:04X}"
+            msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg) from exc
         return val
 
@@ -833,10 +1005,10 @@ class Dis:
         try:
             val: bytes = self.dc.get_bytes(address, count)
         except IndexError as exc:
-            msg = f"Address outside memory: 0x{address:04X}:0x{address + count:04X}"
+            msg = f"Outside memory: 0x{address:04X}:0x{address + count:04X}"
             raise MemError(msg) from exc
         if len(val) < count:
-            msg = f"Address outside memory: 0x{address:04X}:{address + count:04X}"
+            msg = f"Outside memory: 0x{address:04X}:{address + count:04X}"
             raise MemError(msg)
         return val
 
@@ -862,7 +1034,7 @@ class Dis:
         self.offset += count
         return val
 
-    def add_classification(self, address: int, c: CfABC) -> None:
+    def add_cf(self, address: int, c: CfABC) -> None:
         """Add classification to given address.
 
         :param address: address of classification
@@ -871,29 +1043,48 @@ class Dis:
         :type c: CfABC
         """
         msg: str
-        if self.is_classified(address, c.length):
-            old_c: CfABC | int | None = self.get_classification(address)
-            if c == old_c:
-                return
-            if isinstance(c, DataCf) and isinstance(old_c, RelocCf) and c.width == old_c.width:
-                return
+        if self.has_cf(address, c.length):
+            old_c: CfABC | int | None = self.get_cf(address)
+            if isinstance(old_c, CfABC):
+                if c == old_c:
+                    # duplicate classification, ignore
+                    return
+                if self.change_cf(address, c, old_c):
+                    return
             c_list: list[str] = []
             for i in range(c.length):
-                old_c = self.get_classification(address + i)
+                old_c = self.get_cf(address + i)
                 if old_c is None:
                     c_list.append("")
-                elif old_c == INSIDE_A_CLASSIFICATION:
+                elif old_c == INSIDE_CF:
                     c_list.append("I")
                 else:
-                    c_list.append(cn(old_c))
-            msg = f"Address already classified: 0x{address:04X}:0x{address + c.length:04X} {c_list}"
+                    c_list.append(str(old_c))
+            msg = f"Already classified: 0x{address:04X} {c_list} {c}"
             raise CfError(msg)
-        self.set_classification(address, c)
+        self.set_cf(address, c)
         for i in range(1, c.length):
-            self.set_classification(address + i, INSIDE_A_CLASSIFICATION)
+            self.set_cf(address + i, INSIDE_CF)
         c.update_references(address, self)
 
-    def get_classification(self, address: int) -> CfABC | int | None:
+    def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
+        """Change Cf if able.
+
+        :param address: address of classification
+        :type address: int
+        :param c: new Cf
+        :type c: CfABC
+        :parm old_c: old Cf
+        :type old_c: CfABC
+        :return: Cf changed succesfully
+        :rtype: bool
+        """
+        _ = address
+        _ = c
+        _ = old_c
+        return False
+
+    def get_cf(self, address: int) -> CfABC | int | None:
         """Get classification of given address.
 
         :param address: address of classification
@@ -906,11 +1097,11 @@ class Dis:
             offset: int = self.dc.data_offset(address)
             val: CfABC | int | None = self.cf[offset]
         except IndexError as exc:
-            msg = f"Address outside memory: 0x{address:04X}"
+            msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg) from exc
         return val
 
-    def set_classification(self, address: int, c: CfABC | int) -> None:
+    def set_cf(self, address: int, c: CfABC | int) -> None:
         """Set classification of given address.
 
         :param address: address of classification
@@ -919,7 +1110,7 @@ class Dis:
         :type c: CfABC|int
         """
         msg: str
-        if isinstance(c, int) and c != INSIDE_A_CLASSIFICATION:
+        if isinstance(c, int) and c != INSIDE_CF:
             assert isinstance(c, int)
             msg = f"Invalid classification: {c}"
             raise CfError(msg)
@@ -927,10 +1118,10 @@ class Dis:
             offset: int = self.dc.data_offset(address)
             self.cf[offset] = c
         except IndexError as exc:
-            msg = f"Address outside memory: 0x{address:04X}"
+            msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg) from exc
 
-    def is_classified(self, address: int, count: int = 1) -> bool:
+    def has_cf(self, address: int, count: int = 1) -> bool:
         """Check if any addresses in range are classified.
 
         :param address: start address
@@ -943,12 +1134,40 @@ class Dis:
         try:
             offset: int = self.dc.data_offset(address)
         except IndexError as exc:
-            msg = f"Address outside memory: 0x{address:04X}"
+            msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg) from exc
         if count <= 0:
             msg = f"Bad count: {count}"
             raise MemError(msg)
         return any(x is not None for x in self.cf[offset : offset + count])
+
+    def is_init(self, address: int) -> bool:
+        """Check if address is init or noninit.
+
+        :param address: address
+        :type address: int
+        :return: is init
+        :rtype: bool
+        """
+        try:
+            return MemTypeFlag.INIT in self.dc.get_memtype(address)
+        except IndexError as exc:
+            msg = f"Outside memory: 0x{address:04X}"
+            raise MemError(msg) from exc
+
+    def is_code(self, address: int) -> bool:
+        """Check if address is code or data.
+
+        :param address: address
+        :type address: int
+        :return: is code
+        :rtype: bool
+        """
+        try:
+            return MemTypeFlag.CODE in self.dc.get_memtype(address)
+        except IndexError as exc:
+            msg = f"Outside memory: 0x{address:04X}"
+            raise MemError(msg) from exc
 
     def is_all_init(self, address: int, count: int) -> bool:
         """Check if all addresses in range are init or noninit.
@@ -965,11 +1184,11 @@ class Dis:
         if count <= 0:
             msg = f"Bad count: {count}"
             raise MemError(msg)
-        inited: list[bool] = [MemTypeFlag.INIT in self.dc.get_memtype(address + i) for i in range(count)]
+        inited: list[bool] = [self.is_init(address + i) for i in range(count)]
         if all(inited):
             return True
         if any(inited):
-            msg = f"Mixed INIT in range: 0x{address:04X}:0x{address + count:04X}"
+            msg = f"Mixed INIT: 0x{address:04X}:0x{address + count:04X}"
             raise CfError(msg)
         return False
 
@@ -1600,6 +1819,10 @@ class StringCf(CfABC):
         :param l: length of string in bytes
         :type l: int
         """
+        msg: str
+        if l == 0:
+            msg = "String empty"
+            raise CfError(msg)
         self._length: int = l
         """Length of classification in bytes."""
 
@@ -1791,6 +2014,38 @@ class DWordUninitCf(UninitCf):
         :type l: int
         """
         super().__init__(l, 4)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self._length})"
+
+
+class FloatUninitCf(DWordUninitCf):
+    """Float Uninit Cf class."""
+
+    def __init__(self, l: int) -> None:
+        """Initialise FloatUninitCf.
+
+        :param l: length of uninited data in bytes
+        :type l: int
+        """
+        super().__init__(l)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self._length})"
+
+
+class DoubleUninitCf(DWordUninitCf):
+    """Double Uninit Cf class."""
+
+    def __init__(self, l: int) -> None:
+        """Initialise DoubleUninitCf.
+
+        :param l: length of uninited data in bytes
+        :type l: int
+        """
+        super().__init__(l)
 
     @override
     def __repr__(self) -> str:

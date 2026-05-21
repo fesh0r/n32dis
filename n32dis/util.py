@@ -103,11 +103,22 @@ def round_up(value: int, multiple: int = 4) -> int:
     return ((value + (multiple - 1)) // multiple) * multiple
 
 
+def is_printable(c: int) -> bool:
+    """Check if character index is printable.
+
+    :param c: character
+    :type c: int
+    :return: is printable
+    :rtype: bool
+    """
+    return 32 <= c <= 126
+
+
 def _make_ascii_trans() -> bytes:
     a: list[int] = list(range(256))
     b: list[int] = []
     for v in range(256):
-        if 32 <= v <= 126:
+        if is_printable(v):
             b.append(v)
         else:
             b.append(0xB7)  # centered dot in iso-8859-1

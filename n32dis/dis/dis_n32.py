@@ -8,6 +8,7 @@ from n32dis.util import (
     emit,
     hexdump,
     int_to_float,
+    is_printable,
     sign_extend4,
     sign_extend7,
     sign_extend14,
@@ -24,6 +25,11 @@ from .dis import (
     Dis,
     DisDataABC,
     DisError,
+    DoubleUninitCf,
+    DWordCf,
+    DWordRelocCf,
+    DWordUninitCf,
+    FloatUninitCf,
     JsrOpcode,
     JumpOpcode,
     Opcode,
@@ -259,7 +265,7 @@ class DisN32(Dis):
         out: list[str] = [quote]
         c: int
         for c in b:
-            if 32 <= c < 127:
+            if is_printable(c):
                 cc: str = chr(c)
                 if cc == quote:
                     out.append(quote + quote)
@@ -271,6 +277,42 @@ class DisN32(Dis):
                 out.append(f"*{c:02X}")
         out.append(quote)
         return "".join(out)
+
+    @override
+    def change_cf(self, address:int, c: CfABC, old_c: CfABC) -> bool:
+        """Change Cf if able.
+
+        :param address: address of classification
+        :type address: int
+        :param c: new Cf
+        :type c: CfABC
+        :parm old_c: old Cf
+        :type old_c: CfABC
+        :return: Cf changed succesfully
+        :rtype: bool
+        """
+        if c.length == 4:
+            if isinstance(c, FloatUninitCf):
+                if isinstance(old_c, DoubleUninitCf) and old_c.length == 8:
+                    # split Uninit Double, this happens with F77 COMPLEX
+                    self.set_cf(address, c)
+                    self.set_cf(address + c.length, c)
+                    msg = f"Split UNINIT Double: 0x{address:04X}"
+                    raise CfError(msg)
+                if isinstance(old_c, DWordUninitCf) and old_c.length == 4:
+                    # promote Uninit DWord to Float, this happens with F77 COMPLEX
+                    self.set_cf(address, c)
+                    msg = f"Promote UNINIT DWord to Float: 0x{address:04X}"
+                    raise CfError(msg)
+            elif isinstance(c, DWordUninitCf):
+                if isinstance(old_c, FloatUninitCf) and old_c.length == 4:
+                    # ignore trying to set Uninit Float to Uninit DWord
+                    return True
+            elif isinstance(c, DWordCf):
+                if isinstance(old_c, DWordRelocCf) and old_c.length == 4:
+                    # ignore trying to set Reloc DWord to DWord
+                    return True
+        return False
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:
@@ -1185,36 +1227,34 @@ class DisN32(Dis):
         msg = f"f19 opcode: {op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
 
-    def make_gen_data(self, size: str, address: int | str, count: int = 1) -> None:
+    def make_gen_data(self, size: str, target: int, count: int = 1) -> int:
         """Make a data classification based on gen operand size.
 
         :param size: operand size
         :type size: str
-        :param address: address
-        :type address: int|str
+        :param target: target address
+        :type target: int
         :param count: count
         :type count: int, optional
+        :return: length of classification
+        :rtype: int
         """
         msg: str
         # print(f"??? 0x{address:04X}: {size}x{count}")
-        if size not in _REG_SIZE:
-            msg = f"Invalid size: {size!r}"
-            raise DisError(msg)
-        try:
-            if size == "B":
-                self.make_byte(address, count)
-            elif size == "W":
-                self.make_word(address, count)
-            elif size == "D":
-                self.make_dword(address, count)
-            elif size == "Q":
-                self.make_dword(address, count * 2)
-            elif size == "F":
-                self.make_float(address, count)
-            elif size == "L":
-                self.make_double(address, count)
-        except CfError as exc:
-            print(f"!!! 0x{address:04X}: {cn(exc)}: {exc}")
+        if size == "B":
+            return self.make_byte(target, count)
+        if size == "W":
+            return self.make_word(target, count)
+        if size == "D":
+            return self.make_dword(target, count)
+        if size == "Q":
+            return self.make_dword(target, count * 2)
+        if size == "F":
+            return self.make_float(target, count)
+        if size == "L":
+            return self.make_double(target, count)
+        msg = f"Invalid size: {size!r}"
+        raise DisError(msg)
 
 
 class QuickOperand(Operand):
@@ -1491,11 +1531,14 @@ class GenOperand(Operand):
         :type d: Dis
         """
         super().update_references(address, d)
-        if not self.is_jump_target and self.type == OperandType.DATA:
-            assert isinstance(d, DisN32)
-            target: int | None = self.target(address, d)
-            if target is not None and d.dc.address_valid(target):
-                d.make_gen_data(self.size, target)
+        try:
+            if not self.is_jump_target and self.type == OperandType.DATA:
+                assert isinstance(d, DisN32)
+                target: int | None = self.target(address, d)
+                if target is not None and d.dc.address_valid(target):
+                    _ = d.make_gen_data(self.size, target)
+        except CfError as exc:
+            d.notes[address].append(f"{exc}")
 
 
 class RegGenOperand(GenOperand):
@@ -2187,7 +2230,7 @@ class SvcOpcode(StopOpcode):
         :type d: Dis
         """
         super().update_references(address, d)
-        d.add_classification(address + self.length, SvcNumCf())
+        d.add_cf(address + self.length, SvcNumCf())
 
     @override
     def next_pc(self, address: int, d: Dis) -> list[int | None]:
@@ -2200,7 +2243,7 @@ class SvcOpcode(StopOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        svc_cf: CfABC | int | None = d.get_classification(address + self.length)
+        svc_cf: CfABC | int | None = d.get_cf(address + self.length)
         assert isinstance(svc_cf, SvcNumCf)
         return svc_cf.next_pc(address, d)
 
