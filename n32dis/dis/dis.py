@@ -4,7 +4,7 @@ import enum
 from abc import ABC, abstractmethod
 from typing import Protocol, override
 
-from n32dis.util import chunk_bytes, emit, float_from_bytes, hexdump
+from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, hexdump
 
 INSIDE_A_CLASSIFICATION: int = 0
 
@@ -370,11 +370,7 @@ class CfABC(ABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}()"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self._c} length:{self.length}"
+        return f"{cn(self)}(l={self.length})"
 
     @property
     def is_code(self) -> bool:
@@ -418,15 +414,6 @@ class CfABC(ABC):
         """
         _ = address
         _ = d
-
-    @property
-    def _c(self) -> str:
-        """Get class name.
-
-        :return: class name
-        :rtype: str
-        """
-        return self.__class__.__name__
 
 
 class Dis:
@@ -496,8 +483,8 @@ class Dis:
                     if next_pc is not None:
                         self.entry_points.append(next_pc)
                 except (DisError, CfError) as exc:
-                    # skip on bad opcode or already classified
-                    print(f"!!! 0x{address:04X}: {exc.__class__.__name__}: {exc}")
+                    # stop on bad opcode or already classified
+                    print(f"!!! 0x{address:04X}: {cn(exc)}: {exc}")
         self._traced = True
 
     def fixups(self) -> None:
@@ -898,7 +885,7 @@ class Dis:
                 elif old_c == INSIDE_A_CLASSIFICATION:
                     c_list.append("I")
                 else:
-                    c_list.append(old_c.__class__.__name__)
+                    c_list.append(cn(old_c))
             msg = f"Address already classified: 0x{address:04X}:0x{address + c.length:04X} {c_list}"
             raise CfError(msg)
         self.set_classification(address, c)
@@ -1021,15 +1008,15 @@ class Dis:
 class Operand:
     """Base Operand class."""
 
-    def __init__(self, value: int, *, t: OperandType = OperandType.OTHER) -> None:
+    def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise Operand class.
 
-        :param value: operand value
-        :type value: int
+        :param v: operand value
+        :type v: int
         :param t: operand data type
         :type t: OperandType, optional
         """
-        self.value: int = value
+        self.value: int = v
         """Operand value."""
         self.type: OperandType = t
         """Operand data type."""
@@ -1038,7 +1025,7 @@ class Operand:
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(value={self.value},t={self.type})"
+        return f"{cn(self)}(v={self.value},t={self.type})"
 
     @override
     def __str__(self) -> str:
@@ -1112,43 +1099,34 @@ class Operand:
         if target is not None and d.dc.address_valid(target):
             _ = d.dc.make_label(target, code_label=self.is_jump_target)
 
-    @property
-    def _c(self) -> str:
-        """Get class name.
-
-        :return: class name
-        :rtype: str
-        """
-        return self.__class__.__name__
-
 
 class Opcode(CfABC):
     """Base Opcode class."""
 
-    def __init__(self, length: int, inst: str, operands: list[Operand]) -> None:
+    def __init__(self, l: int, i: str, op: list[Operand]) -> None:
         """Initialise Opcode.
 
-        :param length: length of instruction in bytes
-        :type length: int
-        :param inst: instruction
-        :type inst: str
-        :param operands: operands
-        :type operands: list[Operand]
+        :param l: length of instruction in bytes
+        :type l: int
+        :param i: instruction
+        :type i: str
+        :param op: operands
+        :type op: list[Operand]
         """
-        self.inst: str = inst
+        self.inst: str = i
         """String of instruction."""
-        self.operands: list[Operand] = operands
+        self.operands: list[Operand] = op
         """List of instruction operands."""
-        self._length: int = length
+        self._length: int = l
         """Length of classification."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r})"
+        return f"{cn(self)}(l={self._length},i={self.inst!r},op={self.operands!r})"
 
     @override
     def __str__(self) -> str:
-        operands: str = ",".join(str(i) for i in self.operands)
+        operands: str = ", ".join(str(i) for i in self.operands)
         return f"{self.inst} {operands}".strip()
 
     @override
@@ -1252,36 +1230,33 @@ class Opcode(CfABC):
 class JumpOpcode(Opcode):
     """Jump Opcode class."""
 
-    def __init__(self, length: int, inst: str, operands: list[Operand], target_operand: int | None) -> None:
+    def __init__(self, l: int, i: str, op: list[Operand], t: int | None) -> None:
         """Initialise JumpOpcode.
 
-        :param length: length of instruction in bytes
-        :type length: int
-        :param inst: instruction
-        :type inst: str
-        :param operands: operands
-        :type operands: list[Operand]
-        :param target_operand: operand index of jump target
-        :type target_operand: int|None
+        :param l: length of instruction in bytes
+        :type l: int
+        :param i: instruction
+        :type i: str
+        :param op: operands
+        :type op: list[Operand]
+        :param t: operand index of jump target
+        :type t: int|None
         """
         msg: str
-        if target_operand is not None and (target_operand < 0 or target_operand >= len(operands)):
-            msg = f"Invalid target_operand: {target_operand}"
+        if t is not None and (t < 0 or t >= len(op)):
+            msg = f"Invalid target_operand: {t}"
             raise CfError(msg)
-        super().__init__(length, inst, operands)
-        self.target_operand: int | None = target_operand
+        super().__init__(l, i, op)
+        self.target_operand: int | None = t
         """Index of jump target operand."""
-        if target_operand is not None:
-            self.operands[target_operand].set_jump_target()
+        if t is not None:
+            self.operands[t].set_jump_target()
         self._next_pc: int | None = None
         """Next PC."""
 
     @override
     def __repr__(self) -> str:
-        return (
-            f"{self._c}(length={self._length},inst={self.inst!r},operands={self.operands!r},"
-            f"target_operand={self.target_operand!r})"
-        )
+        return f"{cn(self)}(l={self._length},i={self.inst!r},op={self.operands!r},t={self.target_operand!r})"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -1424,32 +1399,32 @@ class StopOpcode(Opcode):
 class DataCf(CfABC):
     """Data Cf base class."""
 
-    def __init__(self, length: int, width: int) -> None:
+    def __init__(self, l: int, w: int) -> None:
         """Initialise DataCf.
 
-        :param length: length of data in bytes
-        :type length: int
-        :param width: width of data element in bytes
-        :type width: int
+        :param l: length of data in bytes
+        :type l: int
+        :param w: width of data element in bytes
+        :type w: int
         """
         msg: str
-        if width not in {1, 2, 4, 8}:
-            msg = f"Invalid data width: {width}"
+        if w not in {1, 2, 4, 8}:
+            msg = f"Invalid data width: {w}"
             raise CfError(msg)
-        if length <= 0:
-            msg = f"Invalid data length: {length}"
+        if l <= 0:
+            msg = f"Invalid data length: {l}"
             raise CfError(msg)
-        if length % width != 0:
-            msg = f"Data length not multiple of width: {length}"
+        if l % w != 0:
+            msg = f"Data length not multiple of width: {l}"
             raise CfError(msg)
-        self.width: int = width
+        self.width: int = w
         """Width of classification element in bytes."""
-        self._length: int = length
+        self._length: int = l
         """Length of classification in bytes."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length},width={self.width})"
+        return f"{cn(self)}(l={self._length},w={self.width})"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -1506,49 +1481,49 @@ class DataCf(CfABC):
 class ByteCf(DataCf):
     """Byte Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise ByteCf.
 
-        :param length: length of data in bytes
-        :type length: int
+        :param l: length of data in bytes
+        :type l: int
         """
-        super().__init__(length, 1)
+        super().__init__(l, 1)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
 
 class WordCf(DataCf):
     """Word Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise WordCf.
 
-        :param length: length of data in bytes
-        :type length: int
+        :param l: length of data in bytes
+        :type l: int
         """
-        super().__init__(length, 2)
+        super().__init__(l, 2)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
 
 class DWordCf(DataCf):
     """DWord Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise DWordCf.
 
-        :param length: length of data in bytes
-        :type length: int
+        :param l: length of data in bytes
+        :type l: int
         """
-        super().__init__(length, 4)
+        super().__init__(l, 4)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
 
 class BaseFloatCf(DataCf):
@@ -1587,50 +1562,50 @@ class BaseFloatCf(DataCf):
 class FloatCf(BaseFloatCf):
     """Float Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise FloatCf.
 
-        :param length: length of data in bytes
-        :type length: int
+        :param l: length of data in bytes
+        :type l: int
         """
-        super().__init__(length, 4)
+        super().__init__(l, 4)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
 
 class DoubleCf(BaseFloatCf):
     """Double Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise DoubleCf.
 
-        :param length: length of data in bytes
-        :type length: int
+        :param l: length of data in bytes
+        :type l: int
         """
-        super().__init__(length, 8)
+        super().__init__(l, 8)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
 
 class StringCf(CfABC):
     """String Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise StringCf.
 
-        :param length: length of string in bytes
-        :type length: int
+        :param l: length of string in bytes
+        :type l: int
         """
-        self._length: int = length
+        self._length: int = l
         """Length of classification in bytes."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -1777,74 +1752,74 @@ class UninitCf(DataCf):
 class ByteUninitCf(UninitCf):
     """Byte Uninit Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise ByteUninitCf.
 
-        :param length: length of uninited data in bytes
-        :type length: int
+        :param l: length of uninited data in bytes
+        :type l: int
         """
-        super().__init__(length, 1)
+        super().__init__(l, 1)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
 
 class WordUninitCf(UninitCf):
     """Word Uninit Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise WordUninitCf.
 
-        :param length: length of uninited data in bytes
-        :type length: int
+        :param l: length of uninited data in bytes
+        :type l: int
         """
-        super().__init__(length, 2)
+        super().__init__(l, 2)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
 
 class DWordUninitCf(UninitCf):
     """DWord Uninit Cf class."""
 
-    def __init__(self, length: int) -> None:
+    def __init__(self, l: int) -> None:
         """Initialise DWordUninitCf.
 
-        :param length: length of uninited data in bytes
-        :type length: int
+        :param l: length of uninited data in bytes
+        :type l: int
         """
-        super().__init__(length, 4)
+        super().__init__(l, 4)
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(length={self._length})"
+        return f"{cn(self)}(l={self._length})"
 
 
 class RelocCf(CfABC):
     """Reloc Cf class."""
 
-    def __init__(self, width: int, reloc: RelocABC) -> None:
+    def __init__(self, w: int, r: RelocABC) -> None:
         """Initialise RelocCf.
 
-        :param width: width of reloc in bytes
-        :type width: int
-        :param reloc: Reloc instance
-        :type reloc: AbsBaseReloc
+        :param w: width of reloc in bytes
+        :type w: int
+        :param r: Reloc instance
+        :type r: RelocABC
         """
-        self.width: int = width
+        self.width: int = w
         """Reloc width in bytes."""
-        self.reloc: RelocABC = reloc
+        self.reloc: RelocABC = r
         """Reloc instance."""
 
     @override
     def __repr__(self) -> str:
-        return f"{self._c}(width={self.width},reloc={self.reloc!r})"
+        return f"{cn(self)}(w={self.width},r={self.reloc!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{self._c} {self.reloc}"
+        return f"{cn(self)} {self.reloc}"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -1893,10 +1868,14 @@ class RelocCf(CfABC):
 class DWordRelocCf(RelocCf):
     """Reloc Cf class."""
 
-    def __init__(self, reloc: RelocABC) -> None:
+    def __init__(self, r: RelocABC) -> None:
         """Initialise RelocCf.
 
-        :param reloc: Reloc instance
-        :type reloc: AbsBaseReloc
+        :param r: Reloc instance
+        :type r: RelocABC
         """
-        super().__init__(4, reloc)
+        super().__init__(4, r)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(r={self.reloc!r})"

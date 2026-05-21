@@ -212,3 +212,12 @@ def float_to_bytes(v: float, width: int) -> bytes:
     if width == 8:
         return _DBL_s.pack(v)
     raise ValueError
+
+
+def cn(o: object) -> str:
+    """Return class name for given object.
+
+    :param o: object
+    :type o: object
+    """
+    return o.__class__.__name__
