@@ -957,10 +957,11 @@ class Dis:
         if length < 1:
             msg = f"String empty: 0x{address:04X}"
             raise CfError(msg)
-        if not self.is_all_init(address, length):
-            msg = f"String has UNINIT: 0x{address:04X}:0x{address + length:04X}"
-            raise CfError(msg)
-        self.add_cf(address, StringCf(length))
+        is_init: bool = self.is_all_init(address, length)
+        if is_init:
+            self.add_cf(address, StringCf(length))
+        else:
+            self.add_cf(address, ByteUninitCf(length))
         return length
 
     def make_pstring(self, address: int | str, *, name: str | None = None) -> int:
@@ -982,7 +983,8 @@ class Dis:
         if length < 1:
             msg = f"PString empty: 0x{address:04X}"
             raise CfError(msg)
-        if not self.is_all_init(address, length + 1):
+        is_init: bool = self.is_all_init(address, length + 1)
+        if not is_init:
             msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length + 1:04X}"
             raise CfError(msg)
         self.add_cf(address, PStringCf(length + 1))
@@ -1009,7 +1011,8 @@ class Dis:
         if length < 2:
             msg = f"CString empty: 0x{address:04X}"
             raise CfError(msg)
-        if not self.is_all_init(address, length):
+        is_init: bool = self.is_all_init(address, length)
+        if not is_init:
             msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
             raise CfError(msg)
         self.add_cf(address, StringCf(length))
