@@ -224,6 +224,8 @@ class DisN32(Dis):
         """FPU configuration flag."""
         self.cfg_M: bool = False
         """MMU configuration flag."""
+        self.allow_pstrings: bool = True
+        """Allow pstrings."""
         name: str
         for name in SYMBOL_NORETURN:
             self.add_sub_callback(name, noreturn_sub)
@@ -278,8 +280,33 @@ class DisN32(Dis):
         out.append(quote)
         return "".join(out)
 
+    def make_fstring(self, address: int) -> int:
+        """Make a fstring at address.
+
+        :param address: address
+        :type address: int
+        :return: length
+        :rtype: int
+        """
+        msg: str
+        cfa: CfABC | int | None = self.get_cf(address)
+        if not isinstance(cfa, DWordRelocCf):
+            msg = f"Missing address Reloc in fstring: {address:04X}"
+            raise CfError(msg)
+        target: int | None = cfa.reloc.get_address()
+        if target is None:
+            msg = f"Missing address in fstring: {address:04X}"
+            raise CfError(msg)
+        if self.dc.has_label(address + 4):
+            msg = f"Length has label in fstring: {address:04X}"
+            raise CfError(msg)
+        _ = self.make_dword(address + 4)
+        length: int = int.from_bytes(self.get_bytes(address + 4, 4), byteorder="little")
+        _ = self.make_string(target, length)
+        return 8
+
     @override
-    def change_cf(self, address:int, c: CfABC, old_c: CfABC) -> bool:
+    def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
         """Change Cf if able.
 
         :param address: address of classification

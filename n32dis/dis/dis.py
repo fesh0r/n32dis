@@ -111,6 +111,15 @@ class RelocABC(ABC):
         ...
 
     @abstractmethod
+    def get_address(self) -> int | None:
+        """Get target address of reloc.
+
+        :return: address of reloc
+        :rtype: int|None
+        """
+        ...
+
+    @abstractmethod
     def emit(self) -> str:
         """Emit string for reloc.
 
@@ -473,6 +482,9 @@ class Dis:
         """Dict of callbacks for subroutines."""
         self.notes: dict[int, list[str]] = defaultdict(list)
         """Dict of notes per address."""
+        self.allow_pstrings: bool = False
+        """Allow pstrings."""
+        self.fixups()
 
     def dis(self) -> str:
         """Do full disassembly.
@@ -480,8 +492,9 @@ class Dis:
         :return: disassembly
         :rtype: str
         """
-        self.fixups()
         self.trace()
+        if self.allow_pstrings:
+            self.classify_pstrings()
         self.classify_strings()
         self.add_interior_labels()
         self.classify_uninit()
@@ -521,13 +534,48 @@ class Dis:
             if reloc.width == 4:
                 self.add_cf(address, DWordRelocCf(reloc))
 
-    def classify_strings(self, *, allow_cstring: bool = True, allow_pstring: bool = True) -> None:
+    def classify_pstrings(self, *, allow_cstring: bool = True) -> None:
+        """Classify pstrings.
+
+        :param allow_cstring: check for cstring
+        :type allow_cstring: bool, optional
+        """
+        address: int = self.dc.base
+        end_address: int = address + self.dc.length
+        while address < end_address:
+            if not self._cf_check(address):
+                # first byte already classified
+                address += 1
+                continue
+            length: int = self.dc.get_byte(address)
+            address += 1
+            if length < 4 or not self._cf_check(address):
+                # string too short, or first byte not accessible
+                continue
+            c: int = 0
+            ca: int = address + c
+            cb: int = self.dc.get_byte(ca)
+            while c < length and self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
+                c += 1
+                ca = address + c
+                if not self._cf_check(ca):
+                    # next byte not accessible
+                    break
+                cb = self.dc.get_byte(ca)
+                if self.dc.has_label(ca):
+                    break
+            if c == length - 1 and allow_cstring and cb == 0 and self._cf_check(ca) and not self.dc.has_label(ca):
+                # include final 0 byte
+                c += 1
+            if c == length:
+                address -= 1
+                address += self.make_pstring(address)
+
+    def classify_strings(self, *, allow_cstring: bool = True) -> None:
         """Classify strings.
 
         :param allow_cstring: check for cstring
         :type allow_cstring: bool, optional
-        :param allow_pstring: check for pstring
-        :type allow_pstring: bool, optional
         """
         address: int = self.dc.base
         end_address: int = address + self.dc.length
@@ -538,32 +586,21 @@ class Dis:
             while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
                 c += 1
                 ca = address + c
-                if self._cf_check(ca):
-                    cb = self.dc.get_byte(ca)
+                if not self._cf_check(ca):
+                    # next byte not accessible
+                    break
+                cb = self.dc.get_byte(ca)
                 if self.dc.has_label(ca):
                     break
-            if c >= 4:
-                is_cstring: bool = False
-                if allow_cstring and cb == 0 and not self.dc.has_label(ca) and self._cf_check(ca):
-                    # cstring
-                    c += 1
-                    is_cstring = True
-                is_pstring: bool = False
-                if allow_pstring:
-                    ca = address - 1
-                    if self._cf_check(ca):
-                        cb = self.dc.get_byte(ca)
-                        if cb == c:
-                            is_pstring = True
-
-                if is_pstring:
-                    address += self.make_pstring(address - 1) - 1
-                elif is_cstring:
-                    address += self.make_cstring(address)
-                else:
-                    address += self.make_string(address, c)
-            else:
+            if c < 4:
+                # string too short
                 address += 1
+                continue
+            if allow_cstring and cb == 0 and self._cf_check(ca) and not self.dc.has_label(ca):
+                # cstring
+                address += self.make_cstring(address)
+            else:
+                address += self.make_string(address, c)
 
     def add_interior_labels(self) -> None:
         """Add labels/constants for all labels inside another classification."""
@@ -937,6 +974,9 @@ class Dis:
         :rtype: int
         """
         msg: str
+        if not self.allow_pstrings:
+            msg = "PString not allowed"
+            raise CfError(msg)
         address = self.dc.get_label_address(address, name=name)
         length: int = self.get_byte(address)
         if length < 1:

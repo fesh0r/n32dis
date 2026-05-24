@@ -1143,10 +1143,7 @@ class Area:
         :return: label
         :rtype: str
         """
-        label: str = f"DATA{self.area_tag}"
-        if self.name:
-            label += f"_{self.name}"
-        return label
+        return f"DATA{self.area_tag}"
 
     def set_base(self, address: int) -> None:
         """Set base address of area.
@@ -1384,10 +1381,7 @@ class CodeArea(Area):
         :return: label
         :rtype: str
         """
-        label: str = f"CODE{self.area_tag}"
-        if self.name:
-            label += f"_{self.name}"
-        return label
+        return f"CODE{self.area_tag}"
 
     def set_entry(self, offset: int) -> None:
         """Set entry offset for :class:`CodeArea`.
@@ -1468,10 +1462,9 @@ class CommonArea(Area):
         :return: label
         :rtype: str
         """
-        label: str = f"COMN{self.area_tag}"
         if self.name:
-            label += f"_{self.name}"
-        return label
+            return f"C_{self.name}"
+        return f"COMN{self.area_tag}"
 
 
 class Import:
@@ -2594,6 +2587,7 @@ class BaseReloc(RelocABC):
         """
         return None
 
+    @override
     def get_address(self) -> int | None:
         """Get target address of reloc.
 
