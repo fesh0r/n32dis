@@ -8,7 +8,7 @@ from typing import ClassVar, override
 from n32dis.binstream import BinaryStream
 from n32dis.dis.dis import MemTypeFlag, ProcessorType, RelocABC
 from n32dis.dis.dis_n32 import ALIGN_STR, N32DisDataABC
-from n32dis.util import cn, emit
+from n32dis.util import cn, emit, round_up
 
 from .commands import (
     AreaCmd,
@@ -718,8 +718,12 @@ class Module(N32DisDataABC):
         """
         area: Area
         offset: int
-        area, offset = self.area_address(address)
-        return area.pre_lines(offset, debug=debug)
+        try:
+            area, offset = self.area_address(address)
+        except IndexError:
+            return []
+        else:
+            return area.pre_lines(offset, debug=debug)
 
     @override
     def mid_lines(self, address: int, *, debug: bool = False) -> list[str]:
@@ -734,8 +738,12 @@ class Module(N32DisDataABC):
         """
         area: Area
         offset: int
-        area, offset = self.area_address(address)
-        return area.mid_lines(offset, debug=debug)
+        try:
+            area, offset = self.area_address(address)
+        except IndexError:
+            return []
+        else:
+            return area.mid_lines(offset, debug=debug)
 
     @override
     def post_lines(self, address: int, *, debug: bool = False) -> list[str]:
@@ -750,8 +758,12 @@ class Module(N32DisDataABC):
         """
         area: Area
         offset: int
-        area, offset = self.area_address(address)
-        return area.post_lines(offset, debug=debug)
+        try:
+            area, offset = self.area_address(address)
+        except IndexError:
+            return []
+        else:
+            return area.post_lines(offset, debug=debug)
 
     def parse(self) -> None:
         """Parse all commands from command list in module.
@@ -817,14 +829,23 @@ class Module(N32DisDataABC):
             self.add_name(area.label)
         total_size: int = 0
         current_base: int = self._base
+        align_ranges: list[range] = []
         for area in sorted(self.areas.values(), key=attrgetter("order", "area_tag")):
             self.area_order.append(area.area_tag)
             if area.size:
+                new_base: int = round_up(current_base, max(area.align, 0x100))
+                if new_base != current_base:
+                    align_ranges.append(range(current_base, new_base))
+                    total_size += new_base - current_base
+                    current_base = new_base
                 area.set_base(current_base)
                 current_base += area.size
                 total_size += area.size
         self.data = bytearray(total_size)
         self.data_type = bytearray(total_size)
+        for r in align_ranges:
+            for i in r:
+                self.data_type[i - self._base] |= MemTypeFlag.ALIGN
         if ca := self.code_area:
             data_offset: int = self.data_offset(ca.address(0))
             for i in range(data_offset, data_offset + ca.size):

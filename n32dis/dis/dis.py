@@ -39,6 +39,7 @@ class MemTypeFlag(enum.IntFlag, boundary=enum.STRICT):
     INIT = enum.auto()
     CODE = enum.auto()
     RELOC = enum.auto()
+    ALIGN = enum.auto()
 
 
 class OperandType(enum.Enum):
@@ -523,13 +524,29 @@ class Dis:
                             self.add_entry(a)
                     if next_pc is not None:
                         self.entry_points.append(next_pc)
-                except (DisError, CfError) as exc:
+                except DisError as exc:
                     # stop on bad opcode or already classified
                     self.notes[address].append(f"{cn(exc)}: {exc}")
         self._traced = True
 
     def fixups(self) -> None:
-        """Do fixups."""
+        """Do fixups.
+
+        Currently handles inter-area alignment, and relocations.
+        """
+        address: int = self.dc.base
+        end_address: int = address + self.dc.length
+        while address < end_address:
+            c: int = 0
+            ca: int = address + c
+            while MemTypeFlag.ALIGN in self.dc.get_memtype(ca):
+                c += 1
+                ca = address + c
+            if c:
+                self.add_cf(address, SkipCf(c))
+                address += c
+            else:
+                address += 1
         for address, reloc in self.dc.get_relocs().items():
             if reloc.width == 4:
                 self.add_cf(address, DWordRelocCf(reloc))
@@ -621,8 +638,12 @@ class Dis:
                             _ = self.dc.make_offset(label, i, name=l, force=True)
             address += c.length
 
-    def classify_uninit(self) -> None:
-        """Classify uninited bytes."""
+    def classify_uninit(self, *, allow_multibyte: bool = False) -> None:
+        """Classify uninited bytes.
+
+        :param allow_multibyte: allow multibyte classifications
+        :type allow_multibyte: bool, optional
+        """
         address: int = self.dc.base
         end_address: int = address + self.dc.length
         while address < end_address:
@@ -635,7 +656,7 @@ class Dis:
                     break
             if c:
                 cf: CfABC
-                if self.is_code(address):
+                if not allow_multibyte or self.is_code(address):
                     cf = ByteUninitCf(c)
                 elif c % 4 == 0:
                     cf = DWordUninitCf(c)
@@ -648,8 +669,12 @@ class Dis:
             else:
                 address += 1
 
-    def classify_remaining(self) -> None:
-        """Classify all remaining bytes."""
+    def classify_remaining(self, *, allow_multibyte: bool = False) -> None:
+        """Classify all remaining bytes.
+
+        :param allow_multibyte: allow multibyte classifications
+        :type allow_multibyte: bool, optional
+        """
         address: int = self.dc.base
         end_address: int = address + self.dc.length
         while address < end_address:
@@ -662,7 +687,7 @@ class Dis:
                     break
             if c:
                 cf: CfABC
-                if self.is_code(address):
+                if not allow_multibyte or self.is_code(address):
                     cf = ByteCf(c)
                 elif c % 4 == 0:
                     cf = DWordCf(c)
@@ -676,11 +701,7 @@ class Dis:
                 address += 1
 
     def _cf_check(self, address: int, *, is_init: bool = True) -> bool:
-        return (
-            self.dc.base <= address < self.dc.base + self.dc.length
-            and not self.has_cf(address)
-            and self.is_init(address) == is_init
-        )
+        return self.dc.address_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
 
     def emit(self) -> str:
         """Emit disassembly for all bytes."""
@@ -2093,6 +2114,46 @@ class DoubleUninitCf(DWordUninitCf):
     @override
     def __repr__(self) -> str:
         return f"{cn(self)}(l={self._length})"
+
+
+class SkipCf(CfABC):
+    """Skip Cf class."""
+
+    def __init__(self, l: int) -> None:
+        """Initialise SkipCf.
+
+        :param l: length of classification in bytes
+        :type l: int
+        """
+        self._length: int = l
+        """Length of classification in bytes."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self._length})"
+
+    @property
+    @override
+    def length(self) -> int:
+        """Get length of classification.
+
+        :return: length in bytes of classification
+        :rtype: int
+        """
+        return self._length
+
+    @override
+    def emit(self, address: int, d: "Dis") -> list[str]:
+        """Get string lines for classification.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        return []
 
 
 class RelocCf(CfABC):

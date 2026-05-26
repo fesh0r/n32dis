@@ -2,14 +2,27 @@
 
 from pathlib import Path
 
-from n32dis.dis import DisN32
+from n32dis.dis import (
+    DisN32,
+    add_entry,
+    make_double,
+    make_dword,
+    make_float,
+    make_fstring,
+    make_pstring,
+    make_string,
+    make_word,
+)
 from n32dis.formats.n32 import AOF
 
+o_entries: dict[str, list[int]] = {
+    "F_FINN": [0x1027 + 46, 0x1027 + 412, 0x1027 + 416, 0x1027 + 209],
+}
 o_word: dict[str, list[int]] = {
-    "F77_IOSYS": [0x17F6, 0x17F8, 0x17FA, 0x17FC, 0x1926, 0x1928, 0x192A, 0x192C],
+    "F77_IOSYS": [0x1800, 0x1A18],
 }
 o_dword: dict[str, list[int]] = {
-    "F77_INIT": [0x141C],
+    "F77_INIT": [0x1500],
     "F77_IOERR": [
         0x100C,
         0x101C,
@@ -36,7 +49,7 @@ o_dword: dict[str, list[int]] = {
         0x127E,
         0x1389,
     ],
-    "F_FINN": [0x1210],
+    "F_FINN": [0x1210, 0x136C],
 }
 o_float: dict[str, list[int]] = {
     "F_DLOG": [0x1114],
@@ -52,14 +65,14 @@ o_pstring: dict[str, list[int]] = {
     "F77_INIT": [0x11BA, 0x11BD, 0x11BF, 0x11C2],
 }
 o_fstring: dict[str, list[int]] = {
-    "F_ZDPD": [0x10D4],
-    "F_ZRPR": [0x10B5],
-    "F_DEXP": [0x11F5],
-    "F_DLOG": [0x1143],
-    "F_CABS": [0x113E],
-    "F_DACO": [0x10BF],
-    "F_DASI": [0x1082],
-    "F_FINN": [0x12A2, 0x12EE, 0x12FA, 0x1302, 0x1322, 0x133A, 0x1352, 0x1366, 0x139A],
+    "F_ZDPD": [0x111C],
+    "F_ZRPR": [0x1118],
+    "F_DEXP": [0x1240],
+    "F_DLOG": [0x1210],
+    "F_CABS": [0x1148],
+    "F_DACO": [0x1110],
+    "F_DASI": [0x1108],
+    "F_FINN": [0x1310, 0x135C, 0x1370, 0x1390, 0x13A8, 0x13C0, 0x13D4, 0x1408],
 }
 
 
@@ -71,41 +84,48 @@ def main() -> None:
     out_dir = root / "out" / in_file.replace(".", "_")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    a = AOF(file_path=root / in_file)
-    a.split_modules(out_dir)
+    aof = AOF(file_path=root / in_file)
+    aof.split_modules(out_dir)
 
-    for m in a.modules.values():
-        if m.length:
-            print(m.name)
+    for mod in aof.modules.values():
+        if mod.length:
+            print(mod.name)
 
-            d = DisN32(m)
+            d = DisN32(mod)
             # d.include_hexdump = False
             # d.dump_cf = False
             # d.debug = True
 
-            for i in o_word.get(m.name, []):
-                _ = d.make_word(i)
-            for i in o_dword.get(m.name, []):
-                _ = d.make_dword(i)
-            for i in o_float.get(m.name, []):
-                _ = d.make_float(i)
-            for i in o_double.get(m.name, []):
-                _ = d.make_double(i)
-            for i in o_string.get(m.name, []):
-                _ = d.make_string(*i)
-            for i in o_pstring.get(m.name, []):
-                _ = d.make_pstring(i)
-            for i in o_fstring.get(m.name, []):
-                _ = d.make_fstring(i)
+            for i in o_entries.get(mod.name, []):
+                add_entry(d, i)
+            for i in o_word.get(mod.name, []):
+                make_word(d, i)
+            for i in o_dword.get(mod.name, []):
+                make_dword(d, i)
+            for i in o_float.get(mod.name, []):
+                make_float(d, i)
+            for i in o_double.get(mod.name, []):
+                make_double(d, i)
+            for i in o_string.get(mod.name, []):
+                make_string(d, *i)
+            for i in o_pstring.get(mod.name, []):
+                make_pstring(d, i)
+            for i in o_fstring.get(mod.name, []):
+                make_fstring(d, i)
 
-            if m.name == "F_ZCPI":
-                _ = d.make_float(0x1084, 2)
+            if mod.name == "F77_IOSYS":
+                make_word(d, 0x1802, 2)
+                make_word(d, 0x1A1A, 2)
+            elif mod.name == "F_ZCPI":
+                make_float(d, 0x1084, 2)
+            elif mod.name == "F_FINN":
+                make_word(d, 0x102B, 7)
 
             out = d.dis()
             print(d.get_notes())
             print()
 
-            out_file: Path = out_dir / (m.name + ".asm")
+            out_file: Path = out_dir / (mod.name + ".asm")
             _ = out_file.write_text(out)
 
 
