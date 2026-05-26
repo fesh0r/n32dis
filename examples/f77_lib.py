@@ -3,8 +3,13 @@
 from pathlib import Path
 
 from n32dis.dis import (
+    Cmd2Args,
+    Cmd3Args,
     DisN32,
     add_entry,
+    add_nonentry,
+    make_byte,
+    make_cstring,
     make_double,
     make_dword,
     make_float,
@@ -15,13 +20,16 @@ from n32dis.dis import (
 )
 from n32dis.formats.n32 import AOF
 
-o_entries: dict[str, list[int]] = {
+o_entries: dict[str, list[Cmd2Args]] = {
     "F_FINN": [0x1027 + 46, 0x1027 + 412, 0x1027 + 416, 0x1027 + 209],
 }
-o_word: dict[str, list[int]] = {
-    "F77_IOSYS": [0x1800, 0x1A18],
+o_nonentries: dict[str, list[int]] = {}
+o_byte: dict[str, list[Cmd3Args]] = {}
+o_word: dict[str, list[Cmd3Args]] = {
+    "F77_IOSYS": [0x1800, (0x1802, 2), 0x1A18, (0x1A1A, 2)],
+    "F_FINN": [(0x102B, 7)],
 }
-o_dword: dict[str, list[int]] = {
+o_dword: dict[str, list[Cmd3Args]] = {
     "F77_INIT": [0x1500],
     "F77_IOERR": [
         0x100C,
@@ -51,20 +59,22 @@ o_dword: dict[str, list[int]] = {
     ],
     "F_FINN": [0x1210, 0x136C],
 }
-o_float: dict[str, list[int]] = {
+o_float: dict[str, list[Cmd3Args]] = {
     "F_DLOG": [0x1114],
     "F_CLOG": [0x111C],
+    "F_ZCPI": [(0x1084, 2)],
 }
-o_double: dict[str, list[int]] = {
+o_double: dict[str, list[Cmd3Args]] = {
     "F77_MATH-SUP": [0x10A2],
 }
-o_string: dict[str, list[tuple[int, int]]] = {
+o_string: dict[str, list[Cmd3Args]] = {
     "F77_IOERR": [(0x138D, 3), (0x1390, 8)],
 }
-o_pstring: dict[str, list[int]] = {
+o_pstring: dict[str, list[Cmd2Args]] = {
     "F77_INIT": [0x11BA, 0x11BD, 0x11BF, 0x11C2],
 }
-o_fstring: dict[str, list[int]] = {
+o_cstring: dict[str, list[Cmd2Args]] = {}
+o_fstring: dict[str, list[Cmd2Args]] = {
     "F_ZDPD": [0x111C],
     "F_ZRPR": [0x1118],
     "F_DEXP": [0x1240],
@@ -98,6 +108,10 @@ def main() -> None:
 
             for i in o_entries.get(mod.name, []):
                 add_entry(d, i)
+            for i in o_nonentries.get(mod.name, []):
+                add_nonentry(d, i)
+            for i in o_byte.get(mod.name, []):
+                make_byte(d, i)
             for i in o_word.get(mod.name, []):
                 make_word(d, i)
             for i in o_dword.get(mod.name, []):
@@ -107,19 +121,13 @@ def main() -> None:
             for i in o_double.get(mod.name, []):
                 make_double(d, i)
             for i in o_string.get(mod.name, []):
-                make_string(d, *i)
+                make_string(d, i)
             for i in o_pstring.get(mod.name, []):
                 make_pstring(d, i)
+            for i in o_cstring.get(mod.name, []):
+                make_cstring(d, i)
             for i in o_fstring.get(mod.name, []):
                 make_fstring(d, i)
-
-            if mod.name == "F77_IOSYS":
-                make_word(d, 0x1802, 2)
-                make_word(d, 0x1A1A, 2)
-            elif mod.name == "F_ZCPI":
-                make_float(d, 0x1084, 2)
-            elif mod.name == "F_FINN":
-                make_word(d, 0x102B, 7)
 
             out = d.dis()
             print(d.get_notes())

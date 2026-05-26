@@ -3,19 +3,27 @@
 from .dis import Dis, DisError
 from .dis_n32 import DisN32
 
+type Cmd2Args = int | str | tuple[int | str, str] | tuple[int | str]
+type Cmd3Args = int | str | tuple[int | str, int, str] | tuple[int | str, int] | tuple[int | str]
 
-def add_entry(d: Dis, address: int, *, name: str | None = None) -> None:
+
+def add_entry(d: Dis, address: Cmd2Args, name: str | None = None) -> None:
     """Add entry point.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: entry address
-    :type address: int
+    :param address: address or tuple
+    :type address: Cmd2Args
     :param name: entry name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 2:
+            address, name = address
+        else:
+            (address,) = address
     try:
-        d.add_entry(address, name=name)
+        d.add_entry(address, name)
     except DisError as exc:
         print(exc)
 
@@ -34,157 +42,215 @@ def add_nonentry(d: Dis, address: int) -> None:
         print(exc)
 
 
-def make_byte(d: Dis, address: int | str, count: int = 1, *, name: str | None = None) -> None:
+def make_byte(d: Dis, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
     """Make a byte classification.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: address
-    :type address: int|str
+    :param address: address or tuple
+    :type address: Cmd3Args
     :param count: count
     :type count: int, optional
     :param name: label name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, count, name = address
+        elif len(address) == 2:
+            address, count = address
+        else:
+            (address,) = address
     try:
-        _ = d.make_byte(address, count, name=name)
+        _ = d.make_byte(address, count, name)
     except DisError as exc:
         print(exc)
 
 
-def make_word(d: Dis, address: int | str, count: int = 1, *, name: str | None = None) -> None:
+def make_word(d: Dis, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
     """Make a word classification.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: address
-    :type address: int|str
+    :param address: address or tuple
+    :type address: Cmd3Args
     :param count: count
     :type count: int, optional
     :param name: label name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, count, name = address
+        elif len(address) == 2:
+            address, count = address
+        else:
+            (address,) = address
     try:
-        _ = d.make_word(address, count, name=name)
+        _ = d.make_word(address, count, name)
     except DisError as exc:
         print(exc)
 
 
-def make_dword(d: Dis, address: int | str, count: int = 1, *, name: str | None = None) -> None:
+def make_dword(d: Dis, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
     """Make a dword classification.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: address
-    :type address: int|str
+    :param address: address or tuple
+    :type address: Cmd3Args
     :param count: count
     :type count: int, optional
     :param name: label name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, count, name = address
+        elif len(address) == 2:
+            address, count = address
+        else:
+            (address,) = address
     try:
-        _ = d.make_dword(address, count, name=name)
+        _ = d.make_dword(address, count, name)
     except DisError as exc:
         print(exc)
 
 
-def make_float(d: Dis, address: int | str, count: int = 1, *, name: str | None = None) -> None:
+def make_float(d: Dis, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
     """Make a float classification.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: address
-    :type address: int|str
+    :param address: address or tuple
+    :type address: Cmd3Args
     :param count: count
     :type count: int, optional
     :param name: label name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, count, name = address
+        elif len(address) == 2:
+            address, count = address
+        else:
+            (address,) = address
     try:
-        _ = d.make_float(address, count, name=name)
+        _ = d.make_float(address, count, name)
     except DisError as exc:
         print(exc)
 
 
-def make_double(d: Dis, address: int | str, count: int = 1, *, name: str | None = None) -> None:
+def make_double(d: Dis, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
     """Make a double classification.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: address
-    :type address: int|str
+    :param address: address or tuple
+    :type address: Cmd3Args
     :param count: count
     :type count: int, optional
     :param name: label name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, count, name = address
+        elif len(address) == 2:
+            address, count = address
+        else:
+            (address,) = address
     try:
-        _ = d.make_double(address, count, name=name)
+        _ = d.make_double(address, count, name)
     except DisError as exc:
         print(exc)
 
 
-def make_string(d: Dis, address: int | str, length: int, *, name: str | None = None) -> None:
+def make_string(d: Dis, address: Cmd3Args, length: int | None = None, name: str | None = None) -> None:
     """Make a string classification.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: address of string
-    :type address: int|str
-    :param length: length of string
-    :type length: int
+    :param address: address or tuple
+    :type address: Cmd3Args
+    :param length: length
+    :type length: int, optional
     :param name: label name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, length, name = address
+        elif len(address) == 2:
+            address, length = address
+        else:
+            (address,) = address
+    assert length is not None
     try:
-        _ = d.make_string(address, length, name=name)
+        _ = d.make_string(address, length, name)
     except DisError as exc:
         print(exc)
 
 
-def make_pstring(d: Dis, address: int | str, *, name: str | None = None) -> None:
+def make_pstring(d: Dis, address: Cmd2Args, name: str | None = None) -> None:
     """Make a pascal string classification.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: address of string
-    :type address: int|str
+    :param address: address or tuple
+    :type address: Cmd2Args
     :param name: label name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 2:
+            address, name = address
+        else:
+            (address,) = address
     try:
-        _ = d.make_pstring(address, name=name)
+        _ = d.make_pstring(address, name)
     except DisError as exc:
         print(exc)
 
 
-def make_cstring(d: Dis, address: int | str, *, name: str | None = None) -> None:
+def make_cstring(d: Dis, address: Cmd2Args, name: str | None = None) -> None:
     """Make a c string classification.
 
     :param d: Dis instance
     :type d: Dis
-    :param address: address of string
-    :type address: int|str
+    :param address: address or tuple
+    :type address: Cmd2Args
     :param name: label name
     :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 2:
+            address, name = address
+        else:
+            (address,) = address
     try:
-        _ = d.make_cstring(address, name=name)
+        _ = d.make_cstring(address, name)
     except DisError as exc:
         print(exc)
 
 
-def make_fstring(d: DisN32, address: int) -> None:
+def make_fstring(d: DisN32, address: Cmd2Args, name: str | None = None) -> None:
     """Make a fstring at address.
 
     :param d: DisN32 instance
     :type d: DisN32
-    :param address: address
-    :type address: int
-    :return: length
-    :rtype: int
+    :param address: address or tuple
+    :type address: Cmd2Args
+    :param name: label name
+    :type name: str, optional
     """
+    if isinstance(address, tuple):
+        if len(address) == 2:
+            address, name = address
+        else:
+            (address,) = address
     try:
-        _ = d.make_fstring(address)
+        _ = d.make_fstring(address, name)
     except DisError as exc:
         print(exc)

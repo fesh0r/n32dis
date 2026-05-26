@@ -829,15 +829,16 @@ class Dis:
         _ = pc
         raise NotImplementedError
 
-    def add_entry(self, address: int, *, name: str | None = None) -> None:
+    def add_entry(self, address: int | str, name: str | None = None) -> None:
         """Add entry point.
 
         :param address: entry address
-        :type address: int
+        :type address: int|str
         :param name: entry name
         :type name: str, optional
         """
         msg: str
+        address = self.dc.get_label_address(address, name=name)
         if not self.dc.address_valid(address):
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
@@ -856,7 +857,7 @@ class Dis:
             raise MemError(msg)
         self.traced_entry_points.add(address)
 
-    def make_byte(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
+    def make_byte(self, address: int | str, count: int = 1, name: str | None = None) -> int:
         """Make a byte classification.
 
         :param address: address
@@ -877,7 +878,7 @@ class Dis:
             self.add_cf(address, ByteUninitCf(length))
         return length
 
-    def make_word(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
+    def make_word(self, address: int | str, count: int = 1, name: str | None = None) -> int:
         """Make a word classification.
 
         :param address: address
@@ -898,7 +899,7 @@ class Dis:
             self.add_cf(address, WordUninitCf(length))
         return length
 
-    def make_dword(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
+    def make_dword(self, address: int | str, count: int = 1, name: str | None = None) -> int:
         """Make a dword classification.
 
         :param address: address
@@ -919,7 +920,7 @@ class Dis:
             self.add_cf(address, DWordUninitCf(length))
         return length
 
-    def make_float(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
+    def make_float(self, address: int | str, count: int = 1, name: str | None = None) -> int:
         """Make a float classification.
 
         :param address: address
@@ -940,7 +941,7 @@ class Dis:
             self.add_cf(address, FloatUninitCf(length))
         return length
 
-    def make_double(self, address: int | str, count: int = 1, *, name: str | None = None) -> int:
+    def make_double(self, address: int | str, count: int = 1, name: str | None = None) -> int:
         """Make a double classification.
 
         :param address: address
@@ -961,12 +962,12 @@ class Dis:
             self.add_cf(address, DoubleUninitCf(length))
         return length
 
-    def make_string(self, address: int | str, length: int, *, name: str | None = None) -> int:
+    def make_string(self, address: int | str, length: int, name: str | None = None) -> int:
         """Make a string classification.
 
-        :param address: address of string
+        :param address: address
         :type address: int|str
-        :param length: length of string
+        :param length: length
         :type length: int
         :param name: label name
         :type name: str, optional
@@ -985,10 +986,10 @@ class Dis:
             self.add_cf(address, ByteUninitCf(length))
         return length
 
-    def make_pstring(self, address: int | str, *, name: str | None = None) -> int:
+    def make_pstring(self, address: int | str, name: str | None = None) -> int:
         """Make a pascal string classification.
 
-        :param address: address of string
+        :param address: address
         :type address: int|str
         :param name: label name
         :type name: str, optional
@@ -1011,10 +1012,10 @@ class Dis:
         self.add_cf(address, PStringCf(length + 1))
         return length + 1
 
-    def make_cstring(self, address: int | str, *, name: str | None = None) -> int:
+    def make_cstring(self, address: int | str, name: str | None = None) -> int:
         """Make a c string classification.
 
-        :param address: address of string
+        :param address: address
         :type address: int|str
         :param name: label name
         :type name: str, optional

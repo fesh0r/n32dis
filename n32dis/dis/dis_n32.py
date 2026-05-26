@@ -280,15 +280,18 @@ class DisN32(Dis):
         out.append(quote)
         return "".join(out)
 
-    def make_fstring(self, address: int) -> int:
+    def make_fstring(self, address: int | str, name: str | None = None) -> int:
         """Make a fstring at address.
 
         :param address: address
-        :type address: int
+        :type address: int|str
+        :param name: label name
+        :type name: str, optional
         :return: length
         :rtype: int
         """
         msg: str
+        address = self.dc.get_label_address(address, name=name)
         cfa: CfABC | int | None = self.get_cf(address)
         if not isinstance(cfa, DWordRelocCf):
             msg = f"Missing address Reloc in fstring: {address:04X}"
