@@ -124,6 +124,9 @@ _ASM_DATA: dict[str, dict[int, str]] = {
     "string": {
         1: "DCS",
     },
+    "align": {
+        1: "ALIGN",
+    },
 }
 
 
@@ -248,6 +251,17 @@ class DisN32(Dis):
             msg = f"Invalid data directive type: {data_type!r}"
             raise ValueError(msg)
         return _ASM_DATA[data_type].get(width)
+
+    @override
+    def get_align_string(self, width: int) -> str:
+        """Convert alignment to string.
+
+        :param width: alignment width
+        :type width: int
+        :return: alignment string
+        :rtype: str
+        """
+        return ALIGN_STR.get(width, str(width))
 
     @override
     def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
@@ -1552,7 +1566,7 @@ class GenOperand(Operand):
         return hash((type(self), self.size, self.value))
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for operands.
 
         :param address: address of classification
@@ -2200,7 +2214,7 @@ class CxpOpcode(JsrOpcode):
         return self._next_pc is None
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
 
         :param address: address of classification
@@ -2251,7 +2265,7 @@ class SvcOpcode(StopOpcode):
         return False
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
 
         :param address: address of classification
@@ -2299,7 +2313,7 @@ class CaseOpcode(JumpOpcode):
         super().__init__(l, i, op, t=t)
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
 
         :param address: address of classification
@@ -2378,7 +2392,7 @@ class SvcNumCf(CfABC):
         return [line]
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
 
         :param address: address of classification

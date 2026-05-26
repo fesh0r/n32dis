@@ -254,3 +254,28 @@ def make_fstring(d: DisN32, address: Cmd2Args, name: str | None = None) -> None:
         _ = d.make_fstring(address, name)
     except DisError as exc:
         print(exc)
+
+
+def make_align(d: Dis, address: Cmd3Args, width: int = 4, name: str | None = None) -> None:
+    """Make an alignment classification.
+
+    :param d: Dis instance
+    :type d: Dis
+    :param address: address or tuple
+    :type address: Cmd3Args|str
+    :param width: alignment width
+    :type width: int, optional
+    :param name: label name
+    :type name: str, optional
+    """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, width, name = address
+        elif len(address) == 2:
+            address, width = address
+        else:
+            (address,) = address
+    try:
+        _ = d.make_align(address, width, name)
+    except DisError as exc:
+        print(exc)

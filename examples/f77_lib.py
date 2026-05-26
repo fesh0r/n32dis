@@ -8,6 +8,7 @@ from n32dis.dis import (
     DisN32,
     add_entry,
     add_nonentry,
+    make_align,
     make_byte,
     make_cstring,
     make_double,
@@ -84,6 +85,9 @@ o_fstring: dict[str, list[Cmd2Args]] = {
     "F_DASI": [0x1108],
     "F_FINN": [0x1310, 0x135C, 0x1370, 0x1390, 0x13A8, 0x13C0, 0x13D4, 0x1408],
 }
+o_align: dict[str, list[Cmd3Args]] = {
+    "F_DASI": [0x1056],
+}
 
 
 def main() -> None:
@@ -128,6 +132,8 @@ def main() -> None:
                 make_cstring(d, i)
             for i in o_fstring.get(mod.name, []):
                 make_fstring(d, i)
+            for i in o_align.get(mod.name, []):
+                make_align(d, i)
 
             out = d.dis()
             print(d.get_notes())

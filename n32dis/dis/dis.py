@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from collections import defaultdict
 from typing import Protocol, override
 
-from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, hexdump, is_printable
+from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, hexdump, is_printable, round_up
 
 INSIDE_CF: int = 0
 
@@ -785,6 +785,16 @@ class Dis:
         _ = width
         return None
 
+    def get_align_string(self, width: int) -> str:
+        """Convert alignment to string.
+
+        :param width: alignment width
+        :type width: int
+        :return: alignment string
+        :rtype: str
+        """
+        return str(width)
+
     def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
         """Format string for assembler.
 
@@ -1038,6 +1048,30 @@ class Dis:
             msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
             raise CfError(msg)
         self.add_cf(address, StringCf(length))
+        return length
+
+    def make_align(self, address: int | str, width: int = 4, name: str | None = None) -> int:
+        """Make an alignment classification.
+
+        :param address: address
+        :type address: int|str
+        :param width: alignment width
+        :type width: int, optional
+        :param name: label name
+        :type name: str, optional
+        :return: length of classification
+        :rtype: int
+        """
+        msg: str
+        if width < 2 or (width & (width - 1)) != 0:
+            msg = f"Invalid align width: {width}"
+            raise CfError(msg)
+        address = self.dc.get_label_address(address, name=name)
+        length: int = round_up(address, width) - address
+        if length == 0:
+            msg = f"Align has no effect: {width}"
+            raise CfError(msg)
+        self.add_cf(address, AlignCf(length, width))
         return length
 
     def get_byte(self, address: int) -> int:
@@ -1371,7 +1405,7 @@ class Operand:
         _ = d
         return str(self)
 
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for operands.
 
         :param address: address of classification
@@ -1484,7 +1518,7 @@ class Opcode(CfABC):
         return out
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
 
         :param address: address of classification
@@ -1611,7 +1645,7 @@ class CondJumpOpcode(JumpOpcode):
         return False
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
 
         :param address: address of classification
@@ -1637,7 +1671,7 @@ class JsrOpcode(JumpOpcode):
         return self._next_pc is None
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
 
         :param address: address of classification
@@ -1986,7 +2020,7 @@ class PStringCf(StringCf):
         return out
 
     @override
-    def update_references(self, address: int, d: "Dis") -> None:
+    def update_references(self, address: int, d: Dis) -> None:
         """Update references for classification.
 
         :param address: address of classification
@@ -2144,7 +2178,7 @@ class SkipCf(CfABC):
         return self._length
 
     @override
-    def emit(self, address: int, d: "Dis") -> list[str]:
+    def emit(self, address: int, d: Dis) -> list[str]:
         """Get string lines for classification.
 
         :param address: address
@@ -2155,6 +2189,91 @@ class SkipCf(CfABC):
         :rtype: list[str]
         """
         return []
+
+
+class AlignCf(CfABC):
+    """Align Cf class."""
+
+    def __init__(self, l: int, w: int) -> None:
+        """Initialise AlignCf.
+
+        :param l: length of classification in bytes
+        :type l: int
+        :param w: alignment width
+        :type w: int
+        """
+        msg: str
+        if w < 2 or (w & (w - 1)) != 0:
+            msg = f"Invalid align width: {w}"
+            raise CfError(msg)
+        if l >= w:
+            msg = f"Align too long: {l} >= {w}"
+            raise CfError(msg)
+        self._length: int = l
+        """Length of classification in bytes."""
+        self.width: int = w
+        """Alignment width."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self._length},w={self.width})"
+
+    @property
+    @override
+    def length(self) -> int:
+        """Get length of classification.
+
+        :return: length in bytes of classification
+        :rtype: int
+        """
+        return self._length
+
+    @override
+    def emit(self, address: int, d: Dis) -> list[str]:
+        """Get string lines for classification.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        msg: str
+        out: list[str] = []
+        directive: str | None = d.get_data_directive("align", 1)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
+        line: str = emit(directive, d.get_align_string(self.width))
+        if d.include_hexdump:
+            bc: list[bytes] = chunk_bytes(d.get_bytes(address, self.length), 8)
+            line = hexdump(address, bc[0]) + " " + line.lstrip()
+            if d.dump_cf:
+                line = f"{line:80}; {self}"
+            out.append(line)
+            out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
+        else:
+            if d.dump_cf:
+                line = f"{line:60}; {self}"
+            out.append(line)
+        return out
+
+    @override
+    def update_references(self, address: int, d: Dis) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        msg: str
+        super().update_references(address, d)
+        end_address: int = address + self._length
+        if end_address % self.width != 0:
+            msg = f"Invalid alignment end: 0x{end_address:04X} % {self.width}"
+            raise DisError(msg)
 
 
 class RelocCf(CfABC):
