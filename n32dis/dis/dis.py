@@ -2218,6 +2218,18 @@ class AlignCf(CfABC):
     def __repr__(self) -> str:
         return f"{cn(self)}(l={self._length},w={self.width})"
 
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, AlignCf):
+            return NotImplemented
+        return (self.width, self._length) == (value.width, value._length)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.width, self._length))
+
     @property
     @override
     def length(self) -> int:

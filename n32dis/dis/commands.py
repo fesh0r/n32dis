@@ -5,6 +5,14 @@ from .dis_n32 import DisN32
 
 type Cmd2Args = int | str | tuple[int | str, str] | tuple[int | str]
 type Cmd3Args = int | str | tuple[int | str, int, str] | tuple[int | str, int] | tuple[int | str]
+type Cmd4Args = (
+    int
+    | str
+    | tuple[int | str, int, int | str, str]
+    | tuple[int | str, int, int | str]
+    | tuple[int | str, int]
+    | tuple[int | str]
+)
 
 
 def add_entry(d: Dis, address: Cmd2Args, name: str | None = None) -> None:
@@ -277,5 +285,36 @@ def make_align(d: Dis, address: Cmd3Args, width: int = 4, name: str | None = Non
             (address,) = address
     try:
         _ = d.make_align(address, width, name)
+    except DisError as exc:
+        print(exc)
+
+
+def make_indexdata(
+    d: DisN32, address: Cmd4Args, size: int = 1, address2: int | str | None = None, name: str | None = None
+) -> None:
+    """Make an indexdata definition for address.
+
+    :param d: DisN32 instance
+    :type d: DisN32
+    :param address: referenced address
+    :type address: Cmd4Args
+    :param size: count of data
+    :type size: int, optional
+    :param address2: actual address of data
+    :type address2: int|str, optional
+    :param name: label name
+    :type name: str, optional
+    """
+    if isinstance(address, tuple):
+        if len(address) == 4:
+            address, size, address2, name = address
+        elif len(address) == 3:
+            address, size, address2 = address
+        elif len(address) == 2:
+            address, size = address
+        else:
+            (address,) = address
+    try:
+        d.make_indexdata(address, size, address2, name)
     except DisError as exc:
         print(exc)

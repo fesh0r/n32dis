@@ -5,6 +5,7 @@ from pathlib import Path
 from n32dis.dis import (
     Cmd2Args,
     Cmd3Args,
+    Cmd4Args,
     DisN32,
     add_entry,
     add_nonentry,
@@ -15,20 +16,18 @@ from n32dis.dis import (
     make_dword,
     make_float,
     make_fstring,
+    make_indexdata,
     make_pstring,
     make_string,
     make_word,
 )
 from n32dis.formats.n32 import AOF
 
-o_entries: dict[str, list[Cmd2Args]] = {
-    "F_FINN": [0x1027 + 46, 0x1027 + 412, 0x1027 + 416, 0x1027 + 209],
-}
+o_entries: dict[str, list[Cmd2Args]] = {}
 o_nonentries: dict[str, list[int]] = {}
 o_byte: dict[str, list[Cmd3Args]] = {}
 o_word: dict[str, list[Cmd3Args]] = {
     "F77_IOSYS": [0x1800, (0x1802, 2), 0x1A18, (0x1A1A, 2)],
-    "F_FINN": [(0x102B, 7)],
 }
 o_dword: dict[str, list[Cmd3Args]] = {
     "F77_INIT": [0x1500],
@@ -88,6 +87,7 @@ o_fstring: dict[str, list[Cmd2Args]] = {
 o_align: dict[str, list[Cmd3Args]] = {
     "F_DASI": [0x1056],
 }
+o_indexdata: dict[str, list[Cmd4Args]] = {}
 
 
 def main() -> None:
@@ -134,6 +134,8 @@ def main() -> None:
                 make_fstring(d, i)
             for i in o_align.get(mod.name, []):
                 make_align(d, i)
+            for i in o_indexdata.get(mod.name, []):
+                make_indexdata(d, i)
 
             out = d.dis()
             print(d.get_notes())

@@ -206,6 +206,13 @@ class GenIndex(NamedTuple):
     scale: str
 
 
+class IndexData(NamedTuple):
+    """namedtuple of Gen index data details."""
+
+    size: int
+    offset: int
+
+
 class DisN32(Dis):
     """N32 disassembler class."""
 
@@ -229,6 +236,8 @@ class DisN32(Dis):
         """MMU configuration flag."""
         self.allow_pstrings: bool = True
         """Allow pstrings."""
+        self.index_data: dict[int, IndexData] = {}
+        """Dict of Index operand data references."""
         name: str
         for name in SYMBOL_NORETURN:
             self.add_sub_callback(name, noreturn_sub)
@@ -321,6 +330,26 @@ class DisN32(Dis):
         length: int = int.from_bytes(self.get_bytes(address + 4, 4), byteorder="little")
         _ = self.make_string(target, length)
         return 8
+
+    def make_indexdata(
+        self, address: int | str, size: int = 1, address2: int | str | None = None, name: str | None = None
+    ) -> None:
+        """Make an indexdata definition for address.
+
+        :param address: referenced address
+        :type address: int|str
+        :param size: count of data
+        :type size: int, optional
+        :param address2: actual address of data
+        :type address2: int|str, optional
+        :param name: label name
+        :type name: str, optional
+        """
+        address = self.dc.get_label_address(address)
+        if address2 is None:
+            address2 = address
+        address2 = self.dc.get_label_address(address2, name=name)
+        self.index_data[address] = IndexData(size, address2 - address)
 
     @override
     def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
@@ -2125,7 +2154,9 @@ class IndexGenOperand(GenOperand):
         _ = t
         super().__init__(s, v)
         self.scale: str = sc
+        """Index scale."""
         self.operand: GenOperand = op
+        """Base Operand."""
 
     @override
     def __repr__(self) -> str:
@@ -2163,16 +2194,6 @@ class IndexGenOperand(GenOperand):
         self.operand.set_jump_target(is_jump_target=is_jump_target)
 
     @override
-    def set_type(self, t: OperandType) -> None:
-        """Set operand data type.
-
-        :param t: operand data type
-        :type t: OperandType
-        """
-        super().set_type(OperandType.OTHER)
-        self.operand.set_type(OperandType.OTHER)
-
-    @override
     def emit(self, address: int, d: Dis) -> str:
         """Emit string representation of operand.
 
@@ -2197,7 +2218,34 @@ class IndexGenOperand(GenOperand):
         :return: target address
         :rtype: int|None
         """
-        return self.operand.target(address, d)
+        return None
+
+    @override
+    def update_references(self, address: int, d: Dis) -> None:
+        """Update references for operands.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: Dis
+        """
+        super().update_references(address, d)
+        self.operand.update_references(address, d)
+        try:
+            if not self.is_jump_target and self.type == OperandType.DATA:
+                assert isinstance(d, DisN32)
+                base: int | None = self.operand.target(address, d)
+                if base is not None:
+                    assert isinstance(d, DisN32)
+                    if base in d.index_data:
+                        target: int = base + d.index_data[base].offset
+                        if d.dc.address_valid(target):
+                            d.notes[target].append(f"IndexGen ref: 0x{address:04X}")
+                            _ = d.make_gen_data(self.size, target, d.index_data[base].size)
+                    else:
+                        d.notes[base].append(f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
+        except CfError as exc:
+            d.notes[address].append(f"{exc}")
 
 
 class CxpOpcode(JsrOpcode):

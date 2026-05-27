@@ -1483,7 +1483,7 @@ class CommonArea(Area):
         :return: label
         :rtype: str
         """
-        if self.name:
+        if self.name and self.name != "F_BLANK":
             return f"C_{self.name}"
         return f"COMN{self.area_tag}"
 

@@ -4,6 +4,7 @@ from .callbacks import noreturn_pstring_sub, noreturn_sub, pstring_sub
 from .commands import (
     Cmd2Args,
     Cmd3Args,
+    Cmd4Args,
     add_entry,
     add_nonentry,
     make_align,
@@ -13,6 +14,7 @@ from .commands import (
     make_dword,
     make_float,
     make_fstring,
+    make_indexdata,
     make_pstring,
     make_string,
     make_word,
@@ -23,6 +25,7 @@ from .dis_n32 import DisN32
 __all__ = [
     "Cmd2Args",
     "Cmd3Args",
+    "Cmd4Args",
     "DisError",
     "DisN32",
     "add_entry",
@@ -34,6 +37,7 @@ __all__ = [
     "make_dword",
     "make_float",
     "make_fstring",
+    "make_indexdata",
     "make_pstring",
     "make_string",
     "make_word",
