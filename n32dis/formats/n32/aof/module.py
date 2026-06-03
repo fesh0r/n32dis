@@ -333,30 +333,19 @@ class Module(N32DisDataABC):
         return area.make_label(offset, name=name, code_label=code_label)
 
     @override
-    def get_label_address(self, label: int | str, *, name: str | None = None) -> int:
-        """Get address for label or address.
+    def get_label_address(self, label: str) -> int:
+        """Get address for label.
 
-        If no label exists for address and name is provided will create one.
-
-        :param label: address or label
-        :type label: int|str
-        :param name: new label name
-        :type name: str, optional
+        :param label: label
+        :type label: str
         :return: address
         :rtype: int
         """
         msg: str
-        address: int
-        if isinstance(label, str):
-            if label not in self._label_address:
-                msg = f"Invalid label: {label!r}"
-                raise AOFError(msg)
-            address = self._label_address[label]
-        else:
-            address = label
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        return address
+        if label not in self._label_address:
+            msg = f"Invalid label: {label!r}"
+            raise AOFError(msg)
+        return self._label_address[label]
 
     @override
     def make_constant(self, value: int, *, name: str | None = None, force: bool = False) -> str:

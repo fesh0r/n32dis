@@ -303,18 +303,17 @@ class DisN32(Dis):
         out.append(quote)
         return "".join(out)
 
-    def make_fstring(self, address: int | str, name: str | None = None) -> int:
+    def make_fstring(self, address: int, name: str | None = None) -> int:
         """Make a fstring at address.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param name: label name
         :type name: str, optional
         :return: length
         :rtype: int
         """
         msg: str
-        address = self.dc.get_label_address(address, name=name)
         cfa: CfABC | int | None = self.get_cf(address)
         if not isinstance(cfa, DWordRelocCf):
             msg = f"Missing address Reloc in fstring: {address:04X}"
@@ -326,30 +325,31 @@ class DisN32(Dis):
         if self.dc.has_label(address + 4):
             msg = f"Length has label in fstring: {address:04X}"
             raise CfError(msg)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         _ = self.make_dword(address + 4)
         length: int = int.from_bytes(self.get_bytes(address + 4, 4), byteorder="little")
         _ = self.make_string(target, length)
         return 8
 
-    def make_indexdata(
-        self, address: int | str, size: int = 1, address2: int | str | None = None, name: str | None = None
-    ) -> None:
+    def make_indexdata(self, address: int, size: int = 1, address2: int | None = None, name: str | None = None) -> None:
         """Make an indexdata definition for address.
 
         :param address: referenced address
-        :type address: int|str
+        :type address: int
         :param size: count of data
         :type size: int, optional
         :param address2: actual address of data
-        :type address2: int|str, optional
+        :type address2: int, optional
         :param name: label name
         :type name: str, optional
         """
-        address = self.dc.get_label_address(address)
         if address2 is None:
             address2 = address
-        address2 = self.dc.get_label_address(address2, name=name)
-        self.index_data[address] = IndexData(size, address2 - address)
+        if name is not None:
+            _ = self.dc.make_label(address2, name=name)
+        offset: int = address2 - address
+        self.index_data[address] = IndexData(size, offset)
 
     @override
     def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
@@ -1300,13 +1300,13 @@ class DisN32(Dis):
         msg = f"f19 opcode: {op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
 
-    def make_gen_data(self, size: str, target: int, count: int = 1) -> int:
+    def make_gen_data(self, size: str, address: int, count: int = 1) -> int:
         """Make a data classification based on gen operand size.
 
         :param size: operand size
         :type size: str
-        :param target: target address
-        :type target: int
+        :param address: target address
+        :type address: int
         :param count: count
         :type count: int, optional
         :return: length of classification
@@ -1315,17 +1315,17 @@ class DisN32(Dis):
         msg: str
         # print(f"??? 0x{address:04X}: {size}x{count}")
         if size == "B":
-            return self.make_byte(target, count)
+            return self.make_byte(address, count)
         if size == "W":
-            return self.make_word(target, count)
+            return self.make_word(address, count)
         if size == "D":
-            return self.make_dword(target, count)
+            return self.make_dword(address, count)
         if size == "Q":
-            return self.make_dword(target, count * 2)
+            return self.make_dword(address, count * 2)
         if size == "F":
-            return self.make_float(target, count)
+            return self.make_float(address, count)
         if size == "L":
-            return self.make_double(target, count)
+            return self.make_double(address, count)
         msg = f"Invalid size: {size!r}"
         raise DisError(msg)
 

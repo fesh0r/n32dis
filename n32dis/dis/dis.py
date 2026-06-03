@@ -216,15 +216,11 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def get_label_address(self, label: int | str, *, name: str | None = None) -> int:
-        """Get address for label or address.
+    def get_label_address(self, label: str) -> int:
+        """Get address for label.
 
-        If no label exists for address and name is provided will create one.
-
-        :param label: address or label
-        :type label: int|str
-        :param name: new label name
-        :type name: str, optional
+        :param label: label
+        :type label: str
         :return: address
         :rtype: int
         """
@@ -839,16 +835,15 @@ class Dis:
         _ = pc
         raise NotImplementedError
 
-    def add_entry(self, address: int | str, name: str | None = None) -> None:
+    def add_entry(self, address: int, name: str | None = None) -> None:
         """Add entry point.
 
         :param address: entry address
-        :type address: int|str
+        :type address: int
         :param name: entry name
         :type name: str, optional
         """
         msg: str
-        address = self.dc.get_label_address(address, name=name)
         if not self.dc.address_valid(address):
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
@@ -867,11 +862,11 @@ class Dis:
             raise MemError(msg)
         self.traced_entry_points.add(address)
 
-    def make_byte(self, address: int | str, count: int = 1, name: str | None = None) -> int:
+    def make_byte(self, address: int, count: int = 1, name: str | None = None) -> int:
         """Make a byte classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param count: count
         :type count: int, optional
         :param name: label name
@@ -879,7 +874,8 @@ class Dis:
         :return: length of classification
         :rtype: int
         """
-        address = self.dc.get_label_address(address, name=name)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         length: int = count
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -888,11 +884,11 @@ class Dis:
             self.add_cf(address, ByteUninitCf(length))
         return length
 
-    def make_word(self, address: int | str, count: int = 1, name: str | None = None) -> int:
+    def make_word(self, address: int, count: int = 1, name: str | None = None) -> int:
         """Make a word classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param count: count
         :type count: int, optional
         :param name: label name
@@ -900,7 +896,8 @@ class Dis:
         :return: length of classification
         :rtype: int
         """
-        address = self.dc.get_label_address(address, name=name)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         length: int = count * 2
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -909,11 +906,11 @@ class Dis:
             self.add_cf(address, WordUninitCf(length))
         return length
 
-    def make_dword(self, address: int | str, count: int = 1, name: str | None = None) -> int:
+    def make_dword(self, address: int, count: int = 1, name: str | None = None) -> int:
         """Make a dword classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param count: count
         :type count: int, optional
         :param name: label name
@@ -921,7 +918,8 @@ class Dis:
         :return: length of classification
         :rtype: int
         """
-        address = self.dc.get_label_address(address, name=name)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         length: int = count * 4
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -930,11 +928,11 @@ class Dis:
             self.add_cf(address, DWordUninitCf(length))
         return length
 
-    def make_float(self, address: int | str, count: int = 1, name: str | None = None) -> int:
+    def make_float(self, address: int, count: int = 1, name: str | None = None) -> int:
         """Make a float classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param count: count
         :type count: int, optional
         :param name: label name
@@ -942,7 +940,8 @@ class Dis:
         :return: length of classification
         :rtype: int
         """
-        address = self.dc.get_label_address(address, name=name)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         length: int = count * 4
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -951,11 +950,11 @@ class Dis:
             self.add_cf(address, FloatUninitCf(length))
         return length
 
-    def make_double(self, address: int | str, count: int = 1, name: str | None = None) -> int:
+    def make_double(self, address: int, count: int = 1, name: str | None = None) -> int:
         """Make a double classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param count: count
         :type count: int, optional
         :param name: label name
@@ -963,7 +962,8 @@ class Dis:
         :return: length of classification
         :rtype: int
         """
-        address = self.dc.get_label_address(address, name=name)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         length: int = count * 8
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -972,11 +972,11 @@ class Dis:
             self.add_cf(address, DoubleUninitCf(length))
         return length
 
-    def make_string(self, address: int | str, length: int, name: str | None = None) -> int:
+    def make_string(self, address: int, length: int, name: str | None = None) -> int:
         """Make a string classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param length: length
         :type length: int
         :param name: label name
@@ -985,10 +985,11 @@ class Dis:
         :rtype: int
         """
         msg: str
-        address = self.dc.get_label_address(address, name=name)
         if length < 1:
             msg = f"String empty: 0x{address:04X}"
             raise CfError(msg)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         is_init: bool = self.is_all_init(address, length)
         if is_init:
             self.add_cf(address, StringCf(length))
@@ -996,11 +997,11 @@ class Dis:
             self.add_cf(address, ByteUninitCf(length))
         return length
 
-    def make_pstring(self, address: int | str, name: str | None = None) -> int:
+    def make_pstring(self, address: int, name: str | None = None) -> int:
         """Make a pascal string classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param name: label name
         :type name: str, optional
         :return: length of classification
@@ -1010,7 +1011,6 @@ class Dis:
         if not self.allow_pstrings:
             msg = "PString not allowed"
             raise CfError(msg)
-        address = self.dc.get_label_address(address, name=name)
         length: int = self.get_byte(address)
         if length < 1:
             msg = f"PString empty: 0x{address:04X}"
@@ -1019,21 +1019,22 @@ class Dis:
         if not is_init:
             msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length + 1:04X}"
             raise CfError(msg)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         self.add_cf(address, PStringCf(length + 1))
         return length + 1
 
-    def make_cstring(self, address: int | str, name: str | None = None) -> int:
+    def make_cstring(self, address: int, name: str | None = None) -> int:
         """Make a c string classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param name: label name
         :type name: str, optional
         :return: length of classification
         :rtype: int
         """
         msg: str
-        address = self.dc.get_label_address(address, name=name)
         length: int = 0
         while True:
             cur_char: int = self.get_byte(address + length)
@@ -1047,14 +1048,16 @@ class Dis:
         if not is_init:
             msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
             raise CfError(msg)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         self.add_cf(address, StringCf(length))
         return length
 
-    def make_align(self, address: int | str, width: int = 4, name: str | None = None) -> int:
+    def make_align(self, address: int, width: int = 4, name: str | None = None) -> int:
         """Make an alignment classification.
 
         :param address: address
-        :type address: int|str
+        :type address: int
         :param width: alignment width
         :type width: int, optional
         :param name: label name
@@ -1066,11 +1069,12 @@ class Dis:
         if width < 2 or (width & (width - 1)) != 0:
             msg = f"Invalid align width: {width}"
             raise CfError(msg)
-        address = self.dc.get_label_address(address, name=name)
         length: int = round_up(address, width) - address
         if length == 0:
             msg = f"Align has no effect: {width}"
             raise CfError(msg)
+        if name is not None:
+            _ = self.dc.make_label(address, name=name)
         self.add_cf(address, AlignCf(length, width))
         return length
 

@@ -3,16 +3,9 @@
 from .dis import Dis, DisError
 from .dis_n32 import DisN32
 
-type Cmd2Args = int | str | tuple[int | str, str] | tuple[int | str]
-type Cmd3Args = int | str | tuple[int | str, int, str] | tuple[int | str, int] | tuple[int | str]
-type Cmd4Args = (
-    int
-    | str
-    | tuple[int | str, int, int | str, str]
-    | tuple[int | str, int, int | str]
-    | tuple[int | str, int]
-    | tuple[int | str]
-)
+type Cmd2Args = int | tuple[int, str] | tuple[int]
+type Cmd3Args = int | tuple[int, int, str] | tuple[int, int] | tuple[int]
+type Cmd4Args = int | tuple[int, int, int, str] | tuple[int, int, int] | tuple[int, int] | tuple[int]
 
 
 def add_entry(d: Dis, address: Cmd2Args, name: str | None = None) -> None:
@@ -270,7 +263,7 @@ def make_align(d: Dis, address: Cmd3Args, width: int = 4, name: str | None = Non
     :param d: Dis instance
     :type d: Dis
     :param address: address or tuple
-    :type address: Cmd3Args|str
+    :type address: Cmd3Args
     :param width: alignment width
     :type width: int, optional
     :param name: label name
@@ -290,7 +283,7 @@ def make_align(d: Dis, address: Cmd3Args, width: int = 4, name: str | None = Non
 
 
 def make_indexdata(
-    d: DisN32, address: Cmd4Args, size: int = 1, address2: int | str | None = None, name: str | None = None
+    d: DisN32, address: Cmd4Args, size: int = 1, address2: int | None = None, name: str | None = None
 ) -> None:
     """Make an indexdata definition for address.
 
@@ -301,7 +294,7 @@ def make_indexdata(
     :param size: count of data
     :type size: int, optional
     :param address2: actual address of data
-    :type address2: int|str, optional
+    :type address2: int, optional
     :param name: label name
     :type name: str, optional
     """
