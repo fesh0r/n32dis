@@ -8,7 +8,7 @@ from n32dis.dis.dis import DisDataError, MemTypeFlag, ProcessorType, RelocABC
 from n32dis.dis.dis_n32 import N32DisDataABC
 from n32dis.util import emit
 
-from .aof.util import offset_label, offset_sign
+from .aof.util import offset_label
 
 
 class ABSError(DisDataError):
@@ -114,18 +114,14 @@ class ABSFile(N32DisDataABC):
         """
         return name in self._all_names
 
-    def add_name(self, name: str, *, force: bool = False) -> None:
+    def add_name(self, name: str) -> None:
         """Add name to use list.
 
         :param name: name to add
         :type name: str
-        :param force: allow already exists
-        :type force: bool, optional
         """
         msg: str
         if name in self._all_names:
-            if force:
-                return
             msg = f"Duplicate name: {name!r}"
             raise ABSError(msg)
         self._all_names.add(name)
@@ -235,46 +231,21 @@ class ABSFile(N32DisDataABC):
         return f"l_{address:04X}"
 
     @override
-    def make_constant(self, value: int, *, name: str | None = None, force: bool = False) -> str:
+    def make_constant(self, value: int, *, name: str | None = None) -> str:
         """Make a constant with given value.
 
         :param value: constant value
         :type value: int
         :param name: constant name or None to generate name
         :type name: str, optional
-        :param force: force creation of constant
-        :type force: bool, optional
         :return: new constant
         :rtype: str
         """
         if name is None:
             name = f"const{offset_label(value, include_zero=True)}"
         if name not in self.constants:
-            self.add_name(name, force=force)
+            self.add_name(name)
             self.constants[name] = str(value)
-        return name
-
-    @override
-    def make_offset(self, base: str, offset: int, *, name: str | None = None, force: bool = False) -> str:
-        """Make a offset constant with given value.
-
-        :param base: constant base
-        :type base: str
-        :param offset: constant offset
-        :type offset: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :param force: force creation of constant
-        :type force: bool, optional
-        :return: new constant
-        :rtype: str
-        """
-        _ = self.get_label_address(base)
-        if name is None:
-            name = f"off_{base}{offset_label(offset, include_zero=True)}"
-        if name not in self.constants:
-            self.add_name(name, force=force)
-            self.constants[name] = f"{base}{offset_sign(offset)}"
         return name
 
     @override

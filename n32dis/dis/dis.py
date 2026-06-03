@@ -227,32 +227,13 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def make_constant(self, value: int, *, name: str | None = None, force: bool = False) -> str:
+    def make_constant(self, value: int, *, name: str | None = None) -> str:
         """Make a constant with given value.
 
         :param value: constant value
         :type value: int
         :param name: constant name or None to generate name
         :type name: str, optional
-        :param force: force creation of constant
-        :type force: bool, optional
-        :return: new constant
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def make_offset(self, base: str, offset: int, *, name: str | None = None, force: bool = False) -> str:
-        """Make a offset constant with given value.
-
-        :param base: constant base
-        :type base: str
-        :param offset: constant offset
-        :type offset: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :param force: force creation of constant
-        :type force: bool, optional
         :return: new constant
         :rtype: str
         """
@@ -493,7 +474,6 @@ class Dis:
         if self.allow_pstrings:
             self.classify_pstrings()
         self.classify_strings()
-        self.add_interior_labels()
         self.classify_uninit()
         self.classify_remaining()
 
@@ -615,25 +595,6 @@ class Dis:
             else:
                 address += self.make_string(address, c)
 
-    def add_interior_labels(self) -> None:
-        """Add labels/constants for all labels inside another classification."""
-        address: int = self.dc.base
-        end_address: int = address + self.dc.length
-        while address < end_address:
-            c: CfABC | int | None = self.get_cf(address)
-            if not isinstance(c, CfABC):
-                address += 1
-                continue
-            if c.length > 1:
-                for i in range(1, c.length):
-                    all_labels: list[str] = self.dc.get_all_labels(address + i)
-                    if all_labels:
-                        label: str = self.dc.make_label(address)
-                        for l in all_labels:
-                            self.notes[address + i].append(f"Interior label {l!r}")
-                            _ = self.dc.make_offset(label, i, name=l, force=True)
-            address += c.length
-
     def classify_uninit(self, *, allow_multibyte: bool = False) -> None:
         """Classify uninited bytes.
 
@@ -738,6 +699,7 @@ class Dis:
                     if self.dc.post_lines(a, debug=self.dump_cf):
                         msg = f"Got post_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
+                    out.extend(f"; {x}=0x{a:04X}" for x in self.dc.get_all_labels(a))
             address += c.length
         out.extend(self.dc.footer_lines(debug=self.dump_cf))
         out.append("")
