@@ -168,61 +168,15 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def has_label(self, address: int) -> bool:
-        """Check if label exists for address.
+    def label_name(self, address: int, *, code_label: bool = False) -> str:
+        """Generate label name for address.
 
         :param address: label address
         :type address: int
-        :return: label exists
-        :rtype: bool
-        """
-        ...
-
-    @abstractmethod
-    def get_label(self, address: int) -> str | None:
-        """Get first label for address.
-
-        :param address: label address
-        :type address: int
-        :return: first label at address
-        :rtype: str|None
-        """
-        ...
-
-    @abstractmethod
-    def get_all_labels(self, address: int) -> list[str]:
-        """Get all labels for address.
-
-        :param address: label address
-        :type address: int
-        :return: list of labels at address
-        :rtype: list[str]
-        """
-        ...
-
-    @abstractmethod
-    def make_label(self, address: int, *, name: str | None = None, code_label: bool = False) -> str:
-        """Get or create label for address.
-
-        :param address: label address
-        :type address: int
-        :param name: label name or None to generate name
-        :type name: str, optional
         :param code_label: is this a code label
         :type code_label: bool, optional
-        :return: new label
+        :return: label name
         :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def get_label_address(self, label: str) -> int:
-        """Get address for label.
-
-        :param label: label
-        :type label: str
-        :return: address
-        :rtype: int
         """
         ...
 
@@ -236,6 +190,15 @@ class DisDataABC(ABC):
         :type name: str, optional
         :return: new constant
         :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def get_existing_names(self) -> set[str]:
+        """Get set of already defined names.
+
+        :return: set of defined names
+        :rtype: set[str]
         """
         ...
 
@@ -452,6 +415,12 @@ class Dis:
         """Include dump of classifications in output."""
         self._traced: bool = False
         """If tracing been done yet."""
+        self.labels: dict[int, list[str]] = defaultdict(list)
+        """Dict of lists of labels, keyed by offset."""
+        self._label_address: dict[str, int] = {}
+        """Dict of label addresses keyed by name, used for exact duplicate check and label lookup."""
+        self._all_names: set[str] = dc.get_existing_names()
+        """Set of all names in use, used for duplicate detection."""
         self.entry_points: list[int] = dc.get_entry_points()
         """List of entry points."""
         self.traced_entry_points: set[int] = set()
@@ -555,9 +524,9 @@ class Dis:
                     # next byte not accessible
                     break
                 cb = self.dc.get_byte(ca)
-                if self.dc.has_label(ca):
+                if self.has_label(ca):
                     break
-            if c == length - 1 and allow_cstring and cb == 0 and self._cf_check(ca) and not self.dc.has_label(ca):
+            if c == length - 1 and allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
                 # include final 0 byte
                 c += 1
             if c == length:
@@ -583,13 +552,13 @@ class Dis:
                     # next byte not accessible
                     break
                 cb = self.dc.get_byte(ca)
-                if self.dc.has_label(ca):
+                if self.has_label(ca):
                     break
             if c < 4:
                 # string too short
                 address += 1
                 continue
-            if allow_cstring and cb == 0 and self._cf_check(ca) and not self.dc.has_label(ca):
+            if allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
                 # cstring
                 address += self.make_cstring(address)
             else:
@@ -609,7 +578,7 @@ class Dis:
             while self._cf_check(ca, is_init=False):
                 c += 1
                 ca = address + c
-                if self.dc.has_label(ca):
+                if self.has_label(ca):
                     break
             if c:
                 cf: CfABC
@@ -640,7 +609,7 @@ class Dis:
             while self._cf_check(ca):
                 c += 1
                 ca = address + c
-                if self.dc.has_label(ca):
+                if self.has_label(ca):
                     break
             if c:
                 cf: CfABC
@@ -680,7 +649,7 @@ class Dis:
             else:
                 was_data = True
             out.extend(self.dc.pre_lines(address, debug=self.dump_cf))
-            out.extend(self.dc.get_all_labels(address))
+            out.extend(self.get_all_labels(address))
             out.extend(self.dc.mid_lines(address, debug=self.dump_cf))
             out.extend(c.emit(address, self))
             out.extend(self.dc.post_lines(address, debug=self.dump_cf))
@@ -699,7 +668,7 @@ class Dis:
                     if self.dc.post_lines(a, debug=self.dump_cf):
                         msg = f"Got post_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
-                    out.extend(f"; {x}=0x{a:04X}" for x in self.dc.get_all_labels(a))
+                    out.extend(f"; {x}=0x{a:04X}" for x in self.get_all_labels(a))
             address += c.length
         out.extend(self.dc.footer_lines(debug=self.dump_cf))
         out.append("")
@@ -810,7 +779,7 @@ class Dis:
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.entry_points.append(address)
-        _ = self.dc.make_label(address, name=name, code_label=True)
+        _ = self.make_label(address, name=name, code_label=True)
 
     def add_nonentry(self, address: int) -> None:
         """Add nonentry point.
@@ -837,7 +806,7 @@ class Dis:
         :rtype: int
         """
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         length: int = count
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -859,7 +828,7 @@ class Dis:
         :rtype: int
         """
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         length: int = count * 2
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -881,7 +850,7 @@ class Dis:
         :rtype: int
         """
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         length: int = count * 4
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -903,7 +872,7 @@ class Dis:
         :rtype: int
         """
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         length: int = count * 4
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -925,7 +894,7 @@ class Dis:
         :rtype: int
         """
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         length: int = count * 8
         is_init: bool = self.is_all_init(address, length)
         if is_init:
@@ -951,7 +920,7 @@ class Dis:
             msg = f"String empty: 0x{address:04X}"
             raise CfError(msg)
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         is_init: bool = self.is_all_init(address, length)
         if is_init:
             self.add_cf(address, StringCf(length))
@@ -982,7 +951,7 @@ class Dis:
             msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length + 1:04X}"
             raise CfError(msg)
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         self.add_cf(address, PStringCf(length + 1))
         return length + 1
 
@@ -1011,7 +980,7 @@ class Dis:
             msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
             raise CfError(msg)
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         self.add_cf(address, StringCf(length))
         return length
 
@@ -1036,7 +1005,7 @@ class Dis:
             msg = f"Align has no effect: {width}"
             raise CfError(msg)
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         self.add_cf(address, AlignCf(length, width))
         return length
 
@@ -1288,6 +1257,113 @@ class Dis:
             raise DisError(msg)
         self._sub_callbacks[name] = func
 
+    def name_exists(self, name: str) -> bool:
+        """Check if name exists in module.
+
+        :param name: name to check
+        :type name: str
+        :return: does name already exist
+        :rtype: bool
+        """
+        return name in self._all_names
+
+    def add_name(self, name: str) -> None:
+        """Add name to use list.
+
+        :param name: name to add
+        :type name: str
+        """
+        msg: str
+        if name in self._all_names:
+            msg = f"Duplicate name: {name!r}"
+            raise DisError(msg)
+        self._all_names.add(name)
+
+    def has_label(self, address: int) -> bool:
+        """Check if label exists for address.
+
+        :param address: label address
+        :type address: int
+        :return: label exists
+        :rtype: bool
+        """
+        if not self.dc.address_valid(address):
+            return False
+        return address in self.labels
+
+    def get_label(self, address: int) -> str | None:
+        """Get first label for address.
+
+        :param address: label address
+        :type address: int
+        :return: first label at address
+        :rtype: str|None
+        """
+        if not self.dc.address_valid(address):
+            return None
+        if address in self.labels:
+            return self.labels[address][0]
+        return None
+
+    def get_all_labels(self, address: int) -> list[str]:
+        """Get all labels for address.
+
+        :param address: label address
+        :type address: int
+        :return: list of labels at address
+        :rtype: list[str]
+        """
+        if not self.dc.address_valid(address):
+            return []
+        return self.labels.get(address, [])
+
+    def make_label(self, address: int, *, name: str | None = None, code_label: bool = False) -> str:
+        """Get or create label for address.
+
+        :param address: label address
+        :type address: int
+        :param name: label name or None to generate name
+        :type name: str, optional
+        :param code_label: is this a code label
+        :type code_label: bool, optional
+        :return: new label
+        :rtype: str
+        """
+        msg: str
+        if not self.dc.address_valid(address):
+            msg = f"Invalid label address: {address:04X}"
+            raise IndexError(msg)
+        if name is None:
+            if address in self.labels:
+                return self.labels[address][0]
+            name = self.dc.label_name(address, code_label=code_label)
+        if name == "":
+            msg = "Empty name for label"
+            raise DisError(msg)
+        old_address: int | None = self._label_address.get(name)
+        if old_address is not None and old_address != address:
+            msg = f"Duplicate label name: {name!r}"
+            raise DisError(msg)
+        if name not in self.labels[address]:
+            self._label_address[name] = address
+            self.add_name(name)
+            self.labels[address].append(name)
+        return name
+
+    def get_label_address(self, label: str) -> int:
+        """Get address for label.
+
+        :param label: label
+        :type label: str
+        :return: address
+        :rtype: int
+        """
+        msg: str
+        if label not in self._label_address:
+            msg = f"Invalid label: {label!r}"
+            raise DisError(msg)
+        return self._label_address[label]
+
 
 class Operand:
     """Base Operand class."""
@@ -1381,7 +1457,7 @@ class Operand:
         """
         target: int | None = self.target(address, d)
         if target is not None and d.dc.address_valid(target):
-            _ = d.dc.make_label(target, code_label=self.is_jump_target)
+            _ = d.make_label(target, code_label=self.is_jump_target)
 
 
 class Opcode(CfABC):
@@ -1649,7 +1725,7 @@ class JsrOpcode(JumpOpcode):
         name: str | None = None
         target_pc: int | None = self.jump_target(address, d)
         if target_pc is not None:
-            name = d.dc.get_label(target_pc)
+            name = d.get_label(target_pc)
         self._next_pc: int | None = d.sub_callback(name, address + self.length)
 
 

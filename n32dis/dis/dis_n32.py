@@ -322,11 +322,11 @@ class DisN32(Dis):
         if target is None:
             msg = f"Missing address in fstring: {address:04X}"
             raise CfError(msg)
-        if self.dc.has_label(address + 4):
+        if self.has_label(address + 4):
             msg = f"Length has label in fstring: {address:04X}"
             raise CfError(msg)
         if name is not None:
-            _ = self.dc.make_label(address, name=name)
+            _ = self.make_label(address, name=name)
         _ = self.make_dword(address + 4)
         length: int = int.from_bytes(self.get_bytes(address + 4, 4), byteorder="little")
         _ = self.make_string(target, length)
@@ -347,7 +347,7 @@ class DisN32(Dis):
         if address2 is None:
             address2 = address
         if name is not None:
-            _ = self.dc.make_label(address2, name=name)
+            _ = self.make_label(address2, name=name)
         offset: int = address2 - address
         self.index_data[address] = IndexData(size, offset)
 
@@ -1410,7 +1410,7 @@ class PCDispOperand(Operand):
         """
         target: int | None = self.target(address, d)
         assert target is not None
-        if label := d.dc.get_label(target):
+        if label := d.get_label(target):
             return label
         return f":{target:X}"
 
@@ -1806,7 +1806,7 @@ class SBRelGenOperand(MemRelGenOperand):
         assert isinstance(d.dc, N32DisDataABC)
         label: str | None
         target: int | None = self.target(address, d)
-        if target is not None and (label := d.dc.get_label(target)):
+        if target is not None and (label := d.get_label(target)):
             return f"{self.offset2}({label})"
         if label := d.dc.get_sb_label():
             return f"{self.offset2}({label}{_short_off_sign(self.offset1)})"
@@ -1880,7 +1880,7 @@ class AbsGenOperand(GenOperand):
         if self.is_jump_target:
             target: int | None = self.target(address, d)
             assert target is not None
-            if label := d.dc.get_label(target):
+            if label := d.get_label(target):
                 return f"@{label}"
         return str(self)
 
@@ -1951,7 +1951,7 @@ class ExtGenOperand(GenOperand):
         assert isinstance(d.dc, N32DisDataABC)
         label: str | None
         target: int | None = self.target(address, d)
-        if target is not None and (label := d.dc.get_label(target)):
+        if target is not None and (label := d.get_label(target)):
             return label
         if label := d.dc.get_ext_label(self.value):
             return f"{label}{_short_off_sign(self.offset)}"
@@ -2071,7 +2071,7 @@ class SBGenOperand(MemGenOperand):
         assert isinstance(d.dc, N32DisDataABC)
         label: str | None
         target: int | None = self.target(address, d)
-        if target is not None and (label := d.dc.get_label(target)):
+        if target is not None and (label := d.get_label(target)):
             return label
         if label := d.dc.get_sb_label():
             return f"{label}{_short_off_sign(self.offset)}"
@@ -2127,7 +2127,7 @@ class PCGenOperand(MemGenOperand):
         """
         target: int | None = self.target(address, d)
         assert target is not None
-        if label := d.dc.get_label(target):
+        if label := d.get_label(target):
             return label
         return f":{target:X}"
 
@@ -2370,7 +2370,7 @@ class CaseOpcode(JumpOpcode):
         :type d: Dis
         """
         super().update_references(address, d)
-        _ = d.dc.make_label(address)
+        _ = d.make_label(address)
 
     @override
     def jump_target(self, address: int, d: Dis) -> int | None:
