@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import override
 
-from n32dis.dis.base import DisDataError, MemTypeFlag, ProcessorType, RelocABC
+from n32dis.dis.base import DisDataError, DisRefABC, MemTypeFlag, ProcessorType
 from n32dis.dis.n32.base import N32DisDataABC
 from n32dis.util import emit, offset_label
 
@@ -63,8 +63,6 @@ class ABSFile(N32DisDataABC):
             self.name = file_path.name
         self.constants: dict[str, str] = {}
         """Dict of constants in module, keyed by name."""
-        self._all_names: set[str] = set()
-        """Set of all names in use, used for duplicate detection."""
 
     @property
     @override
@@ -96,17 +94,14 @@ class ABSFile(N32DisDataABC):
         """
         return len(self.data)
 
-    def add_name(self, name: str) -> None:
-        """Add name to use list.
+    @override
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references.
 
-        :param name: name to add
-        :type name: str
+        :param d: disaseembler instance
+        :type d: DisRefABC
         """
-        msg: str
-        if name in self._all_names:
-            msg = f"Duplicate name: {name!r}"
-            raise ABSError(msg)
-        self._all_names.add(name)
+        d.add_entry(self.entry, name="entry_")
 
     @override
     def label_name(self, address: int, *, code_label: bool = False) -> str:
@@ -137,36 +132,8 @@ class ABSFile(N32DisDataABC):
         if name is None:
             name = f"const{offset_label(value, include_zero=True)}"
         if name not in self.constants:
-            self.add_name(name)
             self.constants[name] = str(value)
         return name
-
-    @override
-    def get_existing_names(self) -> set[str]:
-        """Get set of already defined names.
-
-        :return: set of defined names
-        :rtype: set[str]
-        """
-        return self._all_names.copy()
-
-    @override
-    def get_entry_points(self) -> list[int]:
-        """Get list of entry points.
-
-        :return: list of entry points
-        :rtype: list[int]
-        """
-        return [self.entry]
-
-    @override
-    def get_relocs(self) -> dict[int, RelocABC]:
-        """Get relocs.
-
-        :return: dict of relocs
-        :rtype: dict[int, RelocABC]
-        """
-        return {}
 
     @override
     def data_offset(self, address: int) -> int:

@@ -5,7 +5,7 @@ from typing import override
 
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable, round_up
 
-from .base import CfABC, DisDataABC, DisError, DisRefABC, MemTypeFlag, SubCB
+from .base import CfABC, DisDataABC, DisError, DisRefABC, MemTypeFlag, RelocABC, SubCB
 from .classification import (
     AlignCf,
     ByteCf,
@@ -90,9 +90,7 @@ class Dis(DisRefABC):
         """Dict of lists of labels, keyed by offset."""
         self._label_address: dict[str, int] = {}
         """Dict of label addresses keyed by name, used for exact duplicate check and label lookup."""
-        self._all_names: set[str] = dc.get_existing_names()
-        """Set of all names in use, used for duplicate detection."""
-        self.entry_points: list[int] = dc.get_entry_points()
+        self.entry_points: list[int] = []
         """List of entry points."""
         self.traced_entry_points: set[int] = set()
         """Set of processed entry points."""
@@ -102,7 +100,7 @@ class Dis(DisRefABC):
         """Dict of notes per address."""
         self.allow_pstrings: bool = False
         """Allow pstrings."""
-        self.fixups()
+        self.dc.update_references(d=self)
 
     def dis(self) -> str:
         """Do full disassembly.
@@ -110,6 +108,7 @@ class Dis(DisRefABC):
         :return: disassembly
         :rtype: str
         """
+        self.classify_align()
         self.trace()
         if self.allow_pstrings:
             self.classify_pstrings()
@@ -145,11 +144,8 @@ class Dis(DisRefABC):
                     self.notes[address].append(f"{cn(exc)}: {exc}")
         self._traced = True
 
-    def fixups(self) -> None:
-        """Do fixups.
-
-        Currently handles inter-area alignment, and relocations.
-        """
+    def classify_align(self) -> None:
+        """Classify alignments."""
         address: int = self.dc.base
         end_address: int = address + self.dc.length
         while address < end_address:
@@ -163,9 +159,6 @@ class Dis(DisRefABC):
                 address += c
             else:
                 address += 1
-        for address, reloc in self.dc.get_relocs().items():
-            if reloc.width == 4:
-                self.add_cf(address, DWordRelocCf(reloc))
 
     def classify_pstrings(self, *, allow_cstring: bool = True) -> None:
         """Classify pstrings.
@@ -746,6 +739,29 @@ class Dis(DisRefABC):
         return length
 
     @override
+    def make_reloc(self, address: int, reloc: RelocABC) -> int:
+        """Make a DwordReloc classification.
+
+        :param address: address
+        :type address: int
+        :param reloc: relocation instance
+        :type reloc: RelocABC
+        :return: length of classification
+        :rtype: int
+        """
+        msg: str
+        length: int = reloc.width
+        if length != 4:
+            msg = f"Invalid reloc width: {length}"
+            raise CfError(msg)
+        is_init: bool = self.is_all_init(address, length)
+        if not is_init:
+            msg = f"Reloc has UNINIT: 0x{address:04X}:0x{address + length:04X}"
+            raise CfError(msg)
+        self.add_cf(address, DWordRelocCf(reloc))
+        return length
+
+    @override
     def get_byte(self, address: int) -> int:
         """Get single byte at given address.
 
@@ -998,28 +1014,6 @@ class Dis(DisRefABC):
             raise DisError(msg)
         self._sub_callbacks[name] = func
 
-    def name_exists(self, name: str) -> bool:
-        """Check if name exists in module.
-
-        :param name: name to check
-        :type name: str
-        :return: does name already exist
-        :rtype: bool
-        """
-        return name in self._all_names
-
-    def add_name(self, name: str) -> None:
-        """Add name to use list.
-
-        :param name: name to add
-        :type name: str
-        """
-        msg: str
-        if name in self._all_names:
-            msg = f"Duplicate name: {name!r}"
-            raise DisError(msg)
-        self._all_names.add(name)
-
     def has_label(self, address: int) -> bool:
         """Check if label exists for address.
 
@@ -1089,7 +1083,6 @@ class Dis(DisRefABC):
             raise DisError(msg)
         if name not in self.labels[address]:
             self._label_address[name] = address
-            self.add_name(name)
             self.labels[address].append(name)
         return name
 

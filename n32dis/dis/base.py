@@ -15,6 +15,112 @@ class DisDataError(Exception):
     """DisData error exception."""
 
 
+class CfABC(ABC):
+    """Cf abstract base class."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self.length})"
+
+    @property
+    def is_code(self) -> bool:
+        """Is this classification code.
+
+        :return: is this code
+        :rtype: bool
+        """
+        return False
+
+    @property
+    @abstractmethod
+    def length(self) -> int:
+        """Get length of classification.
+
+        :return: length in bytes of classification
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def emit(self, address: int, d: "DisRefABC") -> list[str]:
+        """Get string lines for classification.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        ...
+
+    def update_references(self, address: int, d: "DisRefABC") -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+
+
+class RelocABC(ABC):
+    """Reloc abstract base class."""
+
+    @override
+    def __repr__(self) -> str:
+        return "RelocABC()"
+
+    @override
+    def __str__(self) -> str:
+        return "RelocABC"
+
+    @property
+    @abstractmethod
+    def width(self) -> int:
+        """Get Reloc width in bytes.
+
+        :return: reloc width
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def get_address(self) -> int | None:
+        """Get target address of reloc.
+
+        :return: address of reloc
+        :rtype: int|None
+        """
+        ...
+
+    @abstractmethod
+    def emit(self, address: int, d: "DisRefABC") -> str:
+        """Emit string for reloc.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: reloc string
+        :rtype: str
+        """
+        ...
+
+    def update_references(self, address: int, d: "DisRefABC") -> None:
+        """Update references for reloc.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+
+
 class DisRefABC(ABC):
     """Disasembler reference interface class."""
 
@@ -56,7 +162,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def format_line(self, address: int, line: str, b: bytes, cf: "CfABC | None" = None) -> list[str]:
+    def format_line(self, address: int, line: str, b: bytes, cf: CfABC | None = None) -> list[str]:
         """Format output line including hexdump if required.
 
         :param address: address
@@ -119,7 +225,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def add_cf(self, address: int, c: "CfABC") -> None:
+    def add_cf(self, address: int, c: CfABC) -> None:
         """Add classification to given address.
 
         :param address: address of classification
@@ -130,7 +236,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def get_cf(self, address: int) -> "CfABC | int | None":
+    def get_cf(self, address: int) -> CfABC | int | None:
         """Get classification of given address.
 
         :param address: address of classification
@@ -292,6 +398,19 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def make_reloc(self, address: int, reloc: RelocABC) -> int:
+        """Make a DwordReloc classification.
+
+        :param address: address
+        :type address: int
+        :param reloc: relocation instance
+        :type reloc: RelocABC
+        :return: length of classification
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
     def sub_callback(self, name: str | None, address: int) -> int | None:
         """Call callback for given subroutine name if present.
 
@@ -360,97 +479,6 @@ class SubCB(Protocol):
         ...
 
 
-class RelocABC(ABC):
-    """Reloc abstract base class."""
-
-    @override
-    def __repr__(self) -> str:
-        return "RelocABC()"
-
-    @override
-    def __str__(self) -> str:
-        return "RelocABC"
-
-    @property
-    @abstractmethod
-    def width(self) -> int:
-        """Get Reloc width in bytes.
-
-        :return: reloc width
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def get_address(self) -> int | None:
-        """Get target address of reloc.
-
-        :return: address of reloc
-        :rtype: int|None
-        """
-        ...
-
-    @abstractmethod
-    def emit(self) -> str:
-        """Emit string for reloc.
-
-        :return: reloc string
-        :rtype: str
-        """
-        ...
-
-
-class CfABC(ABC):
-    """Cf abstract base class."""
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(l={self.length})"
-
-    @property
-    def is_code(self) -> bool:
-        """Is this classification code.
-
-        :return: is this code
-        :rtype: bool
-        """
-        return False
-
-    @property
-    @abstractmethod
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
-        """Get string lines for classification.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of lines of classification
-        :rtype: list[str]
-        """
-        ...
-
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        _ = address
-        _ = d
-
-
 class ProcessorType(enum.Enum):
     """Processor type enum."""
 
@@ -501,6 +529,15 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references.
+
+        :param d: disaseembler instance
+        :type d: DisRefABC
+        """
+        ...
+
+    @abstractmethod
     def label_name(self, address: int, *, code_label: bool = False) -> str:
         """Generate label name for address.
 
@@ -523,33 +560,6 @@ class DisDataABC(ABC):
         :type name: str, optional
         :return: new constant
         :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def get_existing_names(self) -> set[str]:
-        """Get set of already defined names.
-
-        :return: set of defined names
-        :rtype: set[str]
-        """
-        ...
-
-    @abstractmethod
-    def get_entry_points(self) -> list[int]:
-        """Get list of entry points.
-
-        :return: list of entry points
-        :rtype: list[int]
-        """
-        ...
-
-    @abstractmethod
-    def get_relocs(self) -> dict[int, RelocABC]:
-        """Get relocs.
-
-        :return: dict of relocs
-        :rtype: dict[int, RelocABC]
         """
         ...
 

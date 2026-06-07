@@ -1,12 +1,11 @@
 """AOF module."""
 
 import datetime as dt
-from collections import defaultdict
 from operator import attrgetter
 from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
-from n32dis.dis.base import MemTypeFlag, ProcessorType, RelocABC
+from n32dis.dis.base import DisRefABC, MemTypeFlag, ProcessorType, RelocABC
 from n32dis.dis.n32.base import ALIGN_STR, N32DisDataABC
 from n32dis.util import cn, emit, offset_label, offset_sign, round_up
 
@@ -93,8 +92,6 @@ class Module(N32DisDataABC):
         """Array of area tags in order of areas in memory."""
         self._base: int = _MODULE_BASE
         """Base of module data."""
-        self._all_names: set[str] = set()
-        """Set of all names in use in module, used for duplicate detection."""
 
     @override
     def __str__(self) -> str:
@@ -151,18 +148,6 @@ class Module(N32DisDataABC):
         self.parse()
         return stream.eof() or c == Cmd.FILE_END
 
-    def add_name(self, name: str) -> None:
-        """Add name to use list.
-
-        :param name: name to add
-        :type name: str
-        """
-        msg: str
-        if name in self._all_names:
-            msg = f"Duplicate name: {name!r}"
-            raise AOFError(msg)
-        self._all_names.add(name)
-
     def add_constant(self, constant: "BaseConstant | None") -> None:
         """Add constant to module.
 
@@ -172,7 +157,6 @@ class Module(N32DisDataABC):
         if constant is None:
             return
         if constant.label not in self.constants:
-            self.add_name(constant.label)
             self.constants[constant.label] = constant
 
     def add_import(self, import_: "Import | None") -> None:
@@ -184,7 +168,6 @@ class Module(N32DisDataABC):
         if import_ is None:
             return
         if import_.label not in self.imports:
-            self.add_name(import_.label)
             self.imports[import_.label] = import_
 
     @property
@@ -214,6 +197,70 @@ class Module(N32DisDataABC):
             msg = "Not yet parsed"
             raise AOFError(msg)
         return len(self.data)
+
+    @override
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references.
+
+        :param d: disaseembler instance
+        :type d: DisRefABC
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        self.process_entry_points(d)
+        self.process_relocs(d)
+
+    def process_entry_points(self, d: DisRefABC) -> None:
+        """Process entry points.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        if self.code_area is not None:
+            address: int | None
+            area: Area
+            for area in self.areas.values():
+                reloc: BaseReloc
+                for reloc in area.relocs.values():
+                    if isinstance(reloc, LocalCodeReloc):
+                        address = reloc.get_address()
+                        assert address is not None
+                        d.add_entry(address)
+            link: BaseLink
+            for link in self.linktable.values():
+                if isinstance(link, LocalCodeLink):
+                    address = link.get_address(0)
+                    assert address is not None
+                    d.add_entry(address)
+            symbol: BaseSymbol
+            for symbol in self.symbols.values():
+                if isinstance(symbol, CodeSymbol):
+                    address = symbol.get_address()
+                    assert address is not None
+                    if symbol.name == self.name and symbol.offset == 0 and "F_MAIN" in self.code_area.symbols:
+                        # skip base of area code symbol in main f77 module
+                        _ = d.make_label(address, name=symbol.name)
+                    else:
+                        d.add_entry(address, name=symbol.name)
+            if self.code_area.handler is not None:
+                d.add_entry(self.code_area.address(self.code_area.handler), name="handler_")
+            if self.code_area.entry is not None:
+                d.add_entry(self.code_area.address(self.code_area.entry), name="entry_")
+
+    def process_relocs(self, d: DisRefABC) -> None:
+        """Process relocs.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        area: Area
+        for area in self.areas.values():
+            offset: int
+            reloc: BaseReloc
+            for offset, reloc in area.relocs.items():
+                _ = d.make_reloc(area.address(offset), reloc)
 
     @override
     def label_name(self, address: int, *, code_label: bool = False) -> str:
@@ -249,78 +296,6 @@ class Module(N32DisDataABC):
         constant: BaseConstant = ValueConstant(value, label=name)
         self.add_constant(constant)
         return constant.label
-
-    @override
-    def get_existing_names(self) -> set[str]:
-        """Get set of already defined names.
-
-        :return: set of defined names
-        :rtype: set[str]
-        """
-        return self._all_names.copy()
-
-    @override
-    def get_entry_points(self) -> list[int]:
-        """Get list of entry points.
-
-        :return: list of entry points
-        :rtype: list[int]
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        entries: set[int] = set()
-        if self.code_area is not None:
-            if self.code_area.entry is not None:
-                entries.add(self.code_area.address(self.code_area.entry))
-            if self.code_area.handler is not None:
-                entries.add(self.code_area.address(self.code_area.handler))
-            address: int | None
-            symbol: BaseSymbol
-            for symbol in self.symbols.values():
-                if isinstance(symbol, CodeSymbol):
-                    if symbol.name == self.name and symbol.offset == 0 and "F_MAIN" in self.code_area.symbols:
-                        # skip base of area code symbol in main f77 module
-                        continue
-                    address = symbol.get_address()
-                    if address is not None:
-                        entries.add(address)
-            link: BaseLink
-            for link in self.linktable.values():
-                if isinstance(link, LocalCodeLink):
-                    address = link.get_address(0)
-                    if address is not None:
-                        entries.add(address)
-            area: Area
-            for area in self.areas.values():
-                reloc: BaseReloc
-                for reloc in area.relocs.values():
-                    if isinstance(reloc, LocalCodeReloc):
-                        address = reloc.get_address()
-                        if address is not None:
-                            entries.add(address)
-        return sorted(entries, reverse=True)
-
-    @override
-    def get_relocs(self) -> dict[int, RelocABC]:
-        """Get relocs.
-
-        :return: dict of relocs
-        :rtype: dict[int, RelocABC]
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        out: dict[int, RelocABC] = {}
-        area: Area
-        for area in self.areas.values():
-            offset: int
-            reloc: BaseReloc
-            for offset, reloc in area.relocs.items():
-                out[area.address(offset)] = reloc
-        return out
 
     def area_address(self, address: int) -> "tuple[Area, int]":
         """Return tuple of Area and offset for given absolute address.
@@ -690,7 +665,6 @@ class Module(N32DisDataABC):
             else:
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, self)
             self.areas[area_tag] = area
-            self.add_name(area.label)
         total_size: int = 0
         current_base: int = self._base
         align_ranges: list[range] = []
@@ -994,10 +968,6 @@ class Area:
         """Dict of symbols in area, keyed by symbol name."""
         self.relocs: dict[int, BaseReloc] = {}
         """Dict of relocs in area, keyed by offset."""
-        self.labels: dict[int, list[str]] = defaultdict(list)
-        """Dict of lists of labels in area, keyed by offset."""
-        self._label_offset: dict[str, int] = {}
-        """Dict of label offsets keyed by name, used for duplicate check."""
         self._base: int | None = None
         """Base address of area."""
 
@@ -2355,9 +2325,13 @@ class BaseReloc(RelocABC):
         return None
 
     @override
-    def emit(self) -> str:
-        """Emit string for Reloc.
+    def emit(self, address: int, d: DisRefABC) -> str:
+        """Emit string for reloc.
 
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: reloc string
         :rtype: str
         """
@@ -2369,9 +2343,13 @@ class ConstReloc(BaseReloc):
     """Class implementing :class:`ConstReloc`."""
 
     @override
-    def emit(self) -> str:
-        """Emit string for Reloc.
+    def emit(self, address: int, d: DisRefABC) -> str:
+        """Emit string for reloc.
 
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: reloc string
         :rtype: str
         """
@@ -2406,15 +2384,6 @@ class AreaReloc(BaseReloc):
         return f"{cn(self)} offset:{self.offset} area:{self.area.label!r}"
 
     @override
-    def get_label(self) -> str:
-        """Get label for Reloc.
-
-        :return: label
-        :rtype: str
-        """
-        return self.area.label_name(self.offset)
-
-    @override
     def get_address(self) -> int | None:
         """Get target address of reloc.
 
@@ -2424,13 +2393,34 @@ class AreaReloc(BaseReloc):
         return self.area.address(self.offset)
 
     @override
-    def emit(self) -> str:
-        """Emit string for Reloc.
+    def emit(self, address: int, d: DisRefABC) -> str:
+        """Emit string for reloc.
 
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: reloc string
         :rtype: str
         """
-        return emit("ADDRESS", self.get_label())
+        target: int | None = self.get_address()
+        assert target is not None
+        label: str | None = d.get_label(target)
+        assert label is not None
+        return emit("ADDRESS", label)
+
+    @override
+    def update_references(self, address: int, d: "DisRefABC") -> None:
+        """Update references for reloc.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        target: int | None = self.get_address()
+        assert target is not None
+        _ = d.make_label(target)
 
 
 class SymbolReloc(BaseReloc):
@@ -2528,9 +2518,13 @@ class GlobalCodeReloc(BaseReloc):
         return self.import_.label
 
     @override
-    def emit(self) -> str:
-        """Emit string for Reloc.
+    def emit(self, address: int, d: DisRefABC) -> str:
+        """Emit string for reloc.
 
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: reloc string
         :rtype: str
         """
@@ -2565,15 +2559,6 @@ class LocalCodeReloc(BaseReloc):
         return f"{cn(self)} offset:{self.offset}"
 
     @override
-    def get_label(self) -> str:
-        """Get label for Reloc.
-
-        :return: label
-        :rtype: str
-        """
-        return self.area.label_name(self.offset, code_label=True)
-
-    @override
     def get_address(self) -> int | None:
         """Get target address of reloc.
 
@@ -2583,13 +2568,34 @@ class LocalCodeReloc(BaseReloc):
         return self.area.address(self.offset)
 
     @override
-    def emit(self) -> str:
-        """Emit string for Reloc.
+    def emit(self, address: int, d: DisRefABC) -> str:
+        """Emit string for reloc.
 
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: reloc string
         :rtype: str
         """
-        return emit("CDESC", self.get_label())
+        target: int | None = self.get_address()
+        assert target is not None
+        label: str | None = d.get_label(target)
+        assert label is not None
+        return emit("CDESC", label)
+
+    @override
+    def update_references(self, address: int, d: "DisRefABC") -> None:
+        """Update references for reloc.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        target: int | None = self.get_address()
+        assert target is not None
+        _ = d.make_label(target, code_label=True)
 
 
 class AreaLenReloc(BaseReloc):

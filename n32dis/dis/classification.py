@@ -991,9 +991,21 @@ class RelocCf(CfABC):
         """
         out: list[str] = []
         b: bytes = d.get_bytes(address, self.length)
-        line: str = self.reloc.emit()
+        line: str = self.reloc.emit(address, d)
         out.extend(d.format_line(address, line, b, cf=self))
         return out
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(address, d)
+        self.reloc.update_references(address, d)
 
 
 class DWordRelocCf(RelocCf):
