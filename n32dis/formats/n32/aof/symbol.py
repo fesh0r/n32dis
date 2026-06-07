@@ -1,0 +1,151 @@
+"""Module symbol classes."""
+
+from typing import override
+
+from n32dis.util import cn, emit
+
+from .area import Area, BaseConstant, CodeArea, ValueConstant
+
+
+class BaseSymbol:
+    """Base class of symbol."""
+
+    def __init__(self, offset: int, name: str, *, type_info: bytes | None = None) -> None:
+        """Initialise new :class:`BaseSymbol`.
+
+        :param offset: symbol offset/value
+        :type offset: int
+        :param name: symbol name
+        :type name: str
+        :param type_info: type description
+        :type type_info: bytes, optional
+        """
+        self.offset: int = offset
+        """Symbol offset."""
+        self.name: str = name
+        """Symbol name."""
+        self.type_info: bytes | None = type_info
+        """Type description."""
+        self.constant: BaseConstant | None = None
+        """Symbol required constant."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(offset={self.offset},name={self.name!r},type_info={self.type_info!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} name:{self.name!r} offset:{self.offset}"
+
+    def get_address(self) -> int | None:
+        """Get address for symbol.
+
+        :return: symbol address
+        :rtype: int|None
+        """
+        return None
+
+    def emit(self) -> str:
+        """Emit string for symbol.
+
+        :return: symbol line
+        :rtype: str
+        """
+        return emit("EXPORT", self.name)
+
+
+class AbsoluteSymbol(BaseSymbol):
+    """Class implementing :class:`AbsoluteSymbol`."""
+
+    def __init__(self, offset: int, name: str, *, type_info: bytes | None = None) -> None:
+        """Initialise new :class:`AbsoluteSymbol`.
+
+        :param offset: symbol offset/value
+        :type offset: int
+        :param name: symbol name
+        :type name: str
+        :param type_info: type description
+        :type type_info: bytes, optional
+        """
+        super().__init__(offset, name, type_info=type_info)
+        self.constant: BaseConstant | None = ValueConstant(offset, label=name)
+        """Symbol required constant."""
+
+
+class DataSymbol(BaseSymbol):
+    """Class implementing :class:`DataSymbol`."""
+
+    def __init__(self, offset: int, name: str, *, area: Area, type_info: bytes | None = None) -> None:
+        """Initialise new :class:`DataSymbol`.
+
+        :param offset: symbol offset/value
+        :type offset: int
+        :param name: symbol name
+        :type name: str
+        :param area: symbol area
+        :type area: Area
+        :param type_info: type description
+        :type type_info: bytes, optional
+        """
+        super().__init__(offset, name, type_info=type_info)
+        self.area: Area = area
+        """Symbol :class:`Area`."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(offset={self.offset},name={self.name!r},area={self.area!r},type_info={self.type_info!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} name:{self.name!r} offset:{self.offset} area:{self.area.label!r}"
+
+    @override
+    def get_address(self) -> int | None:
+        """Get address for symbol.
+
+        :return: symbol address
+        :rtype: int|None
+        """
+        return self.area.address(self.offset)
+
+
+class CodeSymbol(BaseSymbol):
+    """Class implementing :class:`CodeSymbol`."""
+
+    def __init__(self, offset: int, name: str, *, area: CodeArea, type_info: bytes | None = None) -> None:
+        """Initialise new :class:`CodeSymbol`.
+
+        :param offset: symbol offset/value
+        :type offset: int
+        :param name: symbol name
+        :type name: str
+        :param area: symbol area
+        :type area: CodeArea
+        :param type_info: type description
+        :type type_info: bytes, optional
+        """
+        super().__init__(offset, name, type_info=type_info)
+        self.area: CodeArea = area
+        """Symbol :class:`CodeArea`."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(offset={self.offset},name={self.name!r},area={self.area!r},type_info={self.type_info!r})"
+
+    @override
+    def get_address(self) -> int | None:
+        """Get address for symbol.
+
+        :return: symbol address
+        :rtype: int|None
+        """
+        return self.area.address(self.offset)
+
+    @override
+    def emit(self) -> str:
+        """Emit string for symbol.
+
+        :return: symbol line
+        :rtype: str
+        """
+        return emit("EXPORTC", self.name)

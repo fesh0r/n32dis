@@ -1,0 +1,356 @@
+"""Module link classes."""
+
+from typing import override
+
+from n32dis.util import cn
+
+from .area import (
+    Area,
+    AreaEndConstant,
+    AreaLenConstant,
+    BaseConstant,
+    CodeArea,
+    CodeImport,
+    Import,
+    ImportOffsetConstant,
+    ValueConstant,
+)
+from .util import full_sym
+
+
+class BaseLink:
+    """Base class of link."""
+
+    def __init__(self, ext_no: int, offset: int) -> None:
+        """Initialise new :class:`BaseLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        """
+        self.ext_no: int = ext_no
+        """Link index."""
+        self.offset: int = offset
+        """Entry offset."""
+        self.import_: Import | None = None
+        """Link required import."""
+        self.constant: BaseConstant | None = None
+        """Link required constant."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(ext_no={self.ext_no},offset={self.offset})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset}"
+
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        raise NotImplementedError
+
+    def get_address(self, offset: int) -> int | None:
+        """Get target address of link with offset.
+
+        :param offset: offset from link
+        :type offset:int
+        :return: address of link with offset
+        :rtype: int|None
+        """
+        _ = offset
+        return None
+
+
+class ConstLink(BaseLink):
+    """Class implementing :class:`ConstLink`."""
+
+    def __init__(self, ext_no: int, offset: int) -> None:
+        """Initialise new :class:`ConstLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        """
+        super().__init__(ext_no, offset)
+        self.constant: BaseConstant | None = ValueConstant(offset)
+        """Link required constant."""
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        assert self.constant is not None
+        return self.constant.label
+
+
+class AreaLink(BaseLink):
+    """Class implementing :class:`AreaLink`."""
+
+    def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
+        """Initialise new :class:`AreaLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        :param area: entry area
+        :type area: Area
+        """
+        super().__init__(ext_no, offset)
+        self.area: Area = area
+        """Entry :class:`Area`."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(ext_no={self.ext_no},offset={self.offset},area={self.area!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} area:{self.area.label!r}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        if self.offset == 0:
+            return self.area.label
+        return self.area.label_name(self.offset)
+
+    @override
+    def get_address(self, offset: int) -> int | None:
+        """Get target address of link with offset.
+
+        :param offset: offset from link
+        :type offset:int
+        :return: address of link with offset
+        :rtype: int|None
+        """
+        try:
+            return self.area.address(self.offset + offset)
+        except IndexError:
+            return None
+
+
+class SymbolLink(BaseLink):
+    """Class implementing :class:`SymbolLink`."""
+
+    def __init__(self, ext_no: int, offset: int, *, module: str, symbol: str) -> None:
+        """Initialise new :class:`SymbolLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        :param module: symbol module
+        :type module: str
+        :param symbol: symbol name
+        :type symbol: str
+        """
+        super().__init__(ext_no, offset)
+        self.module: str = module
+        """Symbol module."""
+        self.symbol: str = symbol
+        """Symbol name."""
+        self.import_: Import | None = Import(self.symbol, self.module)
+        """Link required import."""
+        if offset:
+            assert self.import_ is not None
+            self.constant: BaseConstant | None = ImportOffsetConstant(offset, import_=self.import_)
+            """Link required constant."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(ext_no={self.ext_no},offset={self.offset},module={self.module!r},symbol={self.symbol!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        if self.constant is not None:
+            return self.constant.label
+        assert self.import_ is not None
+        return self.import_.label
+
+
+class GlobalCodeLink(BaseLink):
+    """Class implementing :class:`GlobalCodeLink`."""
+
+    def __init__(self, ext_no: int, offset: int, *, module: str, symbol: str) -> None:
+        """Initialise new :class:`GlobalCodeLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        :param module: symbol module
+        :type module: str
+        :param symbol: symbol name
+        :type symbol: str
+        """
+        assert offset == 0
+        super().__init__(ext_no, offset)
+        self.module: str = module
+        """Symbol module."""
+        self.symbol: str = symbol
+        """Symbol name."""
+        self.import_: Import | None = CodeImport(self.symbol, self.module)
+        """Link required import."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(ext_no={self.ext_no},offset={self.offset},module={self.module!r},symbol={self.symbol!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        assert self.import_ is not None
+        return self.import_.label
+
+
+class LocalCodeLink(BaseLink):
+    """Class implementing :class:`LocalCodeLink`."""
+
+    def __init__(self, ext_no: int, offset: int, *, area: CodeArea) -> None:
+        """Initialise new :class:`LocalCodeLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        :param area: link area
+        :type area: CodeArea
+        """
+        super().__init__(ext_no, offset)
+        self.area: CodeArea = area
+        """Link :class:`CodeArea`."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(ext_no={self.ext_no},offset={self.offset},area={self.area!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        return self.area.label_name(self.offset, code_label=True)
+
+    @override
+    def get_address(self, offset: int = 0) -> int | None:
+        """Get target address of link with offset.
+
+        :param offset: offset from link
+        :type offset: int, optional
+        :return: address of link with offset
+        :rtype: int|None
+        """
+        return self.area.address(self.offset + offset)
+
+
+class AreaLenLink(BaseLink):
+    """Class implementing :class:`AreaLenLink`."""
+
+    def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
+        """Initialise new :class:`AreaLenLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        :param area: link area
+        :type area: Area
+        """
+        super().__init__(ext_no, offset)
+        self.area: Area = area
+        """Link :class:`Area`."""
+        self.constant: BaseConstant | None = AreaLenConstant(self.offset, area=self.area)
+        """Link required constant."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(ext_no={self.ext_no},offset={self.offset},area={self.area!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} ext_no:{self.ext_no} area:{self.area.label!r} offset:{self.offset}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        assert self.constant is not None
+        return self.constant.label
+
+
+class AreaEndLink(BaseLink):
+    """Class implementing :class:`AreaLastLink`."""
+
+    def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
+        """Initialise new :class:`AreaLastLink`.
+
+        :param ext_no: link index
+        :type ext_no: int
+        :param offset: entry offset
+        :type offset: int
+        :param area: link area
+        :type area: Area
+        """
+        super().__init__(ext_no, offset)
+        self.area: Area = area
+        """Link :class:`Area`."""
+        self.constant: BaseConstant | None = AreaEndConstant(self.offset, area=self.area)
+        """Link required constant."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(ext_no={self.ext_no},offset={self.offset},area={self.area!r})"
+
+    @override
+    def __str__(self) -> str:
+        return f"{cn(self)} ext_no:{self.ext_no} area:{self.area.label!r} offset:{self.offset}"
+
+    @override
+    def get_label(self) -> str:
+        """Get label for Link.
+
+        :return: label
+        :rtype: str
+        """
+        assert self.constant is not None
+        return self.constant.label
