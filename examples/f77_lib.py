@@ -6,6 +6,7 @@ from n32dis.dis import (
     Cmd2Args,
     Cmd3Args,
     Cmd4Args,
+    N32Dis,
     add_entry,
     add_nonentry,
     make_align,
@@ -20,7 +21,6 @@ from n32dis.dis import (
     make_string,
     make_word,
 )
-from n32dis.dis.dis_n32 import DisN32
 from n32dis.formats.n32 import AOF
 
 o_entries: dict[str, list[Cmd2Args]] = {}
@@ -92,20 +92,20 @@ o_indexdata: dict[str, list[Cmd4Args]] = {}
 
 def main() -> None:
     """Disassemble file."""
-    in_file = "f77.lib"
+    in_file: str = "f77.lib"
 
-    root = Path(__file__).parent
-    out_dir = root / "out" / in_file.replace(".", "_")
+    root: Path = Path(__file__).parent
+    out_dir: Path = root / "out" / in_file.replace(".", "_")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    aof = AOF(file_path=root / in_file)
+    aof: AOF = AOF(file_path=root / in_file)
     aof.split_modules(out_dir)
 
     for mod in aof.modules.values():
         if mod.length:
             print(mod.name)
 
-            d = DisN32(mod)
+            d: N32Dis = N32Dis(mod)
             # d.include_hexdump = False
             # d.dump_cf = False
             # d.debug = True
@@ -137,7 +137,7 @@ def main() -> None:
             for i in o_indexdata.get(mod.name, []):
                 make_indexdata(d, i)
 
-            out = d.dis()
+            out: str = d.dis()
             print(d.get_notes())
             print()
 
