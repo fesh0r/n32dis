@@ -7,7 +7,7 @@ from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
 from n32dis.dis.base import MemTypeFlag, ProcessorType, RelocABC
-from n32dis.dis.dis_n32 import ALIGN_STR, N32DisDataABC
+from n32dis.dis.n32.base import ALIGN_STR, N32DisDataABC
 from n32dis.util import cn, emit, offset_label, offset_sign, round_up
 
 from .commands import (

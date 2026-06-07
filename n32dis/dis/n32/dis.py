@@ -1,23 +1,10 @@
 """N32 disassembler."""
 
-from abc import ABC, abstractmethod
 from typing import NamedTuple, override
 
-from n32dis.util import (
-    cn,
-    emit,
-    int_to_float,
-    is_printable,
-    sign_extend4,
-    sign_extend7,
-    sign_extend14,
-    sign_extend30,
-    to_unsigned,
-)
-
-from .base import CfABC, DisDataABC, DisError, DisRefABC, ProcessorType
-from .callbacks import noreturn_sub, pstring_sub
-from .classification import (
+from n32dis.dis.base import CfABC, DisDataABC, DisError, ProcessorType
+from n32dis.dis.callbacks import noreturn_sub, pstring_sub
+from n32dis.dis.classification import (
     CfError,
     CondJumpOpcode,
     DoubleUninitCf,
@@ -32,27 +19,52 @@ from .classification import (
     OperandType,
     StopOpcode,
 )
-from .data_n32 import PANDORA_SVC, SYMBOL_NORETURN, SYMBOL_PSTRING
-from .dis import Dis, UndError
+from n32dis.dis.dis import Dis, UndError
+from n32dis.util import (
+    is_printable,
+    sign_extend4,
+    sign_extend7,
+    sign_extend14,
+    sign_extend30,
+)
 
-ALIGN_STR: dict[int, str] = {
-    1: "BYTE",
-    2: "WORD",
-    4: "DOUBLE",
-    8: "QUAD",
-}
+from .base import ALIGN_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, IndexData, N32DisDataABC, N32DisRefABC
+from .classification import (
+    AbsGenOperand,
+    CaseOpcode,
+    CfgListOperand,
+    CxpdOpcode,
+    CxpOpcode,
+    ExternalOperand,
+    ExtGenOperand,
+    GenOperand,
+    ImmFGenOperand,
+    ImmGenOperand,
+    IndexGenOperand,
+    MemGenOperand,
+    MemRelGenOperand,
+    MMURegOperand,
+    PCDispOperand,
+    PCGenOperand,
+    ProcRegOperand,
+    QuickOperand,
+    RegFGenOperand,
+    RegGenOperand,
+    RegListOperand,
+    RegListROperand,
+    RegOperand,
+    RegRelGenOperand,
+    RxpOpcode,
+    SBGenOperand,
+    SBRelGenOperand,
+    StrOperand,
+    SvcOpcode,
+    TOSGenOperand,
+)
+from .data import SYMBOL_NORETURN, SYMBOL_PSTRING
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
-_INDEXSCALE_STR: list[str] = ["B", "W", "D", "Q"]
-_REG_SIZE: dict[str, int] = {
-    "B": 1,
-    "W": 2,
-    "D": 4,
-    "Q": 8,
-    "F": 4,
-    "L": 8,
-}
 _DBLREG: dict[str, str] = {
     "B": "W",
     "W": "D",
@@ -80,27 +92,6 @@ _COND_STR: list[str] = [
     "R",
     "N",
 ]
-_PROCREG_STR: dict[int, str] = {
-    0: "UPSR",
-    8: "FP",
-    9: "SP",
-    10: "SB",
-    13: "PSR",
-    14: "INTBASE",
-    15: "MOD",
-}
-_GENPR_STR: list[str] = ["FP", "SP", "SB", "PC"]
-_MMUREG_STR: dict[int, str] = {
-    0: "BPO0",
-    1: "BPR1",
-    4: "PF0",
-    5: "PF1",
-    8: "SC",
-    10: "MSR",
-    12: "PTB0",
-    13: "PTB1",
-    15: "EIA",
-}
 _ASM_DATA: dict[str, dict[int, str]] = {
     "data": {
         1: "DCB",
@@ -125,64 +116,6 @@ _ASM_DATA: dict[str, dict[int, str]] = {
 }
 
 
-def _short_off_sign(value: int) -> str:
-    if value:
-        return f"{value:+}"
-    return ""
-
-
-def _short_off_pc(value: int) -> str:
-    return _short_off_sign(value).replace("+", " + ").replace("-", " - ")
-
-
-class N32DisDataABC(DisDataABC, ABC):
-    """N32DisDataABC abstract base class."""
-
-    @abstractmethod
-    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
-        """Get address for given ext_no and offset.
-
-        :param ext_no: ext_no
-        :type ext_no: int
-        :param offset: ext_no offset
-        :type offset: int
-        :return: address
-        :rtype: int|None
-        """
-        ...
-
-    @abstractmethod
-    def get_ext_label(self, ext_no: int) -> str | None:
-        """Get label for given ext_no.
-
-        :param ext_no: ext_no
-        :type ext_no: int
-        :return: label
-        :rtype: str|None
-        """
-        ...
-
-    @abstractmethod
-    def get_sb_address(self, offset: int) -> int | None:
-        """Get address for given SB offset.
-
-        :param offset: SB offset
-        :type offset: int
-        :return: address
-        :rtype: int|None
-        """
-        ...
-
-    @abstractmethod
-    def get_sb_label(self) -> str | None:
-        """Get label for SB.
-
-        :return: label
-        :rtype: str|None
-        """
-        ...
-
-
 class GenError(DisError):
     """Invalid gen operand exception."""
 
@@ -201,14 +134,7 @@ class GenIndex(NamedTuple):
     scale: str
 
 
-class IndexData(NamedTuple):
-    """namedtuple of Gen index data details."""
-
-    size: int
-    offset: int
-
-
-class DisN32(Dis):
+class N32Dis(Dis, N32DisRefABC):
     """N32 disassembler class."""
 
     def __init__(self, dc: DisDataABC) -> None:
@@ -298,6 +224,7 @@ class DisN32(Dis):
         out.append(quote)
         return "".join(out)
 
+    @override
     def make_fstring(self, address: int, name: str | None = None) -> int:
         """Make a fstring at address.
 
@@ -327,6 +254,7 @@ class DisN32(Dis):
         _ = self.make_string(target, length)
         return 8
 
+    @override
     def make_indexdata(self, address: int, size: int = 1, address2: int | None = None, name: str | None = None) -> None:
         """Make an indexdata definition for address.
 
@@ -345,6 +273,17 @@ class DisN32(Dis):
             _ = self.make_label(address2, name=name)
         offset: int = address2 - address
         self.index_data[address] = IndexData(size, offset)
+
+    @override
+    def get_index_data(self, address: int) -> IndexData | None:
+        """Get IndexData for address.
+
+        :param address: address
+        :type address: int
+        :return: index data
+        :rtype: IndexData|None
+        """
+        return self.index_data.get(address)
 
     @override
     def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
@@ -382,6 +321,7 @@ class DisN32(Dis):
                     return True
         return False
 
+    @override
     def get_ext_address(self, ext_no: int, offset: int) -> int | None:
         """Get address for given ext_no and offset.
 
@@ -395,6 +335,7 @@ class DisN32(Dis):
         assert isinstance(self.dc, N32DisDataABC)
         return self.dc.get_ext_address(ext_no, offset)
 
+    @override
     def get_ext_label(self, ext_no: int) -> str | None:
         """Get label for given ext_no.
 
@@ -406,6 +347,7 @@ class DisN32(Dis):
         assert isinstance(self.dc, N32DisDataABC)
         return self.dc.get_ext_label(ext_no)
 
+    @override
     def get_sb_address(self, offset: int) -> int | None:
         """Get address for given SB offset.
 
@@ -417,6 +359,7 @@ class DisN32(Dis):
         assert isinstance(self.dc, N32DisDataABC)
         return self.dc.get_sb_address(offset)
 
+    @override
     def get_sb_label(self) -> str | None:
         """Get label for SB.
 
@@ -500,7 +443,7 @@ class DisN32(Dis):
             return sign_extend14((byte0 & 0b0011_1111) << 8 | byte1)
         return sign_extend7(byte0 & 0b0111_1111)
 
-    def _gen(self, gen: list[GenMode]) -> "list[GenOperand]":
+    def _gen(self, gen: list[GenMode]) -> list[GenOperand]:
         msg: str
         assert 0 < len(gen) <= 2
         op: list[GenOperand] = [GenOperand(m.size, m.gen) for m in gen]
@@ -510,7 +453,7 @@ class DisN32(Dis):
         for i, m in enumerate(gen):
             if m.gen >= 28:
                 index8: int = self.fetch_byte()
-                indexed[i] = GenIndex(index8 & 0b111, _INDEXSCALE_STR[m.gen & 0b11])
+                indexed[i] = GenIndex(index8 & 0b111, INDEXSCALE_STR[m.gen & 0b11])
                 if index8 >> 3 in {19, 20, 28, 29, 30, 31}:
                     msg = f"Invalid basemode: {index8 >> 3}"
                     raise GenError(msg)
@@ -537,7 +480,7 @@ class DisN32(Dis):
                 msg = "Reserved mode"
                 raise GenError(msg)
             elif m.gen == 20:
-                b: bytes = self.fetch_bytes(_REG_SIZE[m.size])
+                b: bytes = self.fetch_bytes(REG_SIZE[m.size])
                 vi: int
                 if m.size in {"F", "L"}:
                     vi = int.from_bytes(b)
@@ -669,7 +612,7 @@ class DisN32(Dis):
         op_imp1: int
         if self.debug_dis:
             print(f"f2 opcode:{opcode:03b} int:{op_int:02b} short:{op_short} gen1:{op_gen1:05b}")
-        if opcode in {2, 6} and op_short not in _PROCREG_STR:
+        if opcode in {2, 6} and op_short not in PROCREG_STR:
             msg = f"Invalid PROCREG in f2 opcode: {op_short:04b}"
             raise UndError(op8, self.pc, msg)
         inst: str = ""
@@ -962,13 +905,13 @@ class DisN32(Dis):
             case 0x0:
                 op_imp1 = self._disp()
                 inst = f"MOVM{s}"
-                operands.append(Operand(op_imp1 // _REG_SIZE[s] + 1))
+                operands.append(Operand(op_imp1 // REG_SIZE[s] + 1))
                 gen[0].set_type(OperandType.ADDRESS)
                 gen[1].set_type(OperandType.ADDRESS)
             case 0x1:
                 op_imp1 = self._disp()
                 inst = f"CMPM{s}"
-                operands.append(Operand(op_imp1 // _REG_SIZE[s] + 1))
+                operands.append(Operand(op_imp1 // REG_SIZE[s] + 1))
                 gen[0].set_type(OperandType.ADDRESS)
                 gen[1].set_type(OperandType.ADDRESS)
             case 0x2:
@@ -1266,7 +1209,7 @@ class DisN32(Dis):
         if opcode in {0x0, 0x1} and op_short != 0:
             msg = f"Invalid short in f14 opcode: {op_short:04b}"
             raise UndError(op8, self.pc, msg)
-        if opcode in {0x2, 0x3} and op_short not in _MMUREG_STR:
+        if opcode in {0x2, 0x3} and op_short not in MMUREG_STR:
             msg = f"Invalid mmureg in f14 opcode: {op_short:04b}"
             raise UndError(op8, self.pc, msg)
         if op_int != 0b11:
@@ -1339,6 +1282,7 @@ class DisN32(Dis):
         msg = f"f19 opcode: {op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
 
+    @override
     def make_gen_data(self, size: str, address: int, count: int = 1) -> int:
         """Make a data classification based on gen operand size.
 
@@ -1367,1136 +1311,3 @@ class DisN32(Dis):
             return self.make_double(address, count)
         msg = f"Invalid size: {size!r}"
         raise DisError(msg)
-
-
-class QuickOperand(Operand):
-    """Quick Operand class."""
-
-    @override
-    def __str__(self) -> str:
-        return f"={self.value}"
-
-
-class ExternalOperand(Operand):
-    """External Operand class."""
-
-    @override
-    def __str__(self) -> str:
-        return f"EXTERNAL({self.value})"
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        assert isinstance(d, DisN32)
-        return d.get_ext_address(self.value, 0)
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        assert isinstance(d, DisN32)
-        label: str | None
-        if label := d.get_ext_label(self.value):
-            return label
-        return str(self)
-
-
-class PCDispOperand(Operand):
-    """PCDisp Operand class."""
-
-    @override
-    def __str__(self) -> str:
-        return f"${_short_off_pc(self.value)}"
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        return address + self.value
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        target: int | None = self.target(address, d)
-        assert target is not None
-        if label := d.get_label(target):
-            return label
-        return f":{target:X}"
-
-
-class RegListOperand(Operand):
-    """RegList Operand class."""
-
-    def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise RegListOperand.
-
-        :param v: reglist
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert 0x00 <= v <= 0xFF
-        super().__init__(v, t=t)
-
-    @override
-    def __str__(self) -> str:
-        regs: str = ",".join([f"R{i}" for i in range(8) if self.value & 1 << i])
-        return f"[{regs}]"
-
-
-class RegListROperand(RegListOperand):
-    """RegListR Operand class."""
-
-    @override
-    def __str__(self) -> str:
-        regs: str = ",".join([f"R{i}" for i in range(8) if self.value & 1 << (7 - i)])
-        return f"[{regs}]"
-
-
-class ProcRegOperand(Operand):
-    """ProcReg Operand class."""
-
-    def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise ProcRegOperand.
-
-        :param v: procreg
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert v in _PROCREG_STR
-        super().__init__(v, t=t)
-
-    @override
-    def __str__(self) -> str:
-        return _PROCREG_STR[self.value]
-
-
-class StrOperand(Operand):
-    """Str Operand class."""
-
-    def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise StrOperand.
-
-        :param v: str operand
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert 0b0000 <= v <= 0b1111
-        super().__init__(v, t=t)
-
-    @override
-    def __str__(self) -> str:
-        o: list[str] = []
-        if self.value & 0b1100 == 0b0100:
-            o.append("W")
-        elif self.value & 0b1100 == 0b1100:
-            o.append("U")
-        if self.value & 0b0010:
-            o.append("B")
-        if o:
-            return f"[{','.join(o)}]"
-        return ""
-
-
-class CfgListOperand(Operand):
-    """CfgList Operand class."""
-
-    def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise CfgListOperand.
-
-        :param v: cfglist
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert 0b0000 <= v <= 0b1111
-        super().__init__(v, t=t)
-
-    @override
-    def __str__(self) -> str:
-        o: list[str] = []
-        if self.value & 0b0001:
-            o.append("I")
-        if self.value & 0b0010:
-            o.append("F")
-        if self.value & 0b0100:
-            o.append("M")
-        if self.value & 0b1000:
-            o.append("C")
-        return f"[{','.join(o)}]"
-
-
-class RegOperand(Operand):
-    """Register Operand class."""
-
-    def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise RegOperand.
-
-        :param v: register
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert 0 <= v <= 7
-        super().__init__(v, t=t)
-
-    @override
-    def __str__(self) -> str:
-        return f"R{self.value}"
-
-
-class MMURegOperand(Operand):
-    """MMUReg Operand class."""
-
-    def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise MMURegOperand.
-
-        :param v: mmureg
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert v in _MMUREG_STR
-        super().__init__(v, t=t)
-
-    @override
-    def __str__(self) -> str:
-        return _MMUREG_STR[self.value]
-
-
-class GenOperand(Operand):
-    """Gen Operand class."""
-
-    def __init__(self, s: str, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise GenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param v: operand value
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert s in _REG_SIZE
-        super().__init__(v, t=t)
-        self.size: str = s
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},v={self.value},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"gen{self.size}({self.value})"
-
-    @override
-    def __eq__(self, value: object, /) -> bool:
-        if type(self) is not type(value):
-            return NotImplemented
-        if not isinstance(value, GenOperand):
-            return NotImplemented
-        return (self.size, self.value) == (value.size, value.value)
-
-    @override
-    def __hash__(self) -> int:
-        return hash((type(self), self.size, self.value))
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for operands.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        super().update_references(address, d)
-        try:
-            if not self.is_jump_target and self.type == OperandType.DATA:
-                assert isinstance(d, DisN32)
-                target: int | None = self.target(address, d)
-                if target is not None and d.address_valid(target):
-                    _ = d.make_gen_data(self.size, target)
-        except CfError as exc:
-            d.add_note(address, str(exc))
-
-
-class RegGenOperand(GenOperand):
-    """Register Gen Operand class."""
-
-    def __init__(self, s: str, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise RegGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param v: register
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert 0 <= v <= 7
-        super().__init__(s, v, t=t)
-
-    @override
-    def __str__(self) -> str:
-        return f"R{self.value}"
-
-
-class RegFGenOperand(RegGenOperand):
-    """Float Register Gen Operand class."""
-
-    def __init__(self, s: str, v: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise RegFGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param v: register
-        :type v: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert s in {"F", "L"}
-        super().__init__(s, v, t=t)
-
-    @override
-    def __str__(self) -> str:
-        return f"F{self.value}"
-
-
-class RegRelGenOperand(RegGenOperand):
-    """Register Relative Gen Operand class."""
-
-    def __init__(self, s: str, v: int, o: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise RegRelGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param v: register
-        :type v: int
-        :param o: relative offset
-        :type o: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        super().__init__(s, v, t=t)
-        self.offset: int = o
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},v={self.value},o={self.offset},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.offset}(R{self.value})"
-
-    @override
-    def __eq__(self, value: object, /) -> bool:
-        if type(self) is not type(value):
-            return NotImplemented
-        if not isinstance(value, RegRelGenOperand):
-            return NotImplemented
-        return (self.size, self.value, self.offset) == (value.size, value.value, value.offset)
-
-    @override
-    def __hash__(self) -> int:
-        return hash((type(self), self.size, self.value, self.offset))
-
-
-class MemRelGenOperand(GenOperand):
-    """Memory Relative Gen Operand class."""
-
-    def __init__(self, s: str, v: int, o1: int, o2: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise MemRelGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param v: proc reg
-        :type v: int
-        :param o1: offset 1
-        :type o1: int
-        :param o2: offset 2
-        :type o2: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert 0 <= v <= 2
-        _ = t
-        super().__init__(s, v)
-        self.offset1: int = o1
-        self.offset2: int = o2
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},v={self.value},o1={self.offset1},o2={self.offset2},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.offset2}({self.offset1}({_GENPR_STR[self.value]}))"
-
-    @override
-    def __eq__(self, value: object, /) -> bool:
-        if type(self) is not type(value):
-            return NotImplemented
-        if not isinstance(value, MemRelGenOperand):
-            return NotImplemented
-        return (self.size, self.value, self.offset1, self.offset2) == (
-            value.size,
-            value.value,
-            value.offset1,
-            value.offset2,
-        )
-
-    @override
-    def __hash__(self) -> int:
-        return hash((type(self), self.size, self.value, self.offset1, self.offset2))
-
-    @override
-    def set_type(self, t: OperandType) -> None:
-        """Set operand data type.
-
-        :param t: operand data type
-        :type t: OperandType
-        """
-        super().set_type(OperandType.OTHER)
-
-
-class SBRelGenOperand(MemRelGenOperand):
-    """SB Relative Gen Operand class."""
-
-    def __init__(self, s: str, o1: int, o2: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise SBRelGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param o1: offset 1
-        :type o1: int
-        :param o2: offset 2
-        :type o2: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        super().__init__(s, 2, o1, o2, t=t)
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},o1={self.offset1},o2={self.offset2},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.offset2}({self.offset1}({_GENPR_STR[self.value]}))"
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        assert isinstance(d, DisN32)
-        return d.get_sb_address(self.offset1)
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        assert isinstance(d, DisN32)
-        label: str | None
-        target: int | None = self.target(address, d)
-        if target is not None and (label := d.get_label(target)):
-            return f"{self.offset2}({label})"
-        if label := d.get_sb_label():
-            return f"{self.offset2}({label}{_short_off_sign(self.offset1)})"
-        return str(self)
-
-
-class ImmGenOperand(GenOperand):
-    """Immediate Gen Operand class."""
-
-    @override
-    def __str__(self) -> str:
-        return f"={self.value}"
-
-
-class ImmFGenOperand(GenOperand):
-    """Immediate Float Gen Operand class."""
-
-    @override
-    def __str__(self) -> str:
-        return f"=:{self.value:X}"
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        v: float = int_to_float(self.value, _REG_SIZE[self.size])
-        return f"={v}"
-
-
-class AbsGenOperand(GenOperand):
-    """Absolute Gen Operand class."""
-
-    @override
-    def __str__(self) -> str:
-        v: int = to_unsigned(self.value, 4)
-        return f"@:{v:X}"
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        _ = address
-        _ = d
-        return self.value
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        if self.is_jump_target:
-            target: int | None = self.target(address, d)
-            assert target is not None
-            if label := d.get_label(target):
-                return f"@{label}"
-        return str(self)
-
-
-class ExtGenOperand(GenOperand):
-    """External Gen Operand class."""
-
-    def __init__(self, s: str, v: int, o: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise ExtGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param v: link entry
-        :type v: int
-        :param o: offset from link entry
-        :type o: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        super().__init__(s, v, t=t)
-        self.offset: int = o
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},v={self.value},o={self.offset},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"EXT({self.value}){_short_off_sign(self.offset)}"
-
-    @override
-    def __eq__(self, value: object, /) -> bool:
-        if type(self) is not type(value):
-            return NotImplemented
-        if not isinstance(value, ExtGenOperand):
-            return NotImplemented
-        return (self.size, self.value, self.offset) == (value.size, value.value, value.offset)
-
-    @override
-    def __hash__(self) -> int:
-        return hash((type(self), self.size, self.value, self.offset))
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        assert isinstance(d, DisN32)
-        return d.get_ext_address(self.value, self.offset)
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        assert isinstance(d, DisN32)
-        label: str | None
-        target: int | None = self.target(address, d)
-        if target is not None and (label := d.get_label(target)):
-            return label
-        if label := d.get_ext_label(self.value):
-            return f"{label}{_short_off_sign(self.offset)}"
-        return str(self)
-
-
-class TOSGenOperand(GenOperand):
-    """TOS Gen Operand class."""
-
-    def __init__(self, s: str, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise TOSGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        super().__init__(s, 0, t=t)
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return "TOS"
-
-
-class MemGenOperand(GenOperand):
-    """Memory Gen Operand class."""
-
-    def __init__(self, s: str, v: int, o: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise MemGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param v: proc reg
-        :type v: int
-        :param o: offset
-        :type o: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert 0 <= v <= 3
-        super().__init__(s, v, t=t)
-        self.offset: int = o
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},v={self.value},o={self.offset},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.offset}({_GENPR_STR[self.value]})"
-
-    @override
-    def __eq__(self, value: object, /) -> bool:
-        if type(self) is not type(value):
-            return NotImplemented
-        if not isinstance(value, MemGenOperand):
-            return NotImplemented
-        return (self.size, self.value, self.offset) == (value.size, value.value, value.offset)
-
-    @override
-    def __hash__(self) -> int:
-        return hash((type(self), self.size, self.value, self.offset))
-
-
-class SBGenOperand(MemGenOperand):
-    """SB Gen Operand class."""
-
-    def __init__(self, s: str, o: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise PCGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param o: offset
-        :type o: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        super().__init__(s, 2, o, t=t)
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},o={self.offset},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.offset}({_GENPR_STR[self.value]})"
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        assert isinstance(d, DisN32)
-        return d.get_sb_address(self.offset)
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        assert isinstance(d, DisN32)
-        label: str | None
-        target: int | None = self.target(address, d)
-        if target is not None and (label := d.get_label(target)):
-            return label
-        if label := d.get_sb_label():
-            return f"{label}{_short_off_sign(self.offset)}"
-        return str(self)
-
-
-class PCGenOperand(MemGenOperand):
-    """PC Gen Operand class."""
-
-    def __init__(self, s: str, o: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise PCGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param o: offset
-        :type o: int
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        super().__init__(s, 3, o, t=t)
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},o={self.offset},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"${_short_off_pc(self.offset)}"
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        return address + self.offset
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        target: int | None = self.target(address, d)
-        assert target is not None
-        if label := d.get_label(target):
-            return label
-        return f":{target:X}"
-
-
-class IndexGenOperand(GenOperand):
-    """Indexed Gen Operand class."""
-
-    def __init__(self, s: str, v: int, sc: str, op: GenOperand, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise IndexGenOperand.
-
-        :param s: gen size
-        :type s: str
-        :param v: index register
-        :type v: int
-        :param sc: index scale
-        :type sc: str
-        :param op: base operand
-        :type op: GenOperand
-        :param t: operand data type
-        :type t: OperandType, optional
-        """
-        assert 0 <= v <= 7
-        assert sc in _INDEXSCALE_STR
-        _ = t
-        super().__init__(s, v)
-        self.scale: str = sc
-        """Index scale."""
-        self.operand: GenOperand = op
-        """Base Operand."""
-
-    @override
-    def __repr__(self) -> str:
-        return f"{cn(self)}(s={self.size!r},v={self.value},sc={self.scale!r},op={self.operand!r},t={self.type})"
-
-    @override
-    def __str__(self) -> str:
-        return f"{self.operand!s}[R{self.value}:{self.scale}]"
-
-    @override
-    def __eq__(self, value: object, /) -> bool:
-        if type(self) is not type(value):
-            return NotImplemented
-        if not isinstance(value, IndexGenOperand):
-            return NotImplemented
-        return (self.size, self.value, self.scale, self.operand) == (
-            value.size,
-            value.value,
-            value.scale,
-            value.operand,
-        )
-
-    @override
-    def __hash__(self) -> int:
-        return hash((type(self), self.size, self.value, self.scale, self.operand))
-
-    @override
-    def set_jump_target(self, *, is_jump_target: bool = True) -> None:
-        """Set if this operand is a jump target.
-
-        :param is_jump_target: is this a jump target
-        :type is_jump_target: bool
-        """
-        super().set_jump_target(is_jump_target=is_jump_target)
-        self.operand.set_jump_target(is_jump_target=is_jump_target)
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        base: str = self.operand.emit(address, d)
-        return f"{base}[R{self.value}:{self.scale}]"
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        return None
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for operands.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        super().update_references(address, d)
-        self.operand.update_references(address, d)
-        try:
-            if not self.is_jump_target and self.type == OperandType.DATA:
-                base: int | None = self.operand.target(address, d)
-                if base is not None:
-                    assert isinstance(d, DisN32)
-                    if base in d.index_data:
-                        target: int = base + d.index_data[base].offset
-                        if d.address_valid(target):
-                            d.add_note(target, f"IndexGen ref: 0x{address:04X}")
-                            _ = d.make_gen_data(self.size, target, d.index_data[base].size)
-                    else:
-                        d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
-        except CfError as exc:
-            d.add_note(address, str(exc))
-
-
-class CxpOpcode(JsrOpcode):
-    """CXP jump Opcode class."""
-
-    @property
-    @override
-    def end_of_block(self) -> bool:
-        """Is this opcode the end of a block.
-
-        :return: end of block
-        :rtype: bool
-        """
-        return self._next_pc is None
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        super().update_references(address, d)
-        assert isinstance(d, DisN32)
-        assert self.target_operand is not None
-        operand: Operand = self.operands[self.target_operand]
-        assert isinstance(operand, ExternalOperand)
-        self._next_pc: int | None = d.sub_callback(d.get_ext_label(operand.value), address + self.length)
-
-
-class CxpdOpcode(JsrOpcode):
-    """CXPD jump Opcode class."""
-
-    @override
-    def jump_target(self, address: int, d: DisRefABC) -> int | None:
-        """Return jump target address.
-
-        :param address: opcode address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: jump address
-        :rtype: int|None
-        """
-        return None
-
-
-class RxpOpcode(StopOpcode):
-    """RXP return Opcode class."""
-
-
-class SvcOpcode(StopOpcode):
-    """SVC Opcode class."""
-
-    @property
-    @override
-    def end_of_block(self) -> bool:
-        """Is this opcode the end of a block.
-
-        :return: end of block
-        :rtype: bool
-        """
-        return False
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        super().update_references(address, d)
-        d.add_cf(address + self.length, SvcNumCf())
-
-    @override
-    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        svc_cf: CfABC | int | None = d.get_cf(address + self.length)
-        assert isinstance(svc_cf, SvcNumCf)
-        return svc_cf.next_pc(address, d)
-
-
-class CaseOpcode(JumpOpcode):
-    """CASE jump Opcode class."""
-
-    def __init__(self, l: int, i: str, op: list[Operand], *, t: int | None = None) -> None:
-        """Initialise CaseOpcode.
-
-        :param l: length of instruction in bytes
-        :type l: int
-        :param i: instruction
-        :type i: str
-        :param op: operands
-        :type op: list[Operand]
-        :param t: operand index of jump target
-        :type t: int|None, optional
-        """
-        assert t is not None
-        if isinstance(op[t], IndexGenOperand):
-            t = None
-        super().__init__(l, i, op, t=t)
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        super().update_references(address, d)
-        _ = d.make_label(address)
-
-    @override
-    def jump_target(self, address: int, d: DisRefABC) -> int | None:
-        """Return jump target address.
-
-        :param address: opcode address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: jump address
-        :rtype: int|None
-        """
-        if self.target_operand is not None:
-            o: Operand = self.operands[self.target_operand]
-            if isinstance(o, ImmGenOperand):
-                return address + o.value
-        return None
-
-
-class SvcNumCf(CfABC):
-    """SvcNum Cf class."""
-
-    def __init__(self) -> None:
-        """Initialise SvcNumCf."""
-        self.svc: int | None = None
-        """SVC number."""
-        self.svc_label: str | None = None
-        """SVC name."""
-        self._next_pc: int | None = None
-        """Next PC."""
-
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        return 1
-
-    @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
-        """Get string lines for classification.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of lines of classification
-        :rtype: list[str]
-        """
-        out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
-        assert self.svc is not None
-        svc: str = str(self.svc)
-        if self.svc_label:
-            svc = self.svc_label
-        line: str = emit("DCB", svc)
-        out.extend(d.format_line(address, line, b, cf=self))
-        return out
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        super().update_references(address, d)
-        svc: int = d.get_byte(address)
-        label: str = d.make_constant(svc, name=PANDORA_SVC.get(svc, f"SVC_{svc}"))
-        self.svc = svc
-        self.svc_label = label
-        self._next_pc = d.sub_callback(label, address + self.length)
-
-    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        _ = address
-        _ = d
-        return [self._next_pc]

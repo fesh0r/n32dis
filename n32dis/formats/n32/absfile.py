@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import override
 
 from n32dis.dis.base import DisDataError, MemTypeFlag, ProcessorType, RelocABC
-from n32dis.dis.dis_n32 import N32DisDataABC
+from n32dis.dis.n32.base import N32DisDataABC
 from n32dis.util import emit, offset_label
 
 
