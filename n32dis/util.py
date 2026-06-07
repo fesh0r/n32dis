@@ -1,7 +1,8 @@
 """General utility functions."""
 
+from collections import defaultdict
 from struct import Struct
-from typing import cast
+from typing import Callable, TypeVar, cast, override
 
 _FLT_s: Struct = Struct("<f")
 _DBL_s: Struct = Struct("<d")
@@ -232,3 +233,39 @@ def cn(o: object) -> str:
     :type o: object
     """
     return o.__class__.__name__
+
+
+def offset_label(offset: int, *, include_zero: bool = False) -> str:
+    """Convert offset to label suffix.
+
+    :param offset: offset
+    :type offset: int
+    :param include_zero: return 0 instead of blank for 0 offset
+    :type include_zero: bool, optional
+    :return: label suffix
+    :rtype: str
+    """
+    if offset > 0:
+        return f"_{offset}"
+    if offset < 0:
+        return f"_neg{-offset}"
+    if include_zero:
+        return "_0"
+    return ""
+
+
+def offset_sign(offset: int, *, include_zero: bool = False) -> str:
+    """Convert offset to offset and sign string.
+
+    :param offset: offset:
+    :type offset: int
+    :param include_zero: return 0 instead of blank for 0 offset
+    :type include_zero: bool, optional
+    :return: offset string
+    :rtype: str
+    """
+    if offset:
+        return f"{offset:+}"
+    if include_zero:
+        return "+0"
+    return ""

@@ -6,7 +6,6 @@ from n32dis.dis import (
     Cmd2Args,
     Cmd3Args,
     Cmd4Args,
-    DisN32,
     add_entry,
     add_nonentry,
     make_align,
@@ -21,6 +20,7 @@ from n32dis.dis import (
     make_string,
     make_word,
 )
+from n32dis.dis.dis_n32 import DisN32
 from n32dis.formats.n32 import AOF
 
 o_entries: dict[str, list[Cmd2Args]] = {}

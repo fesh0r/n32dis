@@ -19,15 +19,11 @@ from .commands import (
     make_string,
     make_word,
 )
-from .dis import DisError
-from .dis_n32 import DisN32
 
 __all__ = [
     "Cmd2Args",
     "Cmd3Args",
     "Cmd4Args",
-    "DisError",
-    "DisN32",
     "add_entry",
     "add_nonentry",
     "make_align",

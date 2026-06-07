@@ -6,7 +6,6 @@ from typing import NamedTuple, override
 from n32dis.util import (
     cn,
     emit,
-    hexdump,
     int_to_float,
     is_printable,
     sign_extend4,
@@ -16,15 +15,11 @@ from n32dis.util import (
     to_unsigned,
 )
 
+from .base import CfABC, DisDataABC, DisError, DisRefABC, ProcessorType
 from .callbacks import noreturn_sub, pstring_sub
-from .data_n32 import PANDORA_SVC, SYMBOL_NORETURN, SYMBOL_PSTRING
-from .dis import (
-    CfABC,
+from .classification import (
     CfError,
     CondJumpOpcode,
-    Dis,
-    DisDataABC,
-    DisError,
     DoubleUninitCf,
     DWordCf,
     DWordRelocCf,
@@ -35,10 +30,10 @@ from .dis import (
     Opcode,
     Operand,
     OperandType,
-    ProcessorType,
     StopOpcode,
-    UndError,
 )
+from .data_n32 import PANDORA_SVC, SYMBOL_NORETURN, SYMBOL_PSTRING
+from .dis import Dis, UndError
 
 ALIGN_STR: dict[int, str] = {
     1: "BYTE",
@@ -386,6 +381,50 @@ class DisN32(Dis):
                     # ignore trying to set Reloc DWord to DWord
                     return True
         return False
+
+    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+        """Get address for given ext_no and offset.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :param offset: ext_no offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        assert isinstance(self.dc, N32DisDataABC)
+        return self.dc.get_ext_address(ext_no, offset)
+
+    def get_ext_label(self, ext_no: int) -> str | None:
+        """Get label for given ext_no.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :return: label
+        :rtype: str|None
+        """
+        assert isinstance(self.dc, N32DisDataABC)
+        return self.dc.get_ext_label(ext_no)
+
+    def get_sb_address(self, offset: int) -> int | None:
+        """Get address for given SB offset.
+
+        :param offset: SB offset
+        :type offset: int
+        :return: address
+        :rtype: int|None
+        """
+        assert isinstance(self.dc, N32DisDataABC)
+        return self.dc.get_sb_address(offset)
+
+    def get_sb_label(self) -> str | None:
+        """Get label for SB.
+
+        :return: label
+        :rtype: str|None
+        """
+        assert isinstance(self.dc, N32DisDataABC)
+        return self.dc.get_sb_label()
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:
@@ -1346,33 +1385,33 @@ class ExternalOperand(Operand):
         return f"EXTERNAL({self.value})"
 
     @override
-    def target(self, address: int, d: Dis) -> int | None:
+    def target(self, address: int, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
-        assert isinstance(d.dc, N32DisDataABC)
-        return d.dc.get_ext_address(self.value, 0)
+        assert isinstance(d, DisN32)
+        return d.get_ext_address(self.value, 0)
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert isinstance(d.dc, N32DisDataABC)
+        assert isinstance(d, DisN32)
         label: str | None
-        if label := d.dc.get_ext_label(self.value):
+        if label := d.get_ext_label(self.value):
             return label
         return str(self)
 
@@ -1385,26 +1424,26 @@ class PCDispOperand(Operand):
         return f"${_short_off_pc(self.value)}"
 
     @override
-    def target(self, address: int, d: Dis) -> int | None:
+    def target(self, address: int, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
         return address + self.value
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1595,23 +1634,23 @@ class GenOperand(Operand):
         return hash((type(self), self.size, self.value))
 
     @override
-    def update_references(self, address: int, d: Dis) -> None:
+    def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for operands.
 
         :param address: address of classification
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         """
         super().update_references(address, d)
         try:
             if not self.is_jump_target and self.type == OperandType.DATA:
                 assert isinstance(d, DisN32)
                 target: int | None = self.target(address, d)
-                if target is not None and d.dc.address_valid(target):
+                if target is not None and d.address_valid(target):
                     _ = d.make_gen_data(self.size, target)
         except CfError as exc:
-            d.notes[address].append(f"{exc}")
+            d.add_note(address, str(exc))
 
 
 class RegGenOperand(GenOperand):
@@ -1779,36 +1818,36 @@ class SBRelGenOperand(MemRelGenOperand):
         return f"{self.offset2}({self.offset1}({_GENPR_STR[self.value]}))"
 
     @override
-    def target(self, address: int, d: Dis) -> int | None:
+    def target(self, address: int, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
-        assert isinstance(d.dc, N32DisDataABC)
-        return d.dc.get_sb_address(self.offset1)
+        assert isinstance(d, DisN32)
+        return d.get_sb_address(self.offset1)
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert isinstance(d.dc, N32DisDataABC)
+        assert isinstance(d, DisN32)
         label: str | None
         target: int | None = self.target(address, d)
         if target is not None and (label := d.get_label(target)):
             return f"{self.offset2}({label})"
-        if label := d.dc.get_sb_label():
+        if label := d.get_sb_label():
             return f"{self.offset2}({label}{_short_off_sign(self.offset1)})"
         return str(self)
 
@@ -1829,13 +1868,13 @@ class ImmFGenOperand(GenOperand):
         return f"=:{self.value:X}"
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1852,13 +1891,13 @@ class AbsGenOperand(GenOperand):
         return f"@:{v:X}"
 
     @override
-    def target(self, address: int, d: Dis) -> int | None:
+    def target(self, address: int, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
@@ -1867,13 +1906,13 @@ class AbsGenOperand(GenOperand):
         return self.value
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1924,36 +1963,36 @@ class ExtGenOperand(GenOperand):
         return hash((type(self), self.size, self.value, self.offset))
 
     @override
-    def target(self, address: int, d: Dis) -> int | None:
+    def target(self, address: int, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
-        assert isinstance(d.dc, N32DisDataABC)
-        return d.dc.get_ext_address(self.value, self.offset)
+        assert isinstance(d, DisN32)
+        return d.get_ext_address(self.value, self.offset)
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert isinstance(d.dc, N32DisDataABC)
+        assert isinstance(d, DisN32)
         label: str | None
         target: int | None = self.target(address, d)
         if target is not None and (label := d.get_label(target)):
             return label
-        if label := d.dc.get_ext_label(self.value):
+        if label := d.get_ext_label(self.value):
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
 
@@ -2044,36 +2083,36 @@ class SBGenOperand(MemGenOperand):
         return f"{self.offset}({_GENPR_STR[self.value]})"
 
     @override
-    def target(self, address: int, d: Dis) -> int | None:
+    def target(self, address: int, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
-        assert isinstance(d.dc, N32DisDataABC)
-        return d.dc.get_sb_address(self.offset)
+        assert isinstance(d, DisN32)
+        return d.get_sb_address(self.offset)
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert isinstance(d.dc, N32DisDataABC)
+        assert isinstance(d, DisN32)
         label: str | None
         target: int | None = self.target(address, d)
         if target is not None and (label := d.get_label(target)):
             return label
-        if label := d.dc.get_sb_label():
+        if label := d.get_sb_label():
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
 
@@ -2102,26 +2141,26 @@ class PCGenOperand(MemGenOperand):
         return f"${_short_off_pc(self.offset)}"
 
     @override
-    def target(self, address: int, d: Dis) -> int | None:
+    def target(self, address: int, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
         return address + self.offset
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
@@ -2194,13 +2233,13 @@ class IndexGenOperand(GenOperand):
         self.operand.set_jump_target(is_jump_target=is_jump_target)
 
     @override
-    def emit(self, address: int, d: Dis) -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
@@ -2208,44 +2247,43 @@ class IndexGenOperand(GenOperand):
         return f"{base}[R{self.value}:{self.scale}]"
 
     @override
-    def target(self, address: int, d: Dis) -> int | None:
+    def target(self, address: int, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
         return None
 
     @override
-    def update_references(self, address: int, d: Dis) -> None:
+    def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for operands.
 
         :param address: address of classification
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         """
         super().update_references(address, d)
         self.operand.update_references(address, d)
         try:
             if not self.is_jump_target and self.type == OperandType.DATA:
-                assert isinstance(d, DisN32)
                 base: int | None = self.operand.target(address, d)
                 if base is not None:
                     assert isinstance(d, DisN32)
                     if base in d.index_data:
                         target: int = base + d.index_data[base].offset
-                        if d.dc.address_valid(target):
-                            d.notes[target].append(f"IndexGen ref: 0x{address:04X}")
+                        if d.address_valid(target):
+                            d.add_note(target, f"IndexGen ref: 0x{address:04X}")
                             _ = d.make_gen_data(self.size, target, d.index_data[base].size)
                     else:
-                        d.notes[base].append(f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
+                        d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
         except CfError as exc:
-            d.notes[address].append(f"{exc}")
+            d.add_note(address, str(exc))
 
 
 class CxpOpcode(JsrOpcode):
@@ -2262,33 +2300,33 @@ class CxpOpcode(JsrOpcode):
         return self._next_pc is None
 
     @override
-    def update_references(self, address: int, d: Dis) -> None:
+    def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
 
         :param address: address of classification
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         """
         super().update_references(address, d)
-        assert isinstance(d.dc, N32DisDataABC)
+        assert isinstance(d, DisN32)
         assert self.target_operand is not None
         operand: Operand = self.operands[self.target_operand]
         assert isinstance(operand, ExternalOperand)
-        self._next_pc: int | None = d.sub_callback(d.dc.get_ext_label(operand.value), address + self.length)
+        self._next_pc: int | None = d.sub_callback(d.get_ext_label(operand.value), address + self.length)
 
 
 class CxpdOpcode(JsrOpcode):
     """CXPD jump Opcode class."""
 
     @override
-    def jump_target(self, address: int, d: Dis) -> int | None:
+    def jump_target(self, address: int, d: DisRefABC) -> int | None:
         """Return jump target address.
 
         :param address: opcode address
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: jump address
         :rtype: int|None
         """
@@ -2313,25 +2351,25 @@ class SvcOpcode(StopOpcode):
         return False
 
     @override
-    def update_references(self, address: int, d: Dis) -> None:
+    def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
 
         :param address: address of classification
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         """
         super().update_references(address, d)
         d.add_cf(address + self.length, SvcNumCf())
 
     @override
-    def next_pc(self, address: int, d: Dis) -> list[int | None]:
+    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
         """Get list of possible next pc addresses.
 
         :param address: instruction address
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
@@ -2361,25 +2399,25 @@ class CaseOpcode(JumpOpcode):
         super().__init__(l, i, op, t=t)
 
     @override
-    def update_references(self, address: int, d: Dis) -> None:
+    def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
 
         :param address: address of classification
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         """
         super().update_references(address, d)
         _ = d.make_label(address)
 
     @override
-    def jump_target(self, address: int, d: Dis) -> int | None:
+    def jump_target(self, address: int, d: DisRefABC) -> int | None:
         """Return jump target address.
 
         :param address: opcode address
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: jump address
         :rtype: int|None
         """
@@ -2413,13 +2451,13 @@ class SvcNumCf(CfABC):
         return 1
 
     @override
-    def emit(self, address: int, d: Dis) -> list[str]:
+    def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
         :param address: address
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -2430,38 +2468,32 @@ class SvcNumCf(CfABC):
         if self.svc_label:
             svc = self.svc_label
         line: str = emit("DCB", svc)
-        if d.include_hexdump:
-            line = hexdump(address, b) + " " + line.lstrip()
-            if d.dump_cf:
-                line = f"{line:80}; {self}"
-        elif d.dump_cf:
-            line = f"{line:60}; {self}"
-        out.append(line)
-        return [line]
+        out.extend(d.format_line(address, line, b, cf=self))
+        return out
 
     @override
-    def update_references(self, address: int, d: Dis) -> None:
+    def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
 
         :param address: address of classification
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         """
         super().update_references(address, d)
         svc: int = d.get_byte(address)
-        label: str = d.dc.make_constant(svc, name=PANDORA_SVC.get(svc, f"SVC_{svc}"))
+        label: str = d.make_constant(svc, name=PANDORA_SVC.get(svc, f"SVC_{svc}"))
         self.svc = svc
         self.svc_label = label
         self._next_pc = d.sub_callback(label, address + self.length)
 
-    def next_pc(self, address: int, d: Dis) -> list[int | None]:
+    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
         """Get list of possible next pc addresses.
 
         :param address: instruction address
         :type address: int
         :param d: disassembler instance
-        :type d: Dis
+        :type d: DisRefABC
         :return: list of next pc addresses
         :rtype: list[int|None]
         """

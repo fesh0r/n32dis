@@ -6,9 +6,9 @@ from operator import attrgetter
 from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
-from n32dis.dis.dis import MemTypeFlag, ProcessorType, RelocABC
+from n32dis.dis.base import MemTypeFlag, ProcessorType, RelocABC
 from n32dis.dis.dis_n32 import ALIGN_STR, N32DisDataABC
-from n32dis.util import cn, emit, round_up
+from n32dis.util import cn, emit, offset_label, offset_sign, round_up
 
 from .commands import (
     AreaCmd,
@@ -31,7 +31,7 @@ from .commands import (
     SymbolCmd,
     SymbolType,
 )
-from .util import AOFError, full_sym, offset_label, offset_sign
+from .util import AOFError, full_sym
 
 RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 """Reloc placeholder bytes."""
