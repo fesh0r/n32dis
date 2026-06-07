@@ -238,14 +238,14 @@ class N32Dis(Dis, N32DisRefABC):
         msg: str
         cfa: CfABC | int | None = self.get_cf(address)
         if not isinstance(cfa, DWordRelocCf):
-            msg = f"Missing address Reloc in fstring: {address:04X}"
+            msg = f"Missing address Reloc in fstring: 0x{address:04X}"
             raise CfError(msg)
         target: int | None = cfa.reloc.get_address()
         if target is None:
-            msg = f"Missing address in fstring: {address:04X}"
+            msg = f"Missing address in fstring: 0x{address:04X}"
             raise CfError(msg)
         if self.has_label(address + 4):
-            msg = f"Length has label in fstring: {address:04X}"
+            msg = f"Length has label in fstring: 0x{address:04X}"
             raise CfError(msg)
         if name is not None:
             _ = self.make_label(address, name=name)

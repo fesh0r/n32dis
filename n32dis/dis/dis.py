@@ -1068,7 +1068,7 @@ class Dis(DisRefABC):
         """
         msg: str
         if not self.dc.address_valid(address):
-            msg = f"Invalid label address: {address:04X}"
+            msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
         if name is None:
             if address in self.labels:
