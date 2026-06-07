@@ -239,7 +239,7 @@ class Module(N32DisDataABC):
                 if isinstance(symbol, CodeSymbol):
                     address = symbol.get_address()
                     assert address is not None
-                    if symbol.name == self.name and symbol.offset == 0 and "F_MAIN" in self.code_area.symbols:
+                    if symbol.name == self.name and symbol.offset == 0 and "F_MAIN" in self.symbols:
                         # skip base of area code symbol in main f77 module
                         _ = d.make_label(address, name=symbol.name)
                     else:
@@ -649,21 +649,21 @@ class Module(N32DisDataABC):
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
             area: Area
             if AreaFlag.CODE in flags:
-                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size, self)
+                area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
                 assert isinstance(area, CodeArea)
                 if self.code_area is not None:
                     msg = "Multiple code areas"
                     raise AOFError(msg)
                 self.code_area = area
             elif AreaFlag.COMMON in flags:
-                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size, self)
+                area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
                 assert isinstance(area, CommonArea)
                 if area.name in self.common_areas:
                     msg = f"Duplicate common area: {area.name!r}"
                     raise AOFError(msg)
                 self.common_areas[area.name] = area
             else:
-                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size, self)
+                area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
             self.areas[area_tag] = area
         total_size: int = 0
         current_base: int = self._base
@@ -782,7 +782,7 @@ class Module(N32DisDataABC):
     def _process_symbol(self, cmd: SymbolCmd) -> None:
         msg: str
         symbol: BaseSymbol
-        area: Area | None = None
+        area: Area | None
         type_info: bytes | None = None
         if cmd.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
             type_info = cmd.type_info
@@ -793,6 +793,9 @@ class Module(N32DisDataABC):
                     msg = "Code symbol with no code area"
                     raise AOFError(msg)
                 assert isinstance(area, CodeArea)
+                if not area.offset_valid(cmd.offset):
+                    msg = f"Code symbol with offset outside code area: {cmd.offset}"
+                    raise AOFError(msg)
                 symbol = CodeSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
             case SymbolType.DATA | SymbolType.DATA_T:
                 assert cmd.area_tag is not None
@@ -804,8 +807,6 @@ class Module(N32DisDataABC):
             case SymbolType.ABS | SymbolType.ABS_T:
                 symbol = AbsoluteSymbol(cmd.offset, cmd.name, type_info=type_info)
         self.add_constant(symbol.constant)
-        if area:
-            area.add_symbol(symbol)
         if cmd.name in self.symbols:
             msg = f"Duplicate symbol name: {cmd.name!r}"
             raise AOFError(msg)
@@ -932,7 +933,7 @@ class Area:
     order: int = 1
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, m: Module) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
         """Initialise new :class:`Area`.
 
         :param area_tag: tag for area
@@ -962,10 +963,6 @@ class Area:
         """Alignment of area content."""
         self.size: int = size
         """Size of area."""
-        self._m: Module = m
-        """Reference to parent module."""
-        self.symbols: dict[str, BaseSymbol] = {}
-        """Dict of symbols in area, keyed by symbol name."""
         self.relocs: dict[int, BaseReloc] = {}
         """Dict of relocs in area, keyed by offset."""
         self._base: int | None = None
@@ -1049,22 +1046,6 @@ class Area:
             msg = f"Offset outside area: {offset}"
             raise IndexError(msg)
         return offset + self._base
-
-    def add_symbol(self, symbol: "BaseSymbol") -> None:
-        """Add symbol to area.
-
-        :param symbol: :class:`BaseSymbol` to add
-        :type symbol: BaseSymbol
-        """
-        msg: str
-        if not (self.offset_valid(symbol.offset) or (symbol.offset == 0 and self.size == 0)):
-            msg = f"Symbol outside area: {symbol.offset}"
-            raise IndexError(msg)
-        name: str = symbol.name
-        if name in self.symbols:
-            msg = f"Duplicate symbol name: {name!r}"
-            raise AOFError(msg)
-        self.symbols[name] = symbol
 
     def label_name(self, offset: int, *, code_label: bool = False) -> str:
         """Generate label name for area offset.
@@ -1163,7 +1144,7 @@ class CodeArea(Area):
     order: int = 0
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, m: Module) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
         """Initialise new :class:`CodeArea`.
 
         :param area_tag: tag for area
@@ -1178,7 +1159,7 @@ class CodeArea(Area):
         :type size: int
         """
         msg: str
-        super().__init__(area_tag, flags, name, align, size, m)
+        super().__init__(area_tag, flags, name, align, size)
         self.entry: int | None = None
         """Offset of code entry if present in area."""
         self.handler: int | None = None
@@ -1246,7 +1227,7 @@ class CommonArea(Area):
     order: int = 2
     """Sort order of area in memory."""
 
-    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int, m: Module) -> None:
+    def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
         """Initialise new :class:`ComonArea`.
 
         :param area_tag: tag for area
@@ -1261,7 +1242,7 @@ class CommonArea(Area):
         :type size: int
         """
         msg: str
-        super().__init__(area_tag, flags, name, align, size, m)
+        super().__init__(area_tag, flags, name, align, size)
         if AreaFlag.COMMON not in self.flags:
             msg = "CommonArea without COMMON flag"
             raise AOFError(msg)
