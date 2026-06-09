@@ -2,6 +2,7 @@
 
 from typing import override
 
+from n32dis.dis.base import DisRefABC
 from n32dis.util import cn, emit
 
 from .area import Area, BaseConstant, CodeArea, ValueConstant
@@ -52,6 +53,14 @@ class BaseSymbol:
         :rtype: str
         """
         return emit("EXPORT", self.name)
+
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for symbol.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = d
 
 
 class AbsoluteSymbol(BaseSymbol):
@@ -108,11 +117,25 @@ class DataSymbol(BaseSymbol):
         """
         return self.area.address(self.offset)
 
+    @override
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for symbol.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(d)
+        address: int | None = self.get_address()
+        if address is not None:
+            _ = d.make_label(address)
+
 
 class CodeSymbol(BaseSymbol):
     """Class implementing :class:`CodeSymbol`."""
 
-    def __init__(self, offset: int, name: str, *, area: CodeArea, type_info: bytes | None = None) -> None:
+    def __init__(
+        self, offset: int, name: str, *, area: CodeArea, type_info: bytes | None = None, skip_entry: bool = False
+    ) -> None:
         """Initialise new :class:`CodeSymbol`.
 
         :param offset: symbol offset/value
@@ -123,10 +146,13 @@ class CodeSymbol(BaseSymbol):
         :type area: CodeArea
         :param type_info: type description
         :type type_info: bytes, optional
+        :param skip_entry: skip entry point for symbol
+        :type: skip_entry: bool, optional
         """
         super().__init__(offset, name, type_info=type_info)
         self.area: CodeArea = area
         """Symbol :class:`CodeArea`."""
+        self.skip_entry: bool = skip_entry
 
     @override
     def __repr__(self) -> str:
@@ -149,3 +175,18 @@ class CodeSymbol(BaseSymbol):
         :rtype: str
         """
         return emit("EXPORTC", self.name)
+
+    @override
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for symbol.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(d)
+        address: int | None = self.get_address()
+        assert address is not None
+        if self.skip_entry:
+            _ = d.make_label(address, name=self.name)
+        else:
+            d.add_entry(address, name=self.name)

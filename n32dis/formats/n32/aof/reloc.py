@@ -347,7 +347,7 @@ class LocalCodeReloc(BaseReloc):
         """
         target: int | None = self.get_address()
         assert target is not None
-        _ = d.make_label(target, code_label=True)
+        d.add_entry(target)
 
 
 class AreaLenReloc(BaseReloc):

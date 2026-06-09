@@ -232,50 +232,24 @@ class Module(N32DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        self.process_entry_points(d)
-        self.process_relocs(d)
-
-    def process_entry_points(self, d: DisRefABC) -> None:
-        """Process entry points.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
         if self.code_area is not None:
-            address: int | None
-            reloc: BaseReloc
-            for reloc in self.relocs.values():
-                if isinstance(reloc, LocalCodeReloc):
-                    address = reloc.get_address()
-                    assert address is not None
-                    d.add_entry(address)
-            link: BaseLink
-            for link in self.linktable.values():
-                if isinstance(link, LocalCodeLink):
-                    address = link.get_address()
-                    assert address is not None
-                    d.add_entry(address)
-            symbol: BaseSymbol
-            for symbol in self.symbols.values():
-                if isinstance(symbol, CodeSymbol):
-                    address = symbol.get_address()
-                    assert address is not None
-                    if symbol.name == self.name and symbol.offset == 0 and "F_MAIN" in self.symbols:
-                        # skip base of area code symbol in main f77 module
-                        _ = d.make_label(address, name=symbol.name)
-                    else:
-                        d.add_entry(address, name=symbol.name)
             if self.code_area.handler is not None:
                 d.add_entry(self.code_area.address(self.code_area.handler), name="handler_")
             if self.code_area.entry is not None:
                 d.add_entry(self.code_area.address(self.code_area.entry), name="entry_")
-
-    def process_relocs(self, d: DisRefABC) -> None:
-        """Process relocs.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
+        symbol: BaseSymbol
+        if "F_MAIN" in self.symbols and self.name in self.symbols:
+            symbol = self.symbols[self.name]
+            if isinstance(symbol, CodeSymbol) and symbol.offset == 0:
+                # skip base of area code symbol in main f77 module
+                symbol.skip_entry = True
+        for symbol in self.symbols.values():
+            symbol.update_references(d)
+        link: BaseLink
+        for link in self.linktable.values():
+            link.update_references(d)
+        if self.sb is not None:
+            self.sb.update_references(d)
         address: int
         reloc: BaseReloc
         for address, reloc in self.relocs.items():

@@ -2,6 +2,7 @@
 
 from typing import override
 
+from n32dis.dis.base import DisRefABC
 from n32dis.util import cn, emit, offset_sign
 
 from .area import Area, BaseConstant, Import, ValueConstant
@@ -58,6 +59,14 @@ class BaseSB:
         :rtype: str
         """
         return emit("DEFSB", f"{self.get_label()}{offset_sign(self.offset)}")
+
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for symbol.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = d
 
 
 class AbsoluteSB(BaseSB):
@@ -146,6 +155,19 @@ class AreaSB(BaseSB):
         :rtype: int|None
         """
         return self.area.address(self.offset + offset)
+
+    @override
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for symbol.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(d)
+        if self.offset != 0:
+            address: int | None = self.get_address(0)
+            if address is not None:
+                _ = d.make_label(address)
 
 
 class SymbolSB(BaseSB):

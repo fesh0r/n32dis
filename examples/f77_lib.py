@@ -57,6 +57,7 @@ o_dword: dict[str, list[Cmd3Args]] = {
         0x127E,
         0x1389,
     ],
+    "F77_IOSYS": [0x180C],
     "F_FINN": [0x1210, 0x136C],
 }
 o_float: dict[str, list[Cmd3Args]] = {

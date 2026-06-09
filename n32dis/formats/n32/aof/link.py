@@ -2,6 +2,7 @@
 
 from typing import override
 
+from n32dis.dis.base import DisRefABC
 from n32dis.util import cn
 
 from .area import (
@@ -54,16 +55,24 @@ class BaseLink:
         """
         raise NotImplementedError
 
-    def get_address(self, offset: int) -> int | None:
+    def get_address(self, offset: int = 0) -> int | None:
         """Get target address of link with offset.
 
         :param offset: offset from link
-        :type offset:int
+        :type offset: int, optional
         :return: address of link with offset
         :rtype: int|None
         """
         _ = offset
         return None
+
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for link.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = d
 
 
 class ConstLink(BaseLink):
@@ -129,11 +138,11 @@ class AreaLink(BaseLink):
         return self.area.label_name(self.offset)
 
     @override
-    def get_address(self, offset: int) -> int | None:
+    def get_address(self, offset: int = 0) -> int | None:
         """Get target address of link with offset.
 
         :param offset: offset from link
-        :type offset:int
+        :type offset: int, optional
         :return: address of link with offset
         :rtype: int|None
         """
@@ -141,6 +150,19 @@ class AreaLink(BaseLink):
             return self.area.address(self.offset + offset)
         except IndexError:
             return None
+
+    @override
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for link.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(d)
+        if self.offset != 0:
+            address: int | None = self.get_address()
+            if address is not None:
+                _ = d.make_label(address)
 
 
 class SymbolLink(BaseLink):
@@ -278,6 +300,18 @@ class LocalCodeLink(BaseLink):
         :rtype: int|None
         """
         return self.area.address(self.offset + offset)
+
+    @override
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for link.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(d)
+        address: int | None = self.get_address()
+        assert address is not None
+        d.add_entry(address)
 
 
 class AreaLenLink(BaseLink):
