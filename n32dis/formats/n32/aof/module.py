@@ -6,6 +6,7 @@ from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
 from n32dis.dis.base import DisRefABC, MemTypeFlag, ProcessorType
+from n32dis.dis.commands import make_entry, make_reloc
 from n32dis.dis.n32.base import N32DisDataABC
 from n32dis.util import emit, round_up
 
@@ -234,9 +235,9 @@ class Module(N32DisDataABC):
             raise AOFError(msg)
         if self.code_area is not None:
             if self.code_area.handler is not None:
-                d.add_entry(self.code_area.address(self.code_area.handler), name="handler_")
+                make_entry(d, self.code_area.address(self.code_area.handler), name="handler_")
             if self.code_area.entry is not None:
-                d.add_entry(self.code_area.address(self.code_area.entry), name="entry_")
+                make_entry(d, self.code_area.address(self.code_area.entry), name="entry_")
         symbol: BaseSymbol
         if "F_MAIN" in self.symbols and self.name in self.symbols:
             symbol = self.symbols[self.name]
@@ -253,7 +254,7 @@ class Module(N32DisDataABC):
         address: int
         reloc: BaseReloc
         for address, reloc in self.relocs.items():
-            _ = d.make_reloc(address, reloc)
+            _ = make_reloc(d, address, reloc)
 
     @override
     def label_name(self, address: int, *, code_label: bool = False) -> str:

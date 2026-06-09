@@ -1,6 +1,7 @@
 """Callbacks for subroutine classification."""
 
 from .base import DisRefABC
+from .commands import make_pstring
 
 
 def noreturn_sub(address: int, d: DisRefABC) -> int | None:
@@ -28,7 +29,7 @@ def pstring_sub(address: int, d: DisRefABC) -> int | None:
     :return: next pc
     :rtype: int|None
     """
-    return address + d.make_pstring(address)
+    return address + make_pstring(d, address)
 
 
 def noreturn_pstring_sub(address: int, d: DisRefABC) -> int | None:
@@ -41,5 +42,5 @@ def noreturn_pstring_sub(address: int, d: DisRefABC) -> int | None:
     :return: next pc
     :rtype: int|None
     """
-    _ = d.make_pstring(address)
+    _ = make_pstring(d, address)
     return None

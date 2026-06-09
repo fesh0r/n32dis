@@ -3,6 +3,7 @@
 from typing import override
 
 from n32dis.dis.base import DisRefABC
+from n32dis.dis.commands import make_entry
 from n32dis.util import cn, emit
 
 from .area import Area, BaseConstant, CodeArea, ValueConstant
@@ -189,4 +190,4 @@ class CodeSymbol(BaseSymbol):
         if self.skip_entry:
             _ = d.make_label(address, name=self.name)
         else:
-            d.add_entry(address, name=self.name)
+            make_entry(d, address, name=self.name)

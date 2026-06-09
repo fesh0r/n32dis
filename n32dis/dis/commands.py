@@ -1,13 +1,33 @@
 """Disassembly commands."""
 
-from .base import DisError, DisRefABC
+from n32dis.util import round_up
+
+from .base import DisRefABC, RelocABC
+from .classification import (
+    AlignCf,
+    ByteCf,
+    ByteUninitCf,
+    CfError,
+    DoubleCf,
+    DoubleUninitCf,
+    DWordCf,
+    DWordRelocCf,
+    DWordUninitCf,
+    FloatCf,
+    FloatUninitCf,
+    PStringCf,
+    SkipCf,
+    StringCf,
+    WordCf,
+    WordUninitCf,
+)
 
 type Cmd2Args = int | tuple[int, str] | tuple[int]
 type Cmd3Args = int | tuple[int, int, str] | tuple[int, int] | tuple[int]
 type Cmd4Args = int | tuple[int, int, int, str] | tuple[int, int, int] | tuple[int, int] | tuple[int]
 
 
-def add_entry(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:
+def make_entry(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:
     """Add entry point.
 
     :param d: DisRefABC instance
@@ -22,13 +42,12 @@ def add_entry(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:
             address, name = address
         else:
             (address,) = address
-    try:
-        d.add_entry(address, name)
-    except DisError as exc:
-        print(exc)
+    if name is not None:
+        _ = d.make_label(address, name=name, code_label=True)
+    d.add_entry(address)
 
 
-def add_nonentry(d: DisRefABC, address: int) -> None:
+def make_nonentry(d: DisRefABC, address: int) -> None:
     """Add nonentry point.
 
     :param d: DisRefABC instance
@@ -36,13 +55,10 @@ def add_nonentry(d: DisRefABC, address: int) -> None:
     :param address: nonentry address
     :type address: int
     """
-    try:
-        d.add_nonentry(address)
-    except DisError as exc:
-        print(exc)
+    d.add_nonentry(address)
 
 
-def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
+def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> int:
     """Make a byte classification.
 
     :param d: DisRefABC instance
@@ -53,6 +69,8 @@ def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None 
     :type count: int, optional
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 3:
@@ -61,13 +79,17 @@ def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None 
             address, count = address
         else:
             (address,) = address
-    try:
-        _ = d.make_byte(address, count, name)
-    except DisError as exc:
-        print(exc)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    length: int = count
+    if d.is_all_init(address, length):
+        d.add_cf(address, ByteCf(length))
+    else:
+        d.add_cf(address, ByteUninitCf(length))
+    return length
 
 
-def make_word(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
+def make_word(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> int:
     """Make a word classification.
 
     :param d: DisRefABC instance
@@ -78,6 +100,8 @@ def make_word(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None 
     :type count: int, optional
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 3:
@@ -86,13 +110,18 @@ def make_word(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None 
             address, count = address
         else:
             (address,) = address
-    try:
-        _ = d.make_word(address, count, name)
-    except DisError as exc:
-        print(exc)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    length: int = count * 2
+    is_init: bool = d.is_all_init(address, length)
+    if is_init:
+        d.add_cf(address, WordCf(length))
+    else:
+        d.add_cf(address, WordUninitCf(length))
+    return length
 
 
-def make_dword(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
+def make_dword(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> int:
     """Make a dword classification.
 
     :param d: DisRefABC instance
@@ -103,6 +132,8 @@ def make_dword(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None
     :type count: int, optional
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 3:
@@ -111,13 +142,17 @@ def make_dword(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None
             address, count = address
         else:
             (address,) = address
-    try:
-        _ = d.make_dword(address, count, name)
-    except DisError as exc:
-        print(exc)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    length: int = count * 4
+    if d.is_all_init(address, length):
+        d.add_cf(address, DWordCf(length))
+    else:
+        d.add_cf(address, DWordUninitCf(length))
+    return length
 
 
-def make_float(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
+def make_float(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> int:
     """Make a float classification.
 
     :param d: DisRefABC instance
@@ -128,6 +163,8 @@ def make_float(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None
     :type count: int, optional
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 3:
@@ -136,13 +173,17 @@ def make_float(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None
             address, count = address
         else:
             (address,) = address
-    try:
-        _ = d.make_float(address, count, name)
-    except DisError as exc:
-        print(exc)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    length: int = count * 4
+    if d.is_all_init(address, length):
+        d.add_cf(address, FloatCf(length))
+    else:
+        d.add_cf(address, FloatUninitCf(length))
+    return length
 
 
-def make_double(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> None:
+def make_double(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> int:
     """Make a double classification.
 
     :param d: DisRefABC instance
@@ -153,6 +194,8 @@ def make_double(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | Non
     :type count: int, optional
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 3:
@@ -161,13 +204,17 @@ def make_double(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | Non
             address, count = address
         else:
             (address,) = address
-    try:
-        _ = d.make_double(address, count, name)
-    except DisError as exc:
-        print(exc)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    length: int = count * 8
+    if d.is_all_init(address, length):
+        d.add_cf(address, DoubleCf(length))
+    else:
+        d.add_cf(address, DoubleUninitCf(length))
+    return length
 
 
-def make_string(d: DisRefABC, address: Cmd3Args, length: int | None = None, name: str | None = None) -> None:
+def make_string(d: DisRefABC, address: Cmd3Args, length: int | None = None, name: str | None = None) -> int:
     """Make a string classification.
 
     :param d: DisRefABC instance
@@ -178,6 +225,8 @@ def make_string(d: DisRefABC, address: Cmd3Args, length: int | None = None, name
     :type length: int, optional
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 3:
@@ -187,13 +236,20 @@ def make_string(d: DisRefABC, address: Cmd3Args, length: int | None = None, name
         else:
             (address,) = address
     assert length is not None
-    try:
-        _ = d.make_string(address, length, name)
-    except DisError as exc:
-        print(exc)
+    msg: str
+    if length < 1:
+        msg = f"String empty: 0x{address:04X}"
+        raise CfError(msg)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    if d.is_all_init(address, length):
+        d.add_cf(address, StringCf(length))
+    else:
+        d.add_cf(address, ByteUninitCf(length))
+    return length
 
 
-def make_pstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:
+def make_pstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> int:
     """Make a pascal string classification.
 
     :param d: DisRefABC instance
@@ -202,19 +258,29 @@ def make_pstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> No
     :type address: Cmd2Args
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 2:
             address, name = address
         else:
             (address,) = address
-    try:
-        _ = d.make_pstring(address, name)
-    except DisError as exc:
-        print(exc)
+    msg: str
+    length: int = d.get_byte(address)
+    if length < 1:
+        msg = f"PString empty: 0x{address:04X}"
+        raise CfError(msg)
+    if not d.is_all_init(address, length + 1):
+        msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length + 1:04X}"
+        raise CfError(msg)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    d.add_cf(address, PStringCf(length + 1))
+    return length + 1
 
 
-def make_cstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:
+def make_cstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> int:
     """Make a c string classification.
 
     :param d: DisRefABC instance
@@ -223,19 +289,34 @@ def make_cstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> No
     :type address: Cmd2Args
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 2:
             address, name = address
         else:
             (address,) = address
-    try:
-        _ = d.make_cstring(address, name)
-    except DisError as exc:
-        print(exc)
+    msg: str
+    length: int = 0
+    while True:
+        cur_char: int = d.get_byte(address + length)
+        length += 1
+        if cur_char == 0:
+            break
+    if length < 2:
+        msg = f"CString empty: 0x{address:04X}"
+        raise CfError(msg)
+    if not d.is_all_init(address, length):
+        msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
+        raise CfError(msg)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    d.add_cf(address, StringCf(length))
+    return length
 
 
-def make_align(d: DisRefABC, address: Cmd3Args, width: int = 4, name: str | None = None) -> None:
+def make_align(d: DisRefABC, address: Cmd3Args, width: int = 4, name: str | None = None) -> int:
     """Make an alignment classification.
 
     :param d: DisRefABC instance
@@ -246,6 +327,8 @@ def make_align(d: DisRefABC, address: Cmd3Args, width: int = 4, name: str | None
     :type width: int, optional
     :param name: label name
     :type name: str, optional
+    :return: length
+    :rtype: int
     """
     if isinstance(address, tuple):
         if len(address) == 3:
@@ -254,7 +337,74 @@ def make_align(d: DisRefABC, address: Cmd3Args, width: int = 4, name: str | None
             address, width = address
         else:
             (address,) = address
-    try:
-        _ = d.make_align(address, width, name)
-    except DisError as exc:
-        print(exc)
+    msg: str
+    if width < 2 or (width & (width - 1)) != 0:
+        msg = f"Invalid align width: {width}"
+        raise CfError(msg)
+    length: int = round_up(address, width) - address
+    if length == 0:
+        msg = f"Align has no effect: {width}"
+        raise CfError(msg)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    d.add_cf(address, AlignCf(length, width))
+    return length
+
+
+def make_skip(d: DisRefABC, address: Cmd3Args, length: int | None = None, name: str | None = None) -> int:
+    """Make an alignment classification.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param address: address or tuple
+    :type address: Cmd3Args
+    :param length: skip length
+    :type length: int, optional
+    :param name: label name
+    :type name: str, optional
+    :return: length
+    :rtype: int
+    """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, length, name = address
+        elif len(address) == 2:
+            address, length = address
+        else:
+            (address,) = address
+    assert length is not None
+    if d.is_all_init(address, length):
+        msg = f"Skip has INIT: 0x{address:04X}:0x{address + length:04X}"
+        raise CfError(msg)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    d.add_cf(address, SkipCf(length))
+    return length
+
+
+def make_reloc(d: DisRefABC, address: int, reloc: RelocABC, name: str | None = None) -> int:
+    """Make a DwordReloc classification.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param address: address
+    :type address: int
+    :param reloc: relocation instance
+    :type reloc: RelocABC
+    :param name: label name
+    :type name: str, optional
+    :return: length
+    :rtype: int
+    """
+    msg: str
+    length: int = reloc.width
+    if length != 4:
+        msg = f"Invalid reloc width: {length}"
+        raise CfError(msg)
+    if not d.is_all_init(address, length):
+        msg = f"Reloc has UNINIT: 0x{address:04X}:0x{address + length:04X}"
+        raise CfError(msg)
+    if name is not None:
+        _ = d.make_label(address, name=name)
+    d.add_cf(address, DWordRelocCf(reloc))
+    return length

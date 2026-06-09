@@ -3,28 +3,11 @@
 from collections import defaultdict
 from typing import override
 
-from n32dis.util import chunk_bytes, cn, hexdump, is_printable, round_up
+from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 
-from .base import CfABC, DisDataABC, DisError, DisRefABC, MemTypeFlag, RelocABC, SubCB
-from .classification import (
-    AlignCf,
-    ByteCf,
-    ByteUninitCf,
-    CfError,
-    DoubleCf,
-    DoubleUninitCf,
-    DWordCf,
-    DWordRelocCf,
-    DWordUninitCf,
-    FloatCf,
-    FloatUninitCf,
-    Opcode,
-    PStringCf,
-    SkipCf,
-    StringCf,
-    WordCf,
-    WordUninitCf,
-)
+from .base import CfABC, DisDataABC, DisError, DisRefABC, MemTypeFlag, SubCB
+from .classification import CfError, Opcode
+from .commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 
 INSIDE_CF: int = 0
 
@@ -155,8 +138,7 @@ class Dis(DisRefABC):
                 c += 1
                 ca = address + c
             if c:
-                self.add_cf(address, SkipCf(c))
-                address += c
+                address += make_skip(self, address, c)
             else:
                 address += 1
 
@@ -173,21 +155,21 @@ class Dis(DisRefABC):
                 # first byte already classified
                 address += 1
                 continue
-            length: int = self.dc.get_byte(address)
+            length: int = self.get_byte(address)
             address += 1
             if length < 4 or not self._cf_check(address):
                 # string too short, or first byte not accessible
                 continue
             c: int = 0
             ca: int = address + c
-            cb: int = self.dc.get_byte(ca)
+            cb: int = self.get_byte(ca)
             while c < length and self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
                 c += 1
                 ca = address + c
                 if not self._cf_check(ca):
                     # next byte not accessible
                     break
-                cb = self.dc.get_byte(ca)
+                cb = self.get_byte(ca)
                 if self.has_label(ca):
                     break
             if c == length - 1 and allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
@@ -195,7 +177,7 @@ class Dis(DisRefABC):
                 c += 1
             if c == length:
                 address -= 1
-                address += self.make_pstring(address)
+                address += make_pstring(self, address)
 
     def classify_strings(self, *, allow_cstring: bool = True) -> None:
         """Classify strings.
@@ -208,14 +190,14 @@ class Dis(DisRefABC):
         while address < end_address:
             c: int = 0
             ca: int = address + c
-            cb: int = self.dc.get_byte(ca)
+            cb: int = self.get_byte(ca)
             while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
                 c += 1
                 ca = address + c
                 if not self._cf_check(ca):
                     # next byte not accessible
                     break
-                cb = self.dc.get_byte(ca)
+                cb = self.get_byte(ca)
                 if self.has_label(ca):
                     break
             if c < 4:
@@ -224,9 +206,9 @@ class Dis(DisRefABC):
                 continue
             if allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
                 # cstring
-                address += self.make_cstring(address)
+                address += make_cstring(self, address)
             else:
-                address += self.make_string(address, c)
+                address += make_string(self, address, c)
 
     def classify_uninit(self, *, allow_multibyte: bool = False) -> None:
         """Classify uninited bytes.
@@ -245,17 +227,14 @@ class Dis(DisRefABC):
                 if self.has_label(ca):
                     break
             if c:
-                cf: CfABC
                 if not allow_multibyte or self.is_code(address):
-                    cf = ByteUninitCf(c)
+                    address += make_byte(self, address, c)
                 elif c % 4 == 0:
-                    cf = DWordUninitCf(c)
+                    address += make_dword(self, address, c)
                 elif c % 2 == 0:
-                    cf = WordUninitCf(c)
+                    address += make_word(self, address, c)
                 else:
-                    cf = ByteUninitCf(c)
-                self.add_cf(address, cf)
-                address += c
+                    address += make_byte(self, address, c)
             else:
                 address += 1
 
@@ -276,22 +255,19 @@ class Dis(DisRefABC):
                 if self.has_label(ca):
                     break
             if c:
-                cf: CfABC
                 if not allow_multibyte or self.is_code(address):
-                    cf = ByteCf(c)
+                    address += make_byte(self, address, c)
                 elif c % 4 == 0:
-                    cf = DWordCf(c)
+                    address += make_dword(self, address, c)
                 elif c % 2 == 0:
-                    cf = WordCf(c)
+                    address += make_word(self, address, c)
                 else:
-                    cf = ByteCf(c)
-                self.add_cf(address, cf)
-                address += c
+                    address += make_byte(self, address, c)
             else:
                 address += 1
 
     def _cf_check(self, address: int, *, is_init: bool = True) -> bool:
-        return self.dc.address_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
+        return self.address_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
 
     def emit(self) -> str:
         """Emit disassembly for all bytes."""
@@ -485,20 +461,19 @@ class Dis(DisRefABC):
         return self.dc.address_valid(address)
 
     @override
-    def add_entry(self, address: int, name: str | None = None) -> None:
+    def add_entry(self, address: int) -> None:
         """Add entry point.
 
         :param address: entry address
         :type address: int
-        :param name: entry name
-        :type name: str, optional
         """
         msg: str
-        if not self.dc.address_valid(address):
+        if not self.address_valid(address):
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.entry_points.append(address)
-        _ = self.make_label(address, name=name, code_label=True)
+        if not self.has_label(address):
+            _ = self.make_label(address, code_label=True)
 
     @override
     def add_nonentry(self, address: int) -> None:
@@ -508,258 +483,10 @@ class Dis(DisRefABC):
         :type address: int
         """
         msg: str
-        if not self.dc.address_valid(address):
+        if not self.address_valid(address):
             msg = f"Nonentry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.traced_entry_points.add(address)
-
-    @override
-    def make_byte(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a byte classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        length: int = count
-        is_init: bool = self.is_all_init(address, length)
-        if is_init:
-            self.add_cf(address, ByteCf(length))
-        else:
-            self.add_cf(address, ByteUninitCf(length))
-        return length
-
-    @override
-    def make_word(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a word classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        length: int = count * 2
-        is_init: bool = self.is_all_init(address, length)
-        if is_init:
-            self.add_cf(address, WordCf(length))
-        else:
-            self.add_cf(address, WordUninitCf(length))
-        return length
-
-    @override
-    def make_dword(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a dword classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        length: int = count * 4
-        is_init: bool = self.is_all_init(address, length)
-        if is_init:
-            self.add_cf(address, DWordCf(length))
-        else:
-            self.add_cf(address, DWordUninitCf(length))
-        return length
-
-    @override
-    def make_float(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a float classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        length: int = count * 4
-        is_init: bool = self.is_all_init(address, length)
-        if is_init:
-            self.add_cf(address, FloatCf(length))
-        else:
-            self.add_cf(address, FloatUninitCf(length))
-        return length
-
-    @override
-    def make_double(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a double classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        length: int = count * 8
-        is_init: bool = self.is_all_init(address, length)
-        if is_init:
-            self.add_cf(address, DoubleCf(length))
-        else:
-            self.add_cf(address, DoubleUninitCf(length))
-        return length
-
-    @override
-    def make_string(self, address: int, length: int, name: str | None = None) -> int:
-        """Make a string classification.
-
-        :param address: address
-        :type address: int
-        :param length: length
-        :type length: int
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        msg: str
-        if length < 1:
-            msg = f"String empty: 0x{address:04X}"
-            raise CfError(msg)
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        is_init: bool = self.is_all_init(address, length)
-        if is_init:
-            self.add_cf(address, StringCf(length))
-        else:
-            self.add_cf(address, ByteUninitCf(length))
-        return length
-
-    @override
-    def make_pstring(self, address: int, name: str | None = None) -> int:
-        """Make a pascal string classification.
-
-        :param address: address
-        :type address: int
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        msg: str
-        if not self.allow_pstrings:
-            msg = "PString not allowed"
-            raise CfError(msg)
-        length: int = self.get_byte(address)
-        if length < 1:
-            msg = f"PString empty: 0x{address:04X}"
-            raise CfError(msg)
-        is_init: bool = self.is_all_init(address, length + 1)
-        if not is_init:
-            msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length + 1:04X}"
-            raise CfError(msg)
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        self.add_cf(address, PStringCf(length + 1))
-        return length + 1
-
-    @override
-    def make_cstring(self, address: int, name: str | None = None) -> int:
-        """Make a c string classification.
-
-        :param address: address
-        :type address: int
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        msg: str
-        length: int = 0
-        while True:
-            cur_char: int = self.get_byte(address + length)
-            length += 1
-            if cur_char == 0:
-                break
-        if length < 2:
-            msg = f"CString empty: 0x{address:04X}"
-            raise CfError(msg)
-        is_init: bool = self.is_all_init(address, length)
-        if not is_init:
-            msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
-            raise CfError(msg)
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        self.add_cf(address, StringCf(length))
-        return length
-
-    @override
-    def make_align(self, address: int, width: int = 4, name: str | None = None) -> int:
-        """Make an alignment classification.
-
-        :param address: address
-        :type address: int
-        :param width: alignment width
-        :type width: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        msg: str
-        if width < 2 or (width & (width - 1)) != 0:
-            msg = f"Invalid align width: {width}"
-            raise CfError(msg)
-        length: int = round_up(address, width) - address
-        if length == 0:
-            msg = f"Align has no effect: {width}"
-            raise CfError(msg)
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        self.add_cf(address, AlignCf(length, width))
-        return length
-
-    @override
-    def make_reloc(self, address: int, reloc: RelocABC) -> int:
-        """Make a DwordReloc classification.
-
-        :param address: address
-        :type address: int
-        :param reloc: relocation instance
-        :type reloc: RelocABC
-        :return: length of classification
-        :rtype: int
-        """
-        msg: str
-        length: int = reloc.width
-        if length != 4:
-            msg = f"Invalid reloc width: {length}"
-            raise CfError(msg)
-        is_init: bool = self.is_all_init(address, length)
-        if not is_init:
-            msg = f"Reloc has UNINIT: 0x{address:04X}:0x{address + length:04X}"
-            raise CfError(msg)
-        self.add_cf(address, DWordRelocCf(reloc))
-        return length
 
     @override
     def get_byte(self, address: int) -> int:
@@ -901,7 +628,6 @@ class Dis(DisRefABC):
         """
         msg: str
         if isinstance(c, int) and c != INSIDE_CF:
-            assert isinstance(c, int)
             msg = f"Invalid classification: {c}"
             raise CfError(msg)
         try:
@@ -959,6 +685,7 @@ class Dis(DisRefABC):
             msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg) from exc
 
+    @override
     def is_all_init(self, address: int, count: int) -> bool:
         """Check if all addresses in range are init or noninit.
 
@@ -1014,6 +741,7 @@ class Dis(DisRefABC):
             raise DisError(msg)
         self._sub_callbacks[name] = func
 
+    @override
     def has_label(self, address: int) -> bool:
         """Check if label exists for address.
 
@@ -1022,7 +750,7 @@ class Dis(DisRefABC):
         :return: label exists
         :rtype: bool
         """
-        if not self.dc.address_valid(address):
+        if not self.address_valid(address):
             return False
         return address in self.labels
 
@@ -1035,7 +763,7 @@ class Dis(DisRefABC):
         :return: first label at address
         :rtype: str|None
         """
-        if not self.dc.address_valid(address):
+        if not self.address_valid(address):
             return None
         if address in self.labels:
             return self.labels[address][0]
@@ -1049,7 +777,7 @@ class Dis(DisRefABC):
         :return: list of labels at address
         :rtype: list[str]
         """
-        if not self.dc.address_valid(address):
+        if not self.address_valid(address):
             return []
         return self.labels.get(address, [])
 
@@ -1067,7 +795,7 @@ class Dis(DisRefABC):
         :rtype: str
         """
         msg: str
-        if not self.dc.address_valid(address):
+        if not self.address_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
         if name is None:

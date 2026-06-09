@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from n32dis.dis import N32Dis, pstring_sub
+from n32dis.dis import N32Dis, make_entry, pstring_sub
 from n32dis.formats.n32 import ABSFile
 
 
@@ -26,9 +26,9 @@ def main() -> None:
 
     d.add_sub_callback("j_F00153", pstring_sub)
 
-    d.add_entry(0xF00219)
-    d.add_entry(0xF00284)
-    d.add_entry(0xF0017C)
+    make_entry(d, 0xF00219)
+    make_entry(d, 0xF00284)
+    make_entry(d, 0xF0017C)
 
     out: str = d.dis()
     print(d.get_notes())

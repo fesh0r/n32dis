@@ -7,6 +7,7 @@ from n32dis.dis.classification import CfError, JsrOpcode, JumpOpcode, Operand, O
 from n32dis.util import cn, emit, int_to_float, to_unsigned
 
 from .base import GENPR_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, IndexData, N32DisRefABC
+from .commands import make_gen_data
 from .data import PANDORA_SVC
 
 
@@ -299,7 +300,7 @@ class GenOperand(Operand):
                 assert isinstance(d, N32DisRefABC)
                 target: int | None = self.target(address, d)
                 if target is not None and d.address_valid(target):
-                    _ = d.make_gen_data(self.size, target)
+                    _ = make_gen_data(d, self.size, target)
         except CfError as exc:
             d.add_note(address, str(exc))
 
@@ -926,12 +927,12 @@ class IndexGenOperand(GenOperand):
                 base: int | None = self.operand.target(address, d)
                 if base is not None:
                     assert isinstance(d, N32DisRefABC)
-                    index_data: IndexData | None = d.get_index_data(base)
+                    index_data: IndexData | None = d.get_indexdata(base)
                     if index_data is not None:
                         target: int = base + index_data.offset
                         if d.address_valid(target):
                             d.add_note(target, f"IndexGen ref: 0x{address:04X}")
-                            _ = d.make_gen_data(self.size, target, index_data.size)
+                            _ = make_gen_data(d, self.size, target, index_data.size)
                     else:
                         d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
         except CfError as exc:

@@ -7,16 +7,16 @@ from n32dis.dis import (
     Cmd3Args,
     Cmd4Args,
     N32Dis,
-    add_entry,
-    add_nonentry,
     make_align,
     make_byte,
     make_cstring,
     make_double,
     make_dword,
+    make_entry,
     make_float,
     make_fstring,
     make_indexdata,
+    make_nonentry,
     make_pstring,
     make_string,
     make_word,
@@ -112,9 +112,9 @@ def main() -> None:
             # d.debug = True
 
             for i in o_entries.get(mod.name, []):
-                add_entry(d, i)
+                make_entry(d, i)
             for i in o_nonentries.get(mod.name, []):
-                add_nonentry(d, i)
+                make_nonentry(d, i)
             for i in o_byte.get(mod.name, []):
                 make_byte(d, i)
             for i in o_word.get(mod.name, []):

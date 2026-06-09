@@ -225,6 +225,20 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def is_all_init(self, address: int, count: int) -> bool:
+        """Check if all addresses in range are init or noninit.
+
+        Will raise CfError if mixed.
+        :param address: start address
+        :type address: int
+        :param count: count of addresses to check
+        :type count: int,optional
+        :return: range of addresses all are init
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
     def add_cf(self, address: int, c: CfABC) -> None:
         """Add classification to given address.
 
@@ -247,13 +261,11 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def add_entry(self, address: int, name: str | None = None) -> None:
+    def add_entry(self, address: int) -> None:
         """Add entry point.
 
         :param address: entry address
         :type address: int
-        :param name: entry name
-        :type name: str, optional
         """
         ...
 
@@ -267,150 +279,6 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def make_byte(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a byte classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_word(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a word classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_dword(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a dword classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_float(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a float classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_double(self, address: int, count: int = 1, name: str | None = None) -> int:
-        """Make a double classification.
-
-        :param address: address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_string(self, address: int, length: int, name: str | None = None) -> int:
-        """Make a string classification.
-
-        :param address: address
-        :type address: int
-        :param length: length
-        :type length: int
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_pstring(self, address: int, name: str | None = None) -> int:
-        """Make a pascal string classification.
-
-        :param address: address
-        :type address: int
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_cstring(self, address: int, name: str | None = None) -> int:
-        """Make a c string classification.
-
-        :param address: address
-        :type address: int
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_align(self, address: int, width: int = 4, name: str | None = None) -> int:
-        """Make an alignment classification.
-
-        :param address: address
-        :type address: int
-        :param width: alignment width
-        :type width: int, optional
-        :param name: label name
-        :type name: str, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_reloc(self, address: int, reloc: RelocABC) -> int:
-        """Make a DwordReloc classification.
-
-        :param address: address
-        :type address: int
-        :param reloc: relocation instance
-        :type reloc: RelocABC
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
     def sub_callback(self, name: str | None, address: int) -> int | None:
         """Call callback for given subroutine name if present.
 
@@ -420,6 +288,17 @@ class DisRefABC(ABC):
         :type address: int
         :return: next address
         :rtype: int|None
+        """
+        ...
+
+    @abstractmethod
+    def has_label(self, address: int) -> bool:
+        """Check if label exists for address.
+
+        :param address: label address
+        :type address: int
+        :return: label exists
+        :rtype: bool
         """
         ...
 

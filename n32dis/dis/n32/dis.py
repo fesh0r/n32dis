@@ -225,57 +225,20 @@ class N32Dis(Dis, N32DisRefABC):
         return "".join(out)
 
     @override
-    def make_fstring(self, address: int, name: str | None = None) -> int:
-        """Make a fstring at address.
-
-        :param address: address
-        :type address: int
-        :param name: label name
-        :type name: str, optional
-        :return: length
-        :rtype: int
-        """
-        msg: str
-        cfa: CfABC | int | None = self.get_cf(address)
-        if not isinstance(cfa, DWordRelocCf):
-            msg = f"Missing address Reloc in fstring: 0x{address:04X}"
-            raise CfError(msg)
-        target: int | None = cfa.reloc.get_address()
-        if target is None:
-            msg = f"Missing address in fstring: 0x{address:04X}"
-            raise CfError(msg)
-        if self.has_label(address + 4):
-            msg = f"Length has label in fstring: 0x{address:04X}"
-            raise CfError(msg)
-        if name is not None:
-            _ = self.make_label(address, name=name)
-        _ = self.make_dword(address + 4)
-        length: int = int.from_bytes(self.get_bytes(address + 4, 4), byteorder="little")
-        _ = self.make_string(target, length)
-        return 8
-
-    @override
-    def make_indexdata(self, address: int, size: int = 1, address2: int | None = None, name: str | None = None) -> None:
-        """Make an indexdata definition for address.
+    def add_indexdata(self, address: int, size: int, offset: int) -> None:
+        """Add an indexdata definition for address.
 
         :param address: referenced address
         :type address: int
         :param size: count of data
-        :type size: int, optional
-        :param address2: actual address of data
-        :type address2: int, optional
-        :param name: label name
-        :type name: str, optional
+        :type size: int
+        :param offset: offset of data
+        :type offset: int
         """
-        if address2 is None:
-            address2 = address
-        if name is not None:
-            _ = self.make_label(address2, name=name)
-        offset: int = address2 - address
         self.index_data[address] = IndexData(size, offset)
 
     @override
-    def get_index_data(self, address: int) -> IndexData | None:
+    def get_indexdata(self, address: int) -> IndexData | None:
         """Get IndexData for address.
 
         :param address: address
@@ -1281,33 +1244,3 @@ class N32Dis(Dis, N32DisRefABC):
             print(f"f19 opcode ign:{op_ignored:03b}")
         msg = f"f19 opcode: {op_ignored:03b}"
         raise UndError(op8, self.pc, msg)
-
-    @override
-    def make_gen_data(self, size: str, address: int, count: int = 1) -> int:
-        """Make a data classification based on gen operand size.
-
-        :param size: operand size
-        :type size: str
-        :param address: target address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :return: length of classification
-        :rtype: int
-        """
-        msg: str
-        # print(f"??? 0x{address:04X}: {size}x{count}")
-        if size == "B":
-            return self.make_byte(address, count)
-        if size == "W":
-            return self.make_word(address, count)
-        if size == "D":
-            return self.make_dword(address, count)
-        if size == "Q":
-            return self.make_dword(address, count * 2)
-        if size == "F":
-            return self.make_float(address, count)
-        if size == "L":
-            return self.make_double(address, count)
-        msg = f"Invalid size: {size!r}"
-        raise DisError(msg)

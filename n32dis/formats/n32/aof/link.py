@@ -3,6 +3,7 @@
 from typing import override
 
 from n32dis.dis.base import DisRefABC
+from n32dis.dis.commands import make_entry
 from n32dis.util import cn
 
 from .area import (
@@ -311,7 +312,7 @@ class LocalCodeLink(BaseLink):
         super().update_references(d)
         address: int | None = self.get_address()
         assert address is not None
-        d.add_entry(address)
+        make_entry(d, address)
 
 
 class AreaLenLink(BaseLink):

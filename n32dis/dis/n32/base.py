@@ -56,50 +56,20 @@ class N32DisRefABC(DisRefABC, ABC):
     """N32 Disasembler reference interface class."""
 
     @abstractmethod
-    def make_indexdata(self, address: int, size: int = 1, address2: int | None = None, name: str | None = None) -> None:
-        """Make an indexdata definition for address.
+    def add_indexdata(self, address: int, size: int, offset: int) -> None:
+        """Add an IndexData for address.
 
         :param address: referenced address
         :type address: int
         :param size: count of data
-        :type size: int, optional
-        :param address2: actual address of data
-        :type address2: int, optional
-        :param name: label name
-        :type name: str, optional
+        :type size: int
+        :param offset: offset of data
+        :type offset: int
         """
         ...
 
     @abstractmethod
-    def make_fstring(self, address: int, name: str | None = None) -> int:
-        """Make a fstring at address.
-
-        :param address: address
-        :type address: int
-        :param name: label name
-        :type name: str, optional
-        :return: length
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def make_gen_data(self, size: str, address: int, count: int = 1) -> int:
-        """Make a data classification based on gen operand size.
-
-        :param size: operand size
-        :type size: str
-        :param address: target address
-        :type address: int
-        :param count: count
-        :type count: int, optional
-        :return: length of classification
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def get_index_data(self, address: int) -> IndexData | None:
+    def get_indexdata(self, address: int) -> IndexData | None:
         """Get IndexData for address.
 
         :param address: address
