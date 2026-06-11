@@ -5,7 +5,7 @@ from typing import override
 
 from n32dis.util import chunk_bytes, cn, emit, float_from_bytes
 
-from .base import CfABC, DisError, DisRefABC, RelocABC
+from .base import CfABC, DisError, DisRefABC, RefType, RelocABC
 
 
 class CfError(DisError):
@@ -112,6 +112,7 @@ class Operand:
         """
         target: int | None = self.target(address, d)
         if target is not None and d.address_valid(target):
+            d.add_reference(target, RefType.JUMP if self.is_jump_target else RefType.DATA, address)
             _ = d.make_label(target, code_label=self.is_jump_target)
 
 
@@ -368,11 +369,10 @@ class JsrOpcode(JumpOpcode):
         :type d: DisRefABC
         """
         super().update_references(address, d)
-        name: str | None = None
         target_pc: int | None = self.jump_target(address, d)
         if target_pc is not None:
-            name = d.get_label(target_pc)
-        self._next_pc: int | None = d.sub_callback(name, address + self.length)
+            d.add_reference(target_pc, RefType.JSR, address)
+        self._next_pc: int | None = d.sub_callback(target_pc, address + self.length)
 
 
 class StopOpcode(Opcode):

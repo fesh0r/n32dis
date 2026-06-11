@@ -121,6 +121,15 @@ class RelocABC(ABC):
         _ = d
 
 
+class RefType(enum.Enum):
+    """Reference type enum."""
+
+    DATA = enum.auto()
+    JUMP = enum.auto()
+    JSR = enum.auto()
+    UNNAMED = enum.auto()
+
+
 class DisRefABC(ABC):
     """Disasembler reference interface class."""
 
@@ -279,15 +288,41 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def sub_callback(self, name: str | None, address: int) -> int | None:
+    def sub_callback(self, sub: str | int | None, address: int) -> int | None:
         """Call callback for given subroutine name if present.
 
-        :param name: subroutine name
-        :type name: str|None
+        :param sub: subroutine name or address
+        :type sub: str|int|None
         :param address: current pc
         :type address: int
         :return: next address
         :rtype: int|None
+        """
+        ...
+
+    @abstractmethod
+    def add_label(self, address: int, name: str, *, auto: bool = False) -> None:
+        """Add label name to address.
+
+        :param address: label address
+        :type address: int
+        :param name: label name
+        :type name: str
+        :param auto: label is auto-generated
+        :type auto: bool, optional
+        """
+        ...
+
+    @abstractmethod
+    def add_reference(self, address: int, ref_type: RefType, ref_address: int | None = None) -> None:
+        """Add reference to address.
+
+        :param address: reference address
+        :type address: int
+        :param ref_type: reference type
+        :type ref_type: RefType
+        :param ref_address: source address
+        :type ref_address: int, optional
         """
         ...
 

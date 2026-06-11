@@ -2,7 +2,7 @@
 
 from typing import override
 
-from n32dis.dis.base import CfABC, DisRefABC
+from n32dis.dis.base import CfABC, DisRefABC, RefType
 from n32dis.dis.classification import CfError, JsrOpcode, JumpOpcode, Operand, OperandType, StopOpcode
 from n32dis.util import cn, emit, int_to_float, to_unsigned
 
@@ -295,14 +295,15 @@ class GenOperand(Operand):
         :type d: DisRefABC
         """
         super().update_references(address, d)
-        try:
-            if not self.is_jump_target and self.type == OperandType.DATA:
-                assert isinstance(d, N32DisRefABC)
-                target: int | None = self.target(address, d)
-                if target is not None and d.address_valid(target):
+        if not self.is_jump_target and self.type == OperandType.DATA:
+            assert isinstance(d, N32DisRefABC)
+            target: int | None = self.target(address, d)
+            if target is not None and d.address_valid(target):
+                d.add_reference(target, RefType.DATA, address)
+                try:
                     _ = make_gen_data(d, self.size, target)
-        except CfError as exc:
-            d.add_note(address, str(exc))
+                except CfError as exc:
+                    d.add_note(address, str(exc))
 
 
 class RegGenOperand(GenOperand):
@@ -922,21 +923,22 @@ class IndexGenOperand(GenOperand):
         """
         super().update_references(address, d)
         self.operand.update_references(address, d)
-        try:
-            if not self.is_jump_target and self.type == OperandType.DATA:
-                base: int | None = self.operand.target(address, d)
-                if base is not None:
-                    assert isinstance(d, N32DisRefABC)
-                    index_data: IndexData | None = d.get_indexdata(base)
-                    if index_data is not None:
-                        target: int = base + index_data.offset
-                        if d.address_valid(target):
-                            d.add_note(target, f"IndexGen ref: 0x{address:04X}")
+        if not self.is_jump_target and self.type == OperandType.DATA:
+            base: int | None = self.operand.target(address, d)
+            if base is not None:
+                assert isinstance(d, N32DisRefABC)
+                index_data: IndexData | None = d.get_indexdata(base)
+                if index_data is not None:
+                    target: int = base + index_data.offset
+                    if d.address_valid(target):
+                        d.add_note(target, f"IndexGen ref: 0x{address:04X}")
+                        d.add_reference(target, RefType.DATA, address)
+                        try:
                             _ = make_gen_data(d, self.size, target, index_data.size)
-                    else:
-                        d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
-        except CfError as exc:
-            d.add_note(address, str(exc))
+                        except CfError as exc:
+                            d.add_note(address, str(exc))
+                else:
+                    d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
 
 
 class CxpOpcode(JsrOpcode):
@@ -1061,6 +1063,7 @@ class CaseOpcode(JumpOpcode):
         :type d: DisRefABC
         """
         super().update_references(address, d)
+        d.add_reference(address, RefType.JUMP)
         _ = d.make_label(address)
 
     @override

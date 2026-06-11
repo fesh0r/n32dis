@@ -2,6 +2,8 @@
 
 from typing import override
 
+from n32dis.dis.base import DisRefABC, RefType
+from n32dis.dis.commands import make_entry
 from n32dis.dis.n32.base import ALIGN_STR
 from n32dis.util import cn, emit, offset_label, offset_sign
 
@@ -140,6 +142,15 @@ class Area:
         if code_label:
             return f"j_{offset}"
         return f"l_{self.label}{offset_label(offset, include_zero=True)}"
+
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for area.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        address: int = self.address(0)
+        d.add_reference(address, RefType.UNNAMED)
 
     def emit(self) -> str:
         """Emit AREADEF for area.
@@ -299,6 +310,28 @@ class CodeArea(Area):
         if offset == self.handler:
             out.append(emit("HANDLER"))
         return out
+
+    @override
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for area.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(d)
+        address: int
+        if self.handler is not None:
+            address = self.address(self.handler)
+            d.add_label(address, name="handler_", auto=True)
+            d.add_reference(address, RefType.JSR)
+            d.add_entry(address)
+            make_entry(d, address, name="handler_")
+        if self.entry is not None:
+            address = self.address(self.entry)
+            d.add_label(address, name="entry_", auto=True)
+            d.add_reference(address, RefType.JSR)
+            d.add_entry(address)
+            make_entry(d, address, name="entry_")
 
 
 class CommonArea(Area):

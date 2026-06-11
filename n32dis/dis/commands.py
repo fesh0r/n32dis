@@ -2,7 +2,7 @@
 
 from n32dis.util import round_up
 
-from .base import DisRefABC, RelocABC
+from .base import DisRefABC, RefType, RelocABC
 from .classification import (
     AlignCf,
     ByteCf,
@@ -43,7 +43,9 @@ def make_entry(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None
         else:
             (address,) = address
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name, code_label=True)
+    d.add_reference(address, RefType.JSR)
     d.add_entry(address)
 
 
@@ -80,6 +82,7 @@ def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None 
         else:
             (address,) = address
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     length: int = count
     if d.is_all_init(address, length):
@@ -111,6 +114,7 @@ def make_word(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None 
         else:
             (address,) = address
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     length: int = count * 2
     is_init: bool = d.is_all_init(address, length)
@@ -143,6 +147,7 @@ def make_dword(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None
         else:
             (address,) = address
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     length: int = count * 4
     if d.is_all_init(address, length):
@@ -174,6 +179,7 @@ def make_float(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None
         else:
             (address,) = address
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     length: int = count * 4
     if d.is_all_init(address, length):
@@ -205,6 +211,7 @@ def make_double(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | Non
         else:
             (address,) = address
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     length: int = count * 8
     if d.is_all_init(address, length):
@@ -241,6 +248,7 @@ def make_string(d: DisRefABC, address: Cmd3Args, length: int | None = None, name
         msg = f"String empty: 0x{address:04X}"
         raise CfError(msg)
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     if d.is_all_init(address, length):
         d.add_cf(address, StringCf(length))
@@ -275,6 +283,7 @@ def make_pstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
         msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length + 1:04X}"
         raise CfError(msg)
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     d.add_cf(address, PStringCf(length + 1))
     return length + 1
@@ -311,6 +320,7 @@ def make_cstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
         msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
         raise CfError(msg)
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     d.add_cf(address, StringCf(length))
     return length
@@ -346,6 +356,7 @@ def make_align(d: DisRefABC, address: Cmd3Args, width: int = 4, name: str | None
         msg = f"Align has no effect: {width}"
         raise CfError(msg)
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     d.add_cf(address, AlignCf(length, width))
     return length
@@ -377,6 +388,7 @@ def make_skip(d: DisRefABC, address: Cmd3Args, length: int | None = None, name: 
         msg = f"Skip has INIT: 0x{address:04X}:0x{address + length:04X}"
         raise CfError(msg)
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     d.add_cf(address, SkipCf(length))
     return length
@@ -405,6 +417,7 @@ def make_reloc(d: DisRefABC, address: int, reloc: RelocABC, name: str | None = N
         msg = f"Reloc has UNINIT: 0x{address:04X}:0x{address + length:04X}"
         raise CfError(msg)
     if name is not None:
+        d.add_label(address, name)
         _ = d.make_label(address, name=name)
     d.add_cf(address, DWordRelocCf(reloc))
     return length

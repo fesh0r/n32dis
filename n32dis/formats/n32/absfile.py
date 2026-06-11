@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import override
 
-from n32dis.dis.base import DisDataError, DisRefABC, MemTypeFlag, ProcessorType
+from n32dis.dis.base import DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.dis.commands import make_entry
 from n32dis.dis.n32.base import N32DisDataABC
 from n32dis.util import emit, offset_label
@@ -102,7 +102,11 @@ class ABSFile(N32DisDataABC):
         :param d: disaseembler instance
         :type d: DisRefABC
         """
-        make_entry(d, self.entry, name="entry_")
+        address: int = self.entry
+        d.add_label(address, name="entry_", auto=True)
+        d.add_reference(address, RefType.JSR)
+        d.add_entry(address)
+        make_entry(d, address, name="entry_")
 
     @override
     def label_name(self, address: int, *, code_label: bool = False) -> str:

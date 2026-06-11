@@ -2,7 +2,7 @@
 
 from typing import override
 
-from n32dis.dis.base import DisRefABC
+from n32dis.dis.base import DisRefABC, RefType
 from n32dis.util import cn, emit, offset_sign
 
 from .area import Area, BaseConstant, Import, ValueConstant
@@ -154,7 +154,10 @@ class AreaSB(BaseSB):
         :return: address
         :rtype: int|None
         """
-        return self.area.address(self.offset + offset)
+        try:
+            return self.area.address(self.offset + offset)
+        except IndexError:
+            return None
 
     @override
     def update_references(self, d: DisRefABC) -> None:
@@ -164,10 +167,14 @@ class AreaSB(BaseSB):
         :type d: DisRefABC
         """
         super().update_references(d)
-        if self.offset != 0:
-            address: int | None = self.get_address(0)
-            if address is not None:
+        address: int | None = self.get_address(0)
+        if address is not None:
+            if self.offset == 0:
+                d.add_reference(address, RefType.UNNAMED)
+            else:
+                d.add_reference(address, RefType.DATA)
                 _ = d.make_label(address)
+            d.add_label(address, name="sb_", auto=True)
 
 
 class SymbolSB(BaseSB):

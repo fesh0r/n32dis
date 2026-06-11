@@ -2,7 +2,7 @@
 
 from typing import override
 
-from n32dis.dis.base import DisRefABC
+from n32dis.dis.base import DisRefABC, RefType
 from n32dis.dis.commands import make_entry
 from n32dis.util import cn, emit
 
@@ -116,7 +116,10 @@ class DataSymbol(BaseSymbol):
         :return: symbol address
         :rtype: int|None
         """
-        return self.area.address(self.offset)
+        try:
+            return self.area.address(self.offset)
+        except IndexError:
+            return None
 
     @override
     def update_references(self, d: DisRefABC) -> None:
@@ -128,6 +131,7 @@ class DataSymbol(BaseSymbol):
         super().update_references(d)
         address: int | None = self.get_address()
         if address is not None:
+            d.add_reference(address, RefType.DATA)
             _ = d.make_label(address)
 
 
@@ -187,6 +191,10 @@ class CodeSymbol(BaseSymbol):
         super().update_references(d)
         address: int | None = self.get_address()
         assert address is not None
+        d.add_label(address, self.name)
+        d.add_reference(address, RefType.JSR)
+        if not self.skip_entry:
+            d.add_entry(address)
         if self.skip_entry:
             _ = d.make_label(address, name=self.name)
         else:

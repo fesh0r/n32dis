@@ -152,25 +152,25 @@ def main() -> None:
             for i in o_nonentries.get(mod.name, []):
                 make_nonentry(d, i)
             for i in o_byte.get(mod.name, []):
-                make_byte(d, i)
+                _ = make_byte(d, i)
             for i in o_word.get(mod.name, []):
-                make_word(d, i)
+                _ = make_word(d, i)
             for i in o_dword.get(mod.name, []):
-                make_dword(d, i)
+                _ = make_dword(d, i)
             for i in o_float.get(mod.name, []):
-                make_float(d, i)
+                _ = make_float(d, i)
             for i in o_double.get(mod.name, []):
-                make_double(d, i)
+                _ = make_double(d, i)
             for i in o_string.get(mod.name, []):
-                make_string(d, i)
+                _ = make_string(d, i)
             for i in o_pstring.get(mod.name, []):
-                make_pstring(d, i)
+                _ = make_pstring(d, i)
             for i in o_cstring.get(mod.name, []):
-                make_cstring(d, i)
+                _ = make_cstring(d, i)
             for i in o_fstring.get(mod.name, []):
-                make_fstring(d, i)
+                _ = make_fstring(d, i)
             for i in o_align.get(mod.name, []):
-                make_align(d, i)
+                _ = make_align(d, i)
             for i in o_indexdata.get(mod.name, []):
                 make_indexdata(d, i)
 

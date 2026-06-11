@@ -2,7 +2,7 @@
 
 from typing import override
 
-from n32dis.dis.base import DisRefABC, RelocABC
+from n32dis.dis.base import DisRefABC, RefType, RelocABC
 from n32dis.dis.commands import make_entry
 from n32dis.util import cn, emit, offset_sign
 
@@ -143,7 +143,10 @@ class AreaReloc(BaseReloc):
         :return: address of reloc
         :rtype: int|None
         """
-        return self.area.address(self.offset)
+        try:
+            return self.area.address(self.offset)
+        except IndexError:
+            return None
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -156,11 +159,15 @@ class AreaReloc(BaseReloc):
         :return: reloc string
         :rtype: str
         """
+        operand: str
         target: int | None = self.get_address()
-        assert target is not None
-        label: str | None = d.get_label(target)
-        assert label is not None
-        return emit("ADDRESS", label)
+        if target is not None:
+            label: str | None = d.get_label(target)
+            assert label is not None
+            operand = label
+        else:
+            operand = f"{self.area.label}{offset_sign(self.offset)}"
+        return emit("ADDRESS", operand)
 
     @override
     def update_references(self, address: int, d: DisRefABC) -> None:
@@ -172,8 +179,9 @@ class AreaReloc(BaseReloc):
         :type d: DisRefABC
         """
         target: int | None = self.get_address()
-        assert target is not None
-        _ = d.make_label(target)
+        if target is not None:
+            d.add_reference(target, RefType.DATA, address)
+            _ = d.make_label(target)
 
 
 class SymbolReloc(BaseReloc):
@@ -348,6 +356,8 @@ class LocalCodeReloc(BaseReloc):
         """
         target: int | None = self.get_address()
         assert target is not None
+        d.add_reference(target, RefType.JSR, address)
+        d.add_entry(target)
         make_entry(d, target)
 
 

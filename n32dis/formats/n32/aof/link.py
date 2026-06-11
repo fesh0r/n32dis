@@ -2,7 +2,7 @@
 
 from typing import override
 
-from n32dis.dis.base import DisRefABC
+from n32dis.dis.base import DisRefABC, RefType
 from n32dis.dis.commands import make_entry
 from n32dis.util import cn
 
@@ -160,9 +160,12 @@ class AreaLink(BaseLink):
         :type d: DisRefABC
         """
         super().update_references(d)
-        if self.offset != 0:
-            address: int | None = self.get_address()
-            if address is not None:
+        address: int | None = self.get_address()
+        if address is not None:
+            if self.offset == 0:
+                d.add_reference(address, RefType.UNNAMED)
+            else:
+                d.add_reference(address, RefType.DATA)
                 _ = d.make_label(address)
 
 
@@ -188,7 +191,7 @@ class SymbolLink(BaseLink):
         """Symbol name."""
         self.import_: Import | None = Import(self.symbol, self.module)
         """Link required import."""
-        if offset:
+        if offset != 0:
             assert self.import_ is not None
             self.constant: BaseConstant | None = ImportOffsetConstant(offset, import_=self.import_)
             """Link required constant."""
@@ -312,6 +315,8 @@ class LocalCodeLink(BaseLink):
         super().update_references(d)
         address: int | None = self.get_address()
         assert address is not None
+        d.add_reference(address, RefType.JSR)
+        d.add_entry(address)
         make_entry(d, address)
 
 

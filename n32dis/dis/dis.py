@@ -5,9 +5,10 @@ from typing import override
 
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 
-from .base import CfABC, DisDataABC, DisError, DisRefABC, MemTypeFlag, SubCB
+from .base import CfABC, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
 from .classification import CfError, Opcode
 from .commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
+from .label import Label
 
 INSIDE_CF: int = 0
 
@@ -73,11 +74,15 @@ class Dis(DisRefABC):
         """Dict of lists of labels, keyed by offset."""
         self._label_address: dict[str, int] = {}
         """Dict of label addresses keyed by name, used for exact duplicate check and label lookup."""
+        self.labels_new: dict[int, Label] = {}
+        """Dict of labels per address."""
+        self._label_address_new: dict[str, int] = {}
+        """Dict of label addresses keyed by name, used for exact duplicate check and label lookup."""
         self.entry_points: list[int] = []
         """List of entry points."""
         self.traced_entry_points: set[int] = set()
         """Set of processed entry points."""
-        self._sub_callbacks: dict[str, SubCB] = {}
+        self._sub_callbacks: dict[str | int, SubCB] = {}
         """Dict of callbacks for subroutines."""
         self.notes: dict[int, list[str]] = defaultdict(list)
         """Dict of notes per address."""
@@ -710,36 +715,92 @@ class Dis(DisRefABC):
         return False
 
     @override
-    def sub_callback(self, name: str | None, address: int) -> int | None:
+    def sub_callback(self, sub: str | int | None, address: int) -> int | None:
         """Call callback for given subroutine name if present.
 
-        :param name: subroutine name
-        :type name: str|None
+        :param sub: subroutine name or address
+        :type sub: str|int|None
         :param address: current pc
         :type address: int
         :return: next address
         :rtype: int|None
         """
-        if name is not None:
-            name = name.upper()
-            if name in self._sub_callbacks:
-                return self._sub_callbacks[name](address, self)
+        if sub is not None:
+            name: str | None
+            if isinstance(sub, int):
+                if sub in self._sub_callbacks:
+                    return self._sub_callbacks[sub](address, self)
+                name = self.get_label(sub)
+            else:
+                name = sub
+            if name is not None:
+                name = name.upper()
+                if name in self._sub_callbacks:
+                    assert name is not None
+                    return self._sub_callbacks[name](address, self)
         return address
 
-    def add_sub_callback(self, name: str, func: SubCB) -> None:
+    def add_sub_callback(self, sub: str | int, func: SubCB) -> None:
         """Add a subroutine callback.
 
-        :param name: subroutine name
-        :type name: str
+        :param sub: subroutine name or address
+        :type sub: str|int
         :param func: callback function
         :type func: SubCB
         """
         msg: str
-        name = name.upper()
-        if name in self._sub_callbacks:
-            msg = f"Duplicate callback subroutine: {name!r}"
+        if isinstance(sub, str):
+            sub = sub.upper()
+        if sub in self._sub_callbacks:
+            msg = f"Duplicate callback subroutine: {sub!r}"
             raise DisError(msg)
-        self._sub_callbacks[name] = func
+        self._sub_callbacks[sub] = func
+
+    @override
+    def add_label(self, address: int, name: str, *, auto: bool = False) -> None:
+        """Add label name to address.
+
+        :param address: label address
+        :type address: int
+        :param name: label name
+        :type name: str
+        :param auto: label is auto-generated
+        :type auto: bool, optional
+        """
+        msg: str
+        if not self.address_valid(address):
+            msg = f"Invalid label address: 0x{address:04X}"
+            raise IndexError(msg)
+        if name == "":
+            msg = "Empty name for label"
+            raise DisError(msg)
+        old_address: int | None = self._label_address_new.get(name)
+        if old_address is not None and old_address != address:
+            msg = f"Duplicate label name: {name!r}"
+            raise DisError(msg)
+        if address not in self.labels_new:
+            self.labels_new[address] = Label(address)
+        self._label_address_new[name] = address
+        self.labels_new[address].add_name(name, auto=auto)
+
+    @override
+    def add_reference(self, address: int, ref_type: RefType, ref_address: int | None = None) -> None:
+        """Add reference to address.
+
+        :param address: reference address
+        :type address: int
+        :param ref_type: reference type
+        :type ref_type: RefType
+        :param ref_address: source address
+        :type ref_address: int, optional
+        """
+        msg: str
+        if not self.address_valid(address):
+            msg = f"Invalid label address: 0x{address:04X}"
+            raise IndexError(msg)
+        if address not in self.labels_new:
+            self.labels_new[address] = Label(address)
+        self.labels_new[address].add_reference(ref_type, ref_address)
 
     @override
     def has_label(self, address: int) -> bool:
@@ -798,6 +859,10 @@ class Dis(DisRefABC):
         if not self.address_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
+        if name is not None:
+            self.add_label(address, name)
+        ref_type: RefType = RefType.JSR if code_label else RefType.DATA
+        self.add_reference(address, ref_type)
         if name is None:
             if address in self.labels:
                 return self.labels[address][0]
