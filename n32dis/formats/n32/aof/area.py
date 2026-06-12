@@ -122,10 +122,10 @@ class Area:
         :rtype: int
         """
         msg: str
-        assert self._base is not None
-        if not self.offset_valid(offset):
+        if not self.size or not self.offset_valid(offset):
             msg = f"Offset outside area: {offset}"
             raise IndexError(msg)
+        assert self._base is not None
         return offset + self._base
 
     def generate_label(self, offset: int, ref_type: RefType) -> str:
@@ -152,8 +152,11 @@ class Area:
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        address: int = self.address(0)
-        d.add_reference(address, RefType.UNNAMED)
+        try:
+            address: int = self.address(0)
+            d.add_reference(address, RefType.UNNAMED)
+        except IndexError:
+            pass
 
     def emit(self, d: DisRefABC) -> str:
         """Emit AREADEF for area.
