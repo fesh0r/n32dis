@@ -2,8 +2,15 @@
 
 from pathlib import Path
 
-from n32dis.dis import N32Dis, make_entry, pstring_sub
+from n32dis.dis import Cmd2Args, N32Dis, make_entry, make_nonentry, pstring_sub
 from n32dis.formats.n32 import ABSFile
+
+o_entries: list[Cmd2Args] = [
+    0xF00219,
+    0xF00284,
+    0xF0017C,
+]
+o_nonentries: list[int] = []
 
 
 def main() -> None:
@@ -24,11 +31,12 @@ def main() -> None:
     d.dump_cf = False
     # d.include_hexdump = False
 
-    d.add_sub_callback("j_F00153", pstring_sub)
+    d.add_sub_callback(0xF00153, pstring_sub)
 
-    make_entry(d, 0xF00219)
-    make_entry(d, 0xF00284)
-    make_entry(d, 0xF0017C)
+    for i in o_entries:
+        make_entry(d, i)
+    for i in o_nonentries:
+        make_nonentry(d, i)
 
     out: str = d.dis()
     print(d.get_notes())
