@@ -80,13 +80,13 @@ class N32DisRefABC(DisRefABC, ABC):
         ...
 
     @abstractmethod
-    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+    def get_ext_address(self, ext_no: int, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
         :param ext_no: ext_no
         :type ext_no: int
         :param offset: ext_no offset
-        :type offset: int
+        :type offset: int, optional
         :return: address
         :rtype: int|None
         """
@@ -128,24 +128,26 @@ class N32DisDataABC(DisDataABC, ABC):
     """N32DisDataABC abstract base class."""
 
     @abstractmethod
-    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+    def get_ext_address(self, ext_no: int, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
         :param ext_no: ext_no
         :type ext_no: int
         :param offset: ext_no offset
-        :type offset: int
+        :type offset: int, optional
         :return: address
         :rtype: int|None
         """
         ...
 
     @abstractmethod
-    def get_ext_label(self, ext_no: int) -> str | None:
+    def get_ext_label(self, ext_no: int, d: DisRefABC) -> str | None:
         """Get label for given ext_no.
 
         :param ext_no: ext_no
         :type ext_no: int
+        :param d: disassembler reference
+        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -163,9 +165,11 @@ class N32DisDataABC(DisDataABC, ABC):
         ...
 
     @abstractmethod
-    def get_sb_label(self) -> str | None:
+    def get_sb_label(self, d: DisRefABC) -> str | None:
         """Get label for SB.
 
+        :param d: disassembler reference
+        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """

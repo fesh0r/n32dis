@@ -3,7 +3,6 @@
 from typing import override
 
 from n32dis.dis.base import DisRefABC, RefType, RelocABC
-from n32dis.dis.commands import make_entry
 from n32dis.util import cn, emit, offset_sign
 
 from .area import (
@@ -181,7 +180,6 @@ class AreaReloc(BaseReloc):
         target: int | None = self.get_address()
         if target is not None:
             d.add_reference(target, RefType.DATA, address)
-            _ = d.make_label(target)
 
 
 class SymbolReloc(BaseReloc):
@@ -358,7 +356,6 @@ class LocalCodeReloc(BaseReloc):
         assert target is not None
         d.add_reference(target, RefType.JSR, address)
         d.add_entry(target)
-        make_entry(d, target)
 
 
 class AreaLenReloc(BaseReloc):

@@ -188,6 +188,19 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def format_header(self, line: str, d: object | None = None) -> str:
+        """Format output heading line.
+
+        :param line: output
+        :type line: str
+        :param d: object for line
+        :type d: object, optional
+        :return: line
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
     def add_note(self, address: int, note: str) -> None:
         """Add note to address.
 
@@ -327,6 +340,19 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def generate_label(self, address: int, ref_type: RefType) -> str:
+        """Generate name for label.
+
+        :param address: address for label
+        :type address: int
+        :param ref_type: type of label
+        :type ref_type: RefType
+        :return: label name
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
     def has_label(self, address: int) -> bool:
         """Check if label exists for address.
 
@@ -345,21 +371,6 @@ class DisRefABC(ABC):
         :type address: int
         :return: first label at address
         :rtype: str|None
-        """
-        ...
-
-    @abstractmethod
-    def make_label(self, address: int, *, name: str | None = None, code_label: bool = False) -> str:
-        """Get or create label for address.
-
-        :param address: label address
-        :type address: int
-        :param name: label name or None to generate name
-        :type name: str, optional
-        :param code_label: is this a code label
-        :type code_label: bool, optional
-        :return: new label
-        :rtype: str
         """
         ...
 
@@ -452,13 +463,13 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def label_name(self, address: int, *, code_label: bool = False) -> str:
-        """Generate label name for address.
+    def generate_label(self, address: int, ref_type: RefType) -> str:
+        """Generate name for label.
 
-        :param address: label address
+        :param address: address for label
         :type address: int
-        :param code_label: is this a code label
-        :type code_label: bool, optional
+        :param ref_type: type of label
+        :type ref_type: RefType
         :return: label name
         :rtype: str
         """
@@ -535,61 +546,61 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def header_lines(self, *, debug: bool = False) -> list[str]:
+    def header_lines(self, d: DisRefABC) -> list[str]:
         """Get header lines.
 
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of header lines
         :rtype: list[str]
         """
         ...
 
     @abstractmethod
-    def footer_lines(self, *, debug: bool = False) -> list[str]:
+    def footer_lines(self, d: DisRefABC) -> list[str]:
         """Get footer lines.
 
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return list of footer lines
         :rtype: list[str]
         """
         ...
 
     @abstractmethod
-    def pre_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get before label lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of before label lines
         :rtype: list[str]
         """
         ...
 
     @abstractmethod
-    def mid_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of after label lines
         :rtype: list[str]
         """
         ...
 
     @abstractmethod
-    def post_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get postfix lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of postfix lines
         :rtype: list[str]
         """

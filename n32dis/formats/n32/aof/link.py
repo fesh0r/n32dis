@@ -3,7 +3,6 @@
 from typing import override
 
 from n32dis.dis.base import DisRefABC, RefType
-from n32dis.dis.commands import make_entry
 from n32dis.util import cn
 
 from .area import (
@@ -15,6 +14,7 @@ from .area import (
     CodeImport,
     Import,
     ImportOffsetConstant,
+    OffsetConstant,
     ValueConstant,
 )
 from .util import full_sym
@@ -48,12 +48,15 @@ class BaseLink:
     def __str__(self) -> str:
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset}"
 
-    def get_label(self) -> str:
+    def get_label(self, d: DisRefABC) -> str | None:
         """Get label for Link.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
+        _ = d
         raise NotImplementedError
 
     def get_address(self, offset: int = 0) -> int | None:
@@ -75,6 +78,19 @@ class BaseLink:
         """
         _ = d
 
+    def emit(self, d: DisRefABC) -> str:
+        """Emit string for link.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: link string
+        :rtype: str
+        """
+        label: str | None = self.get_label(d)
+        assert label is not None
+        line: str = f"; EXT({self.ext_no}) {label}"
+        return d.format_header(line, self)
+
 
 class ConstLink(BaseLink):
     """Class implementing :class:`ConstLink`."""
@@ -92,11 +108,13 @@ class ConstLink(BaseLink):
         """Link required constant."""
 
     @override
-    def get_label(self) -> str:
+    def get_label(self, d: DisRefABC) -> str | None:
         """Get label for Link.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         assert self.constant is not None
         return self.constant.label
@@ -118,6 +136,9 @@ class AreaLink(BaseLink):
         super().__init__(ext_no, offset)
         self.area: Area = area
         """Entry :class:`Area`."""
+        if not self.area.offset_valid(offset):
+            self.constant: BaseConstant | None = OffsetConstant(offset, base=self.area.label)
+            """Link required constant."""
 
     @override
     def __repr__(self) -> str:
@@ -128,15 +149,22 @@ class AreaLink(BaseLink):
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} area:{self.area.label!r}"
 
     @override
-    def get_label(self) -> str:
+    def get_label(self, d: DisRefABC) -> str | None:
         """Get label for Link.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
+        if self.constant is not None:
+            return self.constant.label
         if self.offset == 0:
             return self.area.label
-        return self.area.label_name(self.offset)
+        address: int | None = self.get_address()
+        if address is not None:
+            return d.get_label(address)
+        return None
 
     @override
     def get_address(self, offset: int = 0) -> int | None:
@@ -166,7 +194,6 @@ class AreaLink(BaseLink):
                 d.add_reference(address, RefType.UNNAMED)
             else:
                 d.add_reference(address, RefType.DATA)
-                _ = d.make_label(address)
 
 
 class SymbolLink(BaseLink):
@@ -205,11 +232,13 @@ class SymbolLink(BaseLink):
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
 
     @override
-    def get_label(self) -> str:
+    def get_label(self, d: DisRefABC) -> str | None:
         """Get label for Link.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         if self.constant is not None:
             return self.constant.label
@@ -250,11 +279,13 @@ class GlobalCodeLink(BaseLink):
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
 
     @override
-    def get_label(self) -> str:
+    def get_label(self, d: DisRefABC) -> str | None:
         """Get label for Link.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         assert self.import_ is not None
         return self.import_.label
@@ -286,13 +317,18 @@ class LocalCodeLink(BaseLink):
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset}"
 
     @override
-    def get_label(self) -> str:
+    def get_label(self, d: DisRefABC) -> str | None:
         """Get label for Link.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
-        return self.area.label_name(self.offset, code_label=True)
+        address: int | None = self.get_address()
+        assert address is not None
+        label: str | None = d.get_label(address)
+        return label
 
     @override
     def get_address(self, offset: int = 0) -> int | None:
@@ -317,7 +353,6 @@ class LocalCodeLink(BaseLink):
         assert address is not None
         d.add_reference(address, RefType.JSR)
         d.add_entry(address)
-        make_entry(d, address)
 
 
 class AreaLenLink(BaseLink):
@@ -348,11 +383,13 @@ class AreaLenLink(BaseLink):
         return f"{cn(self)} ext_no:{self.ext_no} area:{self.area.label!r} offset:{self.offset}"
 
     @override
-    def get_label(self) -> str:
+    def get_label(self, d: DisRefABC) -> str | None:
         """Get label for Link.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         assert self.constant is not None
         return self.constant.label
@@ -386,11 +423,13 @@ class AreaEndLink(BaseLink):
         return f"{cn(self)} ext_no:{self.ext_no} area:{self.area.label!r} offset:{self.offset}"
 
     @override
-    def get_label(self) -> str:
+    def get_label(self, d: DisRefABC) -> str | None:
         """Get label for Link.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         assert self.constant is not None
         return self.constant.label

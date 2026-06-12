@@ -2,8 +2,7 @@
 
 from typing import override
 
-from n32dis.dis.base import DisRefABC, RefType
-from n32dis.dis.commands import make_entry
+from n32dis.dis.base import DisDataError, DisRefABC, RefType
 from n32dis.dis.n32.base import ALIGN_STR
 from n32dis.util import cn, emit, offset_label, offset_sign
 
@@ -129,19 +128,23 @@ class Area:
             raise IndexError(msg)
         return offset + self._base
 
-    def label_name(self, offset: int, *, code_label: bool = False) -> str:
-        """Generate label name for area offset.
+    def generate_label(self, offset: int, ref_type: RefType) -> str:
+        """Generate name for label.
 
-        :param offset: label offset
+        :param offset: offset for label
         :type offset: int
-        :param code_label: is this a code label
-        :type code_label: bool, optional
+        :param ref_type: type of label
+        :type ref_type: RefType
         :return: label name
         :rtype: str
         """
-        if code_label:
-            return f"j_{offset}"
-        return f"l_{self.label}{offset_label(offset, include_zero=True)}"
+        msg: str
+        match ref_type:
+            case RefType.JSR | RefType.JUMP | RefType.DATA:
+                return f"l_{self.label}{offset_label(offset, include_zero=True)}"
+            case _:
+                msg = f"Unhandled RefType: {ref_type}"
+                raise DisDataError(msg)
 
     def update_references(self, d: DisRefABC) -> None:
         """Update references for area.
@@ -152,9 +155,11 @@ class Area:
         address: int = self.address(0)
         d.add_reference(address, RefType.UNNAMED)
 
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit AREADEF for area.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: AREADEF string
         :rtype: str
         """
@@ -180,19 +185,20 @@ class Area:
             flags.append("SHARED")
         align: str = ALIGN_STR.get(self.align, str(self.align))
         params: str = name + ",[" + ",".join(flags) + "]," + align
-        return emit("AREADEF", params)
+        line: str = emit("AREADEF", params)
+        return d.format_header(line, self)
 
-    def pre_lines(self, offset: int, *, debug: bool = False) -> list[str]:
+    def pre_lines(self, offset: int, d: DisRefABC) -> list[str]:
         """Get before label lines for given area offset.
 
         :param offset: offset
         :type offset: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of before label lines
         :rtype: list[str]
         """
-        _ = debug
+        _ = d
         out: list[str] = []
         if offset == 0:
             # start of area
@@ -200,32 +206,32 @@ class Area:
             out.append(emit("AREA", self.label))
         return out
 
-    def mid_lines(self, offset: int, *, debug: bool = False) -> list[str]:
+    def mid_lines(self, offset: int, d: DisRefABC) -> list[str]:
         """Get after label lines for given area offset.
 
         :param offset: offset
         :type offset: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of after label lines
         :rtype: list[str]
         """
         _ = offset
-        _ = debug
+        _ = d
         return []
 
-    def post_lines(self, offset: int, *, debug: bool = False) -> list[str]:
+    def post_lines(self, offset: int, d: DisRefABC) -> list[str]:
         """Get postfix lines for given area offset.
 
         :param offset: offset
         :type offset: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of postfix lines
         :rtype: list[str]
         """
         _ = offset
-        _ = debug
+        _ = d
         return []
 
 
@@ -294,22 +300,45 @@ class CodeArea(Area):
         self.handler = offset
 
     @override
-    def mid_lines(self, offset: int, *, debug: bool = False) -> list[str]:
+    def mid_lines(self, offset: int, d: DisRefABC) -> list[str]:
         """Get after label lines for given area offset.
 
         :param offset: offset
         :type offset: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of after label lines
         :rtype: list[str]
         """
-        out: list[str] = super().mid_lines(offset, debug=debug)
+        out: list[str] = super().mid_lines(offset, d)
         if offset == self.entry:
             out.append(emit("ENTRY"))
         if offset == self.handler:
             out.append(emit("HANDLER"))
         return out
+
+    @override
+    def generate_label(self, offset: int, ref_type: RefType) -> str:
+        """Generate name for label.
+
+        :param offset: offset for label
+        :type offset: int
+        :param ref_type: type of label
+        :type ref_type: RefType
+        :return: label name
+        :rtype: str
+        """
+        msg: str
+        match ref_type:
+            case RefType.JSR:
+                return f"s_{offset}"
+            case RefType.JUMP:
+                return f"j_{offset}"
+            case RefType.DATA:
+                return f"l_{self.label}{offset_label(offset, include_zero=True)}"
+            case _:
+                msg = f"Unhandled RefType: {ref_type}"
+                raise DisDataError(msg)
 
     @override
     def update_references(self, d: DisRefABC) -> None:
@@ -325,13 +354,11 @@ class CodeArea(Area):
             d.add_label(address, name="handler_", auto=True)
             d.add_reference(address, RefType.JSR)
             d.add_entry(address)
-            make_entry(d, address, name="handler_")
         if self.entry is not None:
             address = self.address(self.entry)
             d.add_label(address, name="entry_", auto=True)
             d.add_reference(address, RefType.JSR)
             d.add_entry(address)
-            make_entry(d, address, name="entry_")
 
 
 class CommonArea(Area):
@@ -406,13 +433,16 @@ class Import:
         """
         return f"{self.symbol}_"
 
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for import.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: import line
         :rtype: str
         """
-        return emit("IMPORT", f"{self.label}={full_sym(self.module, self.symbol)}")
+        line: str = emit("IMPORT", f"{self.label}={full_sym(self.module, self.symbol)}")
+        return d.format_header(line, self)
 
 
 class CodeImport(Import):
@@ -429,13 +459,16 @@ class CodeImport(Import):
         return f"_{self.symbol}"
 
     @override
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for import.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: import line
         :rtype: str
         """
-        return emit("IMPORTC", f"{self.label}={full_sym(self.module, self.symbol)}")
+        line: str = emit("IMPORTC", f"{self.label}={full_sym(self.module, self.symbol)}")
+        return d.format_header(line, self)
 
 
 class BaseConstant:
@@ -471,12 +504,15 @@ class BaseConstant:
         """
         raise NotImplementedError
 
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for constant.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: constant line
         :rtype: str
         """
+        _ = d
         raise NotImplementedError
 
 
@@ -496,13 +532,16 @@ class ValueConstant(BaseConstant):
         return f"const{offset_label(self.offset, include_zero=True)}"
 
     @override
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for constant.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: constant line
         :rtype: str
         """
-        return emit("EQU", str(self.offset), self.label)
+        line: str = emit("EQU", str(self.offset), self.label)
+        return d.format_header(line, self)
 
 
 class OffsetConstant(BaseConstant):
@@ -543,13 +582,16 @@ class OffsetConstant(BaseConstant):
         return f"off_{self.base}{offset_label(self.offset, include_zero=True)}"
 
     @override
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for constant.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: constant line
         :rtype: str
         """
-        return emit("EQU", f"{self.base}{offset_sign(self.offset)}", self.label)
+        line: str = emit("EQU", f"{self.base}{offset_sign(self.offset)}", self.label)
+        return d.format_header(line, self)
 
 
 class ImportOffsetConstant(BaseConstant):
@@ -594,13 +636,16 @@ class ImportOffsetConstant(BaseConstant):
         return f"off_{self.import_.symbol}{offset_label(self.offset, include_zero=True)}"
 
     @override
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for constant.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: constant line
         :rtype: str
         """
-        return emit("EQU", f"{self.import_.label}{offset_sign(self.offset)}", self.label)
+        line: str = emit("EQU", f"{self.import_.label}{offset_sign(self.offset)}", self.label)
+        return d.format_header(line, self)
 
 
 class AreaLenConstant(BaseConstant):
@@ -641,13 +686,16 @@ class AreaLenConstant(BaseConstant):
         return f"arealen_{self.area.label}{offset_label(self.offset)}"
 
     @override
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for constant.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: constant line
         :rtype: str
         """
-        return emit("AREALEN", f"{self.area.label}{offset_sign(self.offset)}", self.label)
+        line: str = emit("AREALEN", f"{self.area.label}{offset_sign(self.offset)}", self.label)
+        return d.format_header(line, self)
 
 
 class AreaEndConstant(BaseConstant):
@@ -688,10 +736,13 @@ class AreaEndConstant(BaseConstant):
         return f"areaend_{self.area.label}{offset_label(self.offset)}"
 
     @override
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for constant.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: constant line
         :rtype: str
         """
-        return emit("AREAEND", f"{self.area.label}{offset_sign(self.offset)}", self.label)
+        line: str = emit("AREAEND", f"{self.area.label}{offset_sign(self.offset)}", self.label)
+        return d.format_header(line, self)

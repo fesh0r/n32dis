@@ -51,7 +51,6 @@ def make_fstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     _ = make_dword(d, address + 4)
     length: int = int.from_bytes(d.get_bytes(address + 4, 4), byteorder="little")
     _ = make_string(d, target, length)
@@ -89,7 +88,6 @@ def make_indexdata(
         address2 = address
     if name is not None:
         d.add_label(address2, name)
-        _ = d.make_label(address2, name=name)
     d.add_indexdata(address, size, address2 - address)
 
 

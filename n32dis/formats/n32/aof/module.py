@@ -5,7 +5,7 @@ from operator import attrgetter
 from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
-from n32dis.dis.base import DisRefABC, MemTypeFlag, ProcessorType
+from n32dis.dis.base import DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.dis.commands import make_reloc
 from n32dis.dis.n32.base import N32DisDataABC
 from n32dis.util import emit, round_up
@@ -255,13 +255,13 @@ class Module(N32DisDataABC):
             _ = make_reloc(d, address, reloc)
 
     @override
-    def label_name(self, address: int, *, code_label: bool = False) -> str:
-        """Generate label name for address.
+    def generate_label(self, address: int, ref_type: RefType) -> str:
+        """Generate name for label.
 
-        :param address: label address
+        :param address: address for label
         :type address: int
-        :param code_label: is this a code label
-        :type code_label: bool, optional
+        :param ref_type: type of label
+        :type ref_type: RefType
         :return: label name
         :rtype: str
         """
@@ -272,7 +272,7 @@ class Module(N32DisDataABC):
         area: Area
         offset: int
         area, offset = self.area_address(address)
-        return area.label_name(offset, code_label=code_label)
+        return area.generate_label(offset, ref_type)
 
     @override
     def make_constant(self, value: int, *, name: str | None = None) -> str:
@@ -398,13 +398,13 @@ class Module(N32DisDataABC):
         return MemTypeFlag(self.data_type[offset])
 
     @override
-    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+    def get_ext_address(self, ext_no: int, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
         :param ext_no: ext_no
         :type ext_no: int
         :param offset: ext_no offset
-        :type offset: int
+        :type offset: int, optional
         :return: address
         :rtype: int|None
         """
@@ -415,11 +415,13 @@ class Module(N32DisDataABC):
         return self.linktable[ext_no].get_address(offset)
 
     @override
-    def get_ext_label(self, ext_no: int) -> str | None:
+    def get_ext_label(self, ext_no: int, d: DisRefABC) -> str | None:
         """Get label for given ext_no.
 
         :param ext_no: ext_no
         :type ext_no: int
+        :param d: disassembler reference
+        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -427,7 +429,7 @@ class Module(N32DisDataABC):
         if ext_no not in self.linktable:
             msg = f"Invalid ext_no: {ext_no}"
             raise AOFError(msg)
-        return self.linktable[ext_no].get_label()
+        return self.linktable[ext_no].get_label(d)
 
     @override
     def get_sb_address(self, offset: int) -> int | None:
@@ -443,9 +445,11 @@ class Module(N32DisDataABC):
         return self.sb.get_address(offset)
 
     @override
-    def get_sb_label(self) -> str | None:
+    def get_sb_label(self, d: DisRefABC) -> str | None:
         """Get label for SB.
 
+        :param d: disassembler reference
+        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -454,15 +458,14 @@ class Module(N32DisDataABC):
         return self.sb.get_label()
 
     @override
-    def header_lines(self, *, debug: bool = False) -> list[str]:
+    def header_lines(self, d: DisRefABC) -> list[str]:
         """Get header lines.
 
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of header lines
         :rtype: list[str]
         """
-        line: str
         out: list[str] = [
             emit("MODULE", self.name),
             f"; {self.time:%Y-%m-%d %H:%M:%S}",
@@ -473,54 +476,26 @@ class Module(N32DisDataABC):
             out.append(f"; language: {self.language.name}")
         if self.info:
             out.append(f"; {self.info}")
-        import_: Import
-        for import_ in self.imports.values():
-            line = import_.emit()
-            if debug:
-                line = f"{line:60}; {import_}"
-            out.append(line)
-        symbol: BaseSymbol
-        for symbol in self.symbols.values():
-            line = symbol.emit()
-            if debug:
-                line = f"{line:60}; {symbol}"
-            out.append(line)
-        area: Area
-        for area in self.areas.values():
-            line = area.emit()
-            if debug:
-                line = f"{line:60}; {area}"
-            out.append(line)
+        out.extend(i.emit(d) for i in self.imports.values())
+        out.extend(i.emit(d) for i in self.symbols.values())
+        out.extend(i.emit(d) for i in self.areas.values())
         if self.sb is not None:
-            line = self.sb.emit()
-            if debug:
-                line = f"{line:60}; {self.sb}"
-            out.append(line)
+            out.append(self.sb.emit(d))
         if self.linktable:
             out.append(";")
             out.append("; link table")
-            for ext_no in sorted(self.linktable):
-                entry: BaseLink = self.linktable[ext_no]
-                line = f"; EXT({ext_no}) {entry.get_label()}"
-                if debug:
-                    line = f"{line:60}; {entry}"
-                out.append(line)
+            out.extend(self.linktable[i].emit(d) for i in sorted(self.linktable))
         if self.constants:
             out.append(";")
-            constant: BaseConstant
-            for constant in self.constants.values():
-                line = constant.emit()
-                if debug:
-                    line = f"{line:60}; {constant}"
-                out.append(line)
+            out.extend(i.emit(d) for i in self.constants.values())
         return out
 
     @override
-    def footer_lines(self, *, debug: bool = False) -> list[str]:
+    def footer_lines(self, d: DisRefABC) -> list[str]:
         """Get footer lines.
 
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return list of footer lines
         :rtype: list[str]
         """
@@ -529,21 +504,21 @@ class Module(N32DisDataABC):
             area = self.areas[area_tag]
             if area.size == 0:
                 # output any unused areas
-                out.extend(area.pre_lines(offset=0, debug=debug))
-                out.extend(area.mid_lines(offset=0, debug=debug))
-                out.extend(area.post_lines(offset=0, debug=debug))
+                out.extend(area.pre_lines(offset=0, d=d))
+                out.extend(area.mid_lines(offset=0, d=d))
+                out.extend(area.post_lines(offset=0, d=d))
         out.append(";")
         out.append(emit("END"))
         return out
 
     @override
-    def pre_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get before label lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of before label lines
         :rtype: list[str]
         """
@@ -554,16 +529,16 @@ class Module(N32DisDataABC):
         except IndexError:
             return []
         else:
-            return area.pre_lines(offset, debug=debug)
+            return area.pre_lines(offset, d)
 
     @override
-    def mid_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of after label lines
         :rtype: list[str]
         """
@@ -574,16 +549,16 @@ class Module(N32DisDataABC):
         except IndexError:
             return []
         else:
-            return area.mid_lines(offset, debug=debug)
+            return area.mid_lines(offset, d)
 
     @override
-    def post_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get postfix lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of postfix lines
         :rtype: list[str]
         """
@@ -594,7 +569,7 @@ class Module(N32DisDataABC):
         except IndexError:
             return []
         else:
-            return area.post_lines(offset, debug=debug)
+            return area.post_lines(offset, d)
 
     def parse(self) -> None:
         """Parse all commands from command list in module.

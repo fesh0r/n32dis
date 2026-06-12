@@ -52,13 +52,16 @@ class BaseSB:
         _ = offset
         return None
 
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for DEFSB.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: DEFSB string
         :rtype: str
         """
-        return emit("DEFSB", f"{self.get_label()}{offset_sign(self.offset)}")
+        line: str = emit("DEFSB", f"{self.get_label()}{offset_sign(self.offset)}")
+        return d.format_header(line, self)
 
     def update_references(self, d: DisRefABC) -> None:
         """Update references for symbol.
@@ -104,13 +107,16 @@ class AbsoluteSB(BaseSB):
         return self.offset + offset
 
     @override
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for DEFSB.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: DEFSB string
         :rtype: str
         """
-        return emit("DEFSB", self.get_label())
+        line: str = emit("DEFSB", self.get_label())
+        return d.format_header(line, self)
 
 
 class AreaSB(BaseSB):
@@ -173,8 +179,6 @@ class AreaSB(BaseSB):
                 d.add_reference(address, RefType.UNNAMED)
             else:
                 d.add_reference(address, RefType.DATA)
-                _ = d.make_label(address)
-            d.add_label(address, name="sb_", auto=True)
 
 
 class SymbolSB(BaseSB):

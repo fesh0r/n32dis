@@ -48,7 +48,7 @@ class ExternalOperand(Operand):
         :rtype: int|None
         """
         assert isinstance(d, N32DisRefABC)
-        return d.get_ext_address(self.value, 0)
+        return d.get_ext_address(self.value)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -968,7 +968,10 @@ class CxpOpcode(JsrOpcode):
         assert self.target_operand is not None
         operand: Operand = self.operands[self.target_operand]
         assert isinstance(operand, ExternalOperand)
-        self._next_pc: int | None = d.sub_callback(d.get_ext_label(operand.value), address + self.length)
+        sub: int | str | None = d.get_ext_address(operand.value)
+        if sub is None:
+            sub = d.get_ext_label(operand.value)
+        self._next_pc: int | None = d.sub_callback(sub, address + self.length)
 
 
 class CxpdOpcode(JsrOpcode):
@@ -1063,8 +1066,7 @@ class CaseOpcode(JumpOpcode):
         :type d: DisRefABC
         """
         super().update_references(address, d)
-        d.add_reference(address, RefType.JUMP)
-        _ = d.make_label(address)
+        d.add_reference(address, RefType.DATA)
 
     @override
     def jump_target(self, address: int, d: DisRefABC) -> int | None:

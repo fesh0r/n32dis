@@ -3,7 +3,6 @@
 from typing import override
 
 from n32dis.dis.base import DisRefABC, RefType
-from n32dis.dis.commands import make_entry
 from n32dis.util import cn, emit
 
 from .area import Area, BaseConstant, CodeArea, ValueConstant
@@ -47,13 +46,16 @@ class BaseSymbol:
         """
         return None
 
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for symbol.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: symbol line
         :rtype: str
         """
-        return emit("EXPORT", self.name)
+        line: str = emit("EXPORT", self.name)
+        return d.format_header(line, self)
 
     def update_references(self, d: DisRefABC) -> None:
         """Update references for symbol.
@@ -132,7 +134,6 @@ class DataSymbol(BaseSymbol):
         address: int | None = self.get_address()
         if address is not None:
             d.add_reference(address, RefType.DATA)
-            _ = d.make_label(address)
 
 
 class CodeSymbol(BaseSymbol):
@@ -173,13 +174,16 @@ class CodeSymbol(BaseSymbol):
         return self.area.address(self.offset)
 
     @override
-    def emit(self) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for symbol.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: symbol line
         :rtype: str
         """
-        return emit("EXPORTC", self.name)
+        line: str = emit("EXPORTC", self.name)
+        return d.format_header(line, self)
 
     @override
     def update_references(self, d: DisRefABC) -> None:
@@ -192,10 +196,6 @@ class CodeSymbol(BaseSymbol):
         address: int | None = self.get_address()
         assert address is not None
         d.add_label(address, self.name)
-        d.add_reference(address, RefType.JSR)
         if not self.skip_entry:
+            d.add_reference(address, RefType.JSR)
             d.add_entry(address)
-        if self.skip_entry:
-            _ = d.make_label(address, name=self.name)
-        else:
-            make_entry(d, address, name=self.name)

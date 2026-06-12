@@ -285,13 +285,13 @@ class N32Dis(Dis, N32DisRefABC):
         return False
 
     @override
-    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+    def get_ext_address(self, ext_no: int, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
         :param ext_no: ext_no
         :type ext_no: int
         :param offset: ext_no offset
-        :type offset: int
+        :type offset: int, optional
         :return: address
         :rtype: int|None
         """
@@ -308,7 +308,7 @@ class N32Dis(Dis, N32DisRefABC):
         :rtype: str|None
         """
         assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_ext_label(ext_no)
+        return self.dc.get_ext_label(ext_no, self)
 
     @override
     def get_sb_address(self, offset: int) -> int | None:
@@ -330,7 +330,7 @@ class N32Dis(Dis, N32DisRefABC):
         :rtype: str|None
         """
         assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_sb_label()
+        return self.dc.get_sb_label(self)
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:

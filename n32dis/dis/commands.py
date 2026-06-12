@@ -44,7 +44,6 @@ def make_entry(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None
             (address,) = address
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name, code_label=True)
     d.add_reference(address, RefType.JSR)
     d.add_entry(address)
 
@@ -83,7 +82,6 @@ def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None 
             (address,) = address
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     length: int = count
     if d.is_all_init(address, length):
         d.add_cf(address, ByteCf(length))
@@ -115,7 +113,6 @@ def make_word(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None 
             (address,) = address
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     length: int = count * 2
     is_init: bool = d.is_all_init(address, length)
     if is_init:
@@ -148,7 +145,6 @@ def make_dword(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None
             (address,) = address
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     length: int = count * 4
     if d.is_all_init(address, length):
         d.add_cf(address, DWordCf(length))
@@ -180,7 +176,6 @@ def make_float(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None
             (address,) = address
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     length: int = count * 4
     if d.is_all_init(address, length):
         d.add_cf(address, FloatCf(length))
@@ -212,7 +207,6 @@ def make_double(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | Non
             (address,) = address
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     length: int = count * 8
     if d.is_all_init(address, length):
         d.add_cf(address, DoubleCf(length))
@@ -249,7 +243,6 @@ def make_string(d: DisRefABC, address: Cmd3Args, length: int | None = None, name
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     if d.is_all_init(address, length):
         d.add_cf(address, StringCf(length))
     else:
@@ -284,7 +277,6 @@ def make_pstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     d.add_cf(address, PStringCf(length + 1))
     return length + 1
 
@@ -321,7 +313,6 @@ def make_cstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     d.add_cf(address, StringCf(length))
     return length
 
@@ -357,7 +348,6 @@ def make_align(d: DisRefABC, address: Cmd3Args, width: int = 4, name: str | None
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     d.add_cf(address, AlignCf(length, width))
     return length
 
@@ -389,7 +379,6 @@ def make_skip(d: DisRefABC, address: Cmd3Args, length: int | None = None, name: 
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     d.add_cf(address, SkipCf(length))
     return length
 
@@ -418,6 +407,5 @@ def make_reloc(d: DisRefABC, address: int, reloc: RelocABC, name: str | None = N
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
-        _ = d.make_label(address, name=name)
     d.add_cf(address, DWordRelocCf(reloc))
     return length

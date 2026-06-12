@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import override
 
 from n32dis.dis.base import DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
-from n32dis.dis.commands import make_entry
 from n32dis.dis.n32.base import N32DisDataABC
 from n32dis.util import emit, offset_label
 
@@ -106,22 +105,29 @@ class ABSFile(N32DisDataABC):
         d.add_label(address, name="entry_", auto=True)
         d.add_reference(address, RefType.JSR)
         d.add_entry(address)
-        make_entry(d, address, name="entry_")
 
     @override
-    def label_name(self, address: int, *, code_label: bool = False) -> str:
-        """Generate label name for address.
+    def generate_label(self, address: int, ref_type: RefType) -> str:
+        """Generate name for label.
 
-        :param address: label address
+        :param address: address for label
         :type address: int
-        :param code_label: is this a code label
-        :type code_label: bool, optional
+        :param ref_type: type of label
+        :type ref_type: RefType
         :return: label name
         :rtype: str
         """
-        if code_label:
-            return f"j_{address:04X}"
-        return f"l_{address:04X}"
+        msg: str
+        match ref_type:
+            case RefType.JSR:
+                return f"s_{address:04X}"
+            case RefType.JUMP:
+                return f"j_{address:04X}"
+            case RefType.DATA:
+                return f"l_{address:04X}"
+            case _:
+                msg = f"Unhandled RefType: {ref_type}"
+                raise DisDataError(msg)
 
     @override
     def make_constant(self, value: int, *, name: str | None = None) -> str:
@@ -213,24 +219,26 @@ class ABSFile(N32DisDataABC):
         return MemTypeFlag.INIT | MemTypeFlag.CODE
 
     @override
-    def get_ext_address(self, ext_no: int, offset: int) -> int | None:
+    def get_ext_address(self, ext_no: int, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
         :param ext_no: ext_no
         :type ext_no: int
         :param offset: ext_no offset
-        :type offset: int
+        :type offset: int, optional
         :return: address
         :rtype: int|None
         """
         return None
 
     @override
-    def get_ext_label(self, ext_no: int) -> str | None:
+    def get_ext_label(self, ext_no: int, d: DisRefABC) -> str | None:
         """Get label for given ext_no.
 
         :param ext_no: ext_no
         :type ext_no: int
+        :param d: disassembler reference
+        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -245,24 +253,25 @@ class ABSFile(N32DisDataABC):
         :return: address
         :rtype: int|None
         """
-        _ = offset
         return None
 
     @override
-    def get_sb_label(self) -> str | None:
+    def get_sb_label(self, d: DisRefABC) -> str | None:
         """Get label for SB.
 
+        :param d: disassembler reference
+        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
         return None
 
     @override
-    def header_lines(self, *, debug: bool = False) -> list[str]:
+    def header_lines(self, d: DisRefABC) -> list[str]:
         """Get header lines.
 
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of header lines
         :rtype: list[str]
         """
@@ -278,11 +287,11 @@ class ABSFile(N32DisDataABC):
         return out
 
     @override
-    def footer_lines(self, *, debug: bool = False) -> list[str]:
+    def footer_lines(self, d: DisRefABC) -> list[str]:
         """Get footer lines.
 
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return list of footer lines
         :rtype: list[str]
         """
@@ -292,26 +301,26 @@ class ABSFile(N32DisDataABC):
         ]
 
     @override
-    def pre_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get before label lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of before label lines
         :rtype: list[str]
         """
         return []
 
     @override
-    def mid_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of after label lines
         :rtype: list[str]
         """
@@ -322,13 +331,13 @@ class ABSFile(N32DisDataABC):
         return out
 
     @override
-    def post_lines(self, address: int, *, debug: bool = False) -> list[str]:
+    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get postfix lines for given address.
 
         :param address: address
         :type address: int
-        :param debug: include debug info
-        :type debug: bool, optional
+        :param d: disassembler instance
+        :type d: DisRefABC
         :return: list of postfix lines
         :rtype: list[str]
         """

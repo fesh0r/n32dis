@@ -70,14 +70,10 @@ class Dis(DisRefABC):
         """Include dump of classifications in output."""
         self._traced: bool = False
         """If tracing been done yet."""
-        self.labels: dict[int, list[str]] = defaultdict(list)
-        """Dict of lists of labels, keyed by offset."""
-        self._label_address: dict[str, int] = {}
-        """Dict of label addresses keyed by name, used for exact duplicate check and label lookup."""
-        self.labels_new: dict[int, Label] = {}
+        self.labels: dict[int, Label] = {}
         """Dict of labels per address."""
-        self._label_address_new: dict[str, int] = {}
-        """Dict of label addresses keyed by name, used for exact duplicate check and label lookup."""
+        self._label_address: dict[str, int] = {}
+        """Dict of label addresses keyed by name, used for exact duplicate check."""
         self.entry_points: list[int] = []
         """List of entry points."""
         self.traced_entry_points: set[int] = set()
@@ -103,6 +99,7 @@ class Dis(DisRefABC):
         self.classify_strings()
         self.classify_uninit()
         self.classify_remaining()
+        self.finalise_labels()
 
         out: str = self.emit()
         return out
@@ -274,13 +271,19 @@ class Dis(DisRefABC):
     def _cf_check(self, address: int, *, is_init: bool = True) -> bool:
         return self.address_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
 
+    def finalise_labels(self) -> None:
+        """Finalise all labels."""
+        label: Label
+        for label in self.labels.values():
+            label.finalise_label(self)
+
     def emit(self) -> str:
         """Emit disassembly for all bytes."""
         msg: str
         out: list[str] = []
         address: int = self.dc.base
         end_address: int = address + self.dc.length
-        out.extend(self.dc.header_lines(debug=self.dump_cf))
+        out.extend(self.dc.header_lines(self))
         was_data: bool = False
         while address < end_address:
             c: CfABC | int | None = self.get_cf(address)
@@ -293,29 +296,29 @@ class Dis(DisRefABC):
                     was_data = False
             else:
                 was_data = True
-            out.extend(self.dc.pre_lines(address, debug=self.dump_cf))
+            out.extend(self.dc.pre_lines(address, self))
             out.extend(self.get_all_labels(address))
-            out.extend(self.dc.mid_lines(address, debug=self.dump_cf))
+            out.extend(self.dc.mid_lines(address, self))
             out.extend(c.emit(address, self))
-            out.extend(self.dc.post_lines(address, debug=self.dump_cf))
+            out.extend(self.dc.post_lines(address, self))
             if address in self.notes:
                 out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
             if c.length > 1:
                 for a in range(address + 1, address + c.length):
                     if a in self.notes:
                         out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
-                    if self.dc.pre_lines(a, debug=self.dump_cf):
+                    if self.dc.pre_lines(a, self):
                         msg = f"Got pre_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
-                    if self.dc.mid_lines(a, debug=self.dump_cf):
+                    if self.dc.mid_lines(a, self):
                         msg = f"Got mid_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
-                    if self.dc.post_lines(a, debug=self.dump_cf):
+                    if self.dc.post_lines(a, self):
                         msg = f"Got post_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
                     out.extend(f"; {x}=0x{a:04X}" for x in self.get_all_labels(a))
             address += c.length
-        out.extend(self.dc.footer_lines(debug=self.dump_cf))
+        out.extend(self.dc.footer_lines(self))
         out.append("")
         result: str = "\n".join(out)
         return result
@@ -445,6 +448,22 @@ class Dis(DisRefABC):
             out.append(line)
         return out
 
+    @override
+    def format_header(self, line: str, d: object | None = None) -> str:
+        """Format output heading line.
+
+        :param line: output
+        :type line: str
+        :param d: object for line
+        :type d: object, optional
+        :return: line
+        :rtype: str
+        """
+        if d is not None and self.dump_cf:
+            # noinspection PyStringConversionWithoutDunderMethod
+            line = f"{line:60}; {d}"
+        return line
+
     def disassemble_single(self, pc: int) -> Opcode:
         """Disassemble single instuction at given address.
 
@@ -477,8 +496,7 @@ class Dis(DisRefABC):
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.entry_points.append(address)
-        if not self.has_label(address):
-            _ = self.make_label(address, code_label=True)
+        self.add_reference(address, RefType.JUMP)
 
     @override
     def add_nonentry(self, address: int) -> None:
@@ -726,18 +744,10 @@ class Dis(DisRefABC):
         :rtype: int|None
         """
         if sub is not None:
-            name: str | None
-            if isinstance(sub, int):
-                if sub in self._sub_callbacks:
-                    return self._sub_callbacks[sub](address, self)
-                name = self.get_label(sub)
-            else:
-                name = sub
-            if name is not None:
-                name = name.upper()
-                if name in self._sub_callbacks:
-                    assert name is not None
-                    return self._sub_callbacks[name](address, self)
+            if isinstance(sub, str):
+                sub = sub.upper()
+            if sub in self._sub_callbacks:
+                return self._sub_callbacks[sub](address, self)
         return address
 
     def add_sub_callback(self, sub: str | int, func: SubCB) -> None:
@@ -774,14 +784,14 @@ class Dis(DisRefABC):
         if name == "":
             msg = "Empty name for label"
             raise DisError(msg)
-        old_address: int | None = self._label_address_new.get(name)
+        old_address: int | None = self._label_address.get(name)
         if old_address is not None and old_address != address:
             msg = f"Duplicate label name: {name!r}"
             raise DisError(msg)
-        if address not in self.labels_new:
-            self.labels_new[address] = Label(address)
-        self._label_address_new[name] = address
-        self.labels_new[address].add_name(name, auto=auto)
+        if address not in self.labels:
+            self.labels[address] = Label(address)
+        self._label_address[name] = address
+        self.labels[address].add_name(name, auto=auto)
 
     @override
     def add_reference(self, address: int, ref_type: RefType, ref_address: int | None = None) -> None:
@@ -798,9 +808,22 @@ class Dis(DisRefABC):
         if not self.address_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
-        if address not in self.labels_new:
-            self.labels_new[address] = Label(address)
-        self.labels_new[address].add_reference(ref_type, ref_address)
+        if address not in self.labels:
+            self.labels[address] = Label(address)
+        self.labels[address].add_reference(ref_type, ref_address)
+
+    @override
+    def generate_label(self, address: int, ref_type: RefType) -> str:
+        """Generate name for label.
+
+        :param address: address for label
+        :type address: int
+        :param ref_type: type of label
+        :type ref_type: RefType
+        :return: label name
+        :rtype: str
+        """
+        return self.dc.generate_label(address, ref_type)
 
     @override
     def has_label(self, address: int) -> bool:
@@ -826,9 +849,10 @@ class Dis(DisRefABC):
         """
         if not self.address_valid(address):
             return None
-        if address in self.labels:
-            return self.labels[address][0]
-        return None
+        try:
+            return self.labels[address].get_label()
+        except KeyError:
+            return None
 
     def get_all_labels(self, address: int) -> list[str]:
         """Get all labels for address.
@@ -840,58 +864,10 @@ class Dis(DisRefABC):
         """
         if not self.address_valid(address):
             return []
-        return self.labels.get(address, [])
-
-    @override
-    def make_label(self, address: int, *, name: str | None = None, code_label: bool = False) -> str:
-        """Get or create label for address.
-
-        :param address: label address
-        :type address: int
-        :param name: label name or None to generate name
-        :type name: str, optional
-        :param code_label: is this a code label
-        :type code_label: bool, optional
-        :return: new label
-        :rtype: str
-        """
-        msg: str
-        if not self.address_valid(address):
-            msg = f"Invalid label address: 0x{address:04X}"
-            raise IndexError(msg)
-        if name is not None:
-            self.add_label(address, name)
-        ref_type: RefType = RefType.JSR if code_label else RefType.DATA
-        self.add_reference(address, ref_type)
-        if name is None:
-            if address in self.labels:
-                return self.labels[address][0]
-            name = self.dc.label_name(address, code_label=code_label)
-        if name == "":
-            msg = "Empty name for label"
-            raise DisError(msg)
-        old_address: int | None = self._label_address.get(name)
-        if old_address is not None and old_address != address:
-            msg = f"Duplicate label name: {name!r}"
-            raise DisError(msg)
-        if name not in self.labels[address]:
-            self._label_address[name] = address
-            self.labels[address].append(name)
-        return name
-
-    def get_label_address(self, label: str) -> int:
-        """Get address for label.
-
-        :param label: label
-        :type label: str
-        :return: address
-        :rtype: int
-        """
-        msg: str
-        if label not in self._label_address:
-            msg = f"Invalid label: {label!r}"
-            raise DisError(msg)
-        return self._label_address[label]
+        try:
+            return self.labels[address].get_all_labels()
+        except KeyError:
+            return []
 
     @override
     def make_constant(self, value: int, *, name: str | None = None) -> str:

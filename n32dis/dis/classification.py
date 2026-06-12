@@ -113,7 +113,6 @@ class Operand:
         target: int | None = self.target(address, d)
         if target is not None and d.address_valid(target):
             d.add_reference(target, RefType.JUMP if self.is_jump_target else RefType.DATA, address)
-            _ = d.make_label(target, code_label=self.is_jump_target)
 
 
 class Opcode(CfABC):
