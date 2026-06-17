@@ -289,6 +289,25 @@ class Module(N32DisDataABC):
         self.add_constant(constant)
         return constant.label
 
+    @override
+    def make_offset_constant(self, address: int, offset: int) -> None:
+        """Make an offset constant for given address.
+
+        :param address: base address
+        :type address: int
+        :param offset: offset
+        :type offset: int
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        area: Area
+        base_offset: int
+        area, base_offset = self.area_address(address)
+        _, _ = self.area_address(address + offset)
+        area.make_offset_constant(base_offset, offset)
+
     def area_address(self, address: int) -> tuple[Area, int]:
         """Return tuple of Area and offset for given absolute address.
 

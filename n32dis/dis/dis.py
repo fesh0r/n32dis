@@ -99,6 +99,7 @@ class Dis(DisRefABC):
         self.classify_strings()
         self.classify_uninit()
         self.classify_remaining()
+        self.add_interior_labels()
         self.finalise_labels()
 
         out: str = self.emit()
@@ -126,7 +127,7 @@ class Dis(DisRefABC):
                         self.entry_points.append(next_pc)
                 except DisError as exc:
                     # stop on bad opcode or already classified
-                    self.notes[address].append(f"{cn(exc)}: {exc}")
+                    self.add_note(address, note=f"{cn(exc)}: {exc}")
         self._traced = True
 
     def classify_align(self) -> None:
@@ -271,6 +272,22 @@ class Dis(DisRefABC):
     def _cf_check(self, address: int, *, is_init: bool = True) -> bool:
         return self.address_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
 
+    def add_interior_labels(self) -> None:
+        """Add inner labels for all labels inside another classification."""
+        address: int = self.dc.base
+        end_address: int = address + self.dc.length
+        while address < end_address:
+            c: CfABC | int | None = self.get_cf(address)
+            if not isinstance(c, CfABC):
+                address += 1
+                continue
+            if c.length > 1:
+                for i in range(1, c.length):
+                    if self.has_label(address + i):
+                        self.make_offset_constant(address, i)
+                        self.add_note(address + i, "Inner label")
+            address += c.length
+
     def finalise_labels(self) -> None:
         """Finalise all labels."""
         label: Label
@@ -316,7 +333,6 @@ class Dis(DisRefABC):
                     if self.dc.post_lines(a, self):
                         msg = f"Got post_lines for interior address: 0x{a:04X}"
                         raise DisError(msg)
-                    out.extend(f"; {x}=0x{a:04X}" for x in self.get_all_labels(a))
             address += c.length
         out.extend(self.dc.footer_lines(self))
         out.append("")
@@ -460,8 +476,12 @@ class Dis(DisRefABC):
         :rtype: str
         """
         if d is not None and self.dump_cf:
-            # noinspection PyStringConversionWithoutDunderMethod
-            line = f"{line:60}; {d}"
+            if self.include_hexdump:
+                # noinspection PyStringConversionWithoutDunderMethod
+                line = f"{line:80}; {d}"
+            else:
+                # noinspection PyStringConversionWithoutDunderMethod
+                line = f"{line:60}; {d}"
         return line
 
     def disassemble_single(self, pc: int) -> Opcode:
@@ -881,3 +901,15 @@ class Dis(DisRefABC):
         :rtype: str
         """
         return self.dc.make_constant(value, name=name)
+
+    @override
+    def make_offset_constant(self, address: int, offset: int) -> None:
+        """Make an offset constant for given address.
+
+        :param address: base address
+        :type address: int
+        :param offset: offset
+        :type offset: int
+        """
+        self.add_reference(address, RefType.DATA, address + offset)
+        return self.dc.make_offset_constant(address, offset)

@@ -1,11 +1,12 @@
 """Absolute/plain binary file."""
 
+from collections import defaultdict
 from pathlib import Path
 from typing import override
 
 from n32dis.dis.base import DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.dis.n32.base import N32DisDataABC
-from n32dis.util import emit, offset_label
+from n32dis.util import emit, offset_label, offset_sign
 
 
 class ABSError(DisDataError):
@@ -63,6 +64,8 @@ class ABSFile(N32DisDataABC):
             self.name = file_path.name
         self.constants: dict[str, str] = {}
         """Dict of constants in module, keyed by name."""
+        self.offset_constants: dict[int, set[int]] = defaultdict(set)
+        """Dict of offset constants keyed by address."""
 
     @property
     @override
@@ -145,6 +148,19 @@ class ABSFile(N32DisDataABC):
         if name not in self.constants:
             self.constants[name] = str(value)
         return name
+
+    @override
+    def make_offset_constant(self, address: int, offset: int) -> None:
+        """Make an offset constant for given address.
+
+        :param address: base address
+        :type address: int
+        :param offset: offset
+        :type offset: int
+        """
+        _ = self.data_offset(address)
+        _ = self.data_offset(address + offset)
+        self.offset_constants[address].add(offset)
 
     @override
     def data_offset(self, address: int) -> int:
@@ -276,13 +292,16 @@ class ABSFile(N32DisDataABC):
         :rtype: list[str]
         """
         out: list[str] = []
+        line: str
         if self.name:
             out.append(f"; {self.name}")
-        out.append(emit("ABSORG", f":{self.base:04X}"))
+        line = emit("ABSORG", f":{self.base:04X}")
+        out.append(d.format_header(line))
         if self.constants:
             out.append(";")
             for k, v in self.constants.items():
-                out.append(emit("EQU", v, k))
+                line = self.emit_constant(d, k, v)
+                out.append(d.format_header(line))
         out.append(";")
         return out
 
@@ -295,10 +314,12 @@ class ABSFile(N32DisDataABC):
         :return list of footer lines
         :rtype: list[str]
         """
-        return [
-            ";",
-            emit("END"),
-        ]
+        out: list[str] = []
+        line: str
+        out.append(";")
+        line = emit("END")
+        out.append(d.format_header(line))
+        return out
 
     @override
     def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
@@ -325,9 +346,11 @@ class ABSFile(N32DisDataABC):
         :rtype: list[str]
         """
         out: list[str] = []
+        line: str
         if address == self.entry:
             # code entry
-            out.append(emit("ENTRY"))
+            line = emit("ENTRY")
+            out.append(d.format_header(line))
         return out
 
     @override
@@ -341,4 +364,43 @@ class ABSFile(N32DisDataABC):
         :return: list of postfix lines
         :rtype: list[str]
         """
-        return []
+        out: list[str] = []
+        line: str
+        if address in self.offset_constants:
+            for offset in sorted(self.offset_constants[address]):
+                line = self.emit_offset_constant(d, address, offset)
+                out.append(d.format_header(line))
+        return out
+
+    def emit_constant(self, d: DisRefABC, name: str, value: str) -> str:
+        """Emit constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :return: constant string
+        :rtype: str
+        """
+        _ = d
+        return emit("EQU", value, name)
+
+    def emit_offset_constant(self, d: DisRefABC, address: int, offset: int) -> str:
+        """Emit offset constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param address: base address
+        :type address: int
+        :param offset: constant offset
+        :type offset: int
+        :return: constant string
+        :rtype: str
+        """
+        base_label: str | None = d.get_label(address)
+        label: str | None = d.get_label(address + offset)
+        assert base_label is not None
+        assert label is not None
+        return emit("EQU", f"{base_label}{offset_sign(offset)}", label)

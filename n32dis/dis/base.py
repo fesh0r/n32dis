@@ -387,6 +387,17 @@ class DisRefABC(ABC):
         """
         ...
 
+    @abstractmethod
+    def make_offset_constant(self, address: int, offset: int) -> None:
+        """Make an offset constant for given address.
+
+        :param address: base address
+        :type address: int
+        :param offset: offset
+        :type offset: int
+        """
+        ...
+
 
 class SubCB(Protocol):
     """Subroutine callback protocol."""
@@ -485,6 +496,17 @@ class DisDataABC(ABC):
         :type name: str, optional
         :return: new constant
         :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def make_offset_constant(self, address: int, offset: int) -> None:
+        """Make an offset constant for given address.
+
+        :param address: base address
+        :type address: int
+        :param offset: offset
+        :type offset: int
         """
         ...
 
