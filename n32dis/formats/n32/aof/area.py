@@ -1,7 +1,5 @@
 """Module area classes."""
 
-from collections import defaultdict
-from operator import attrgetter
 from typing import override
 
 from n32dis.dis.base import DisDataError, DisRefABC, RefType
@@ -50,8 +48,6 @@ class Area:
         """Size of area."""
         self._base: int | None = None
         """Base address of area."""
-        self.offset_constants: dict[int, list[BaseConstant]] = defaultdict(list)
-        """Dict of offset constants keyed by offset."""
 
     @override
     def __repr__(self) -> str:
@@ -150,17 +146,6 @@ class Area:
                 msg = f"Unhandled RefType: {ref_type}"
                 raise DisDataError(msg)
 
-    def make_offset_constant(self, base: int, offset: int) -> None:
-        """Make an offset constant for given address.
-
-        :param base: base offset
-        :type base: int
-        :param offset: offset
-        :type offset: int
-        """
-        constant: BaseConstant = AddressOffsetConstant(offset, base=base, area=self)
-        self.offset_constants[base].append(constant)
-
     def update_references(self, d: DisRefABC) -> None:
         """Update references for area.
 
@@ -250,10 +235,9 @@ class Area:
         :return: list of postfix lines
         :rtype: list[str]
         """
-        out: list[str] = []
-        if offset in self.offset_constants:
-            out.extend(c.emit(d) for c in sorted(self.offset_constants[offset], key=attrgetter("offset")))
-        return out
+        _ = offset
+        _ = d
+        return []
 
 
 class CodeArea(Area):
@@ -785,31 +769,27 @@ class AreaEndConstant(BaseConstant):
 class AddressOffsetConstant(BaseConstant):
     """AddressOffsetConstant class."""
 
-    def __init__(self, offset: int, *, base: int, area: Area, label: str | None = None) -> None:
+    def __init__(self, offset: int, *, base: int, label: str | None = None) -> None:
         """Initialise new :class:`AddressOffsetConstant`.
 
         :param offset: constant offset/value
         :type offset: int
         :param base: constant base address
         :type base: int
-        :param area: constant area
-        :type area: Area
         :param label: constant label
         :type label: str, optional
         """
         super().__init__(offset, label=label)
         self.base: int = base
         """Constant base address."""
-        self.area: Area = area
-        """Constant area."""
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(offset={self.offset},area={self.area!r},base={self.base},label={self._label!r})"
+        return f"{cn(self)}(offset={self.offset},base={self.base},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} offset:{self.offset} area:{self.area.label!r} base:{self.base} label:{self.label!r}"
+        return f"{cn(self)} offset:{self.offset} base:{self.base} label:{self.label!r}"
 
     @override
     def emit(self, d: DisRefABC) -> str:
@@ -820,12 +800,10 @@ class AddressOffsetConstant(BaseConstant):
         :return: constant line
         :rtype: str
         """
-        base_address: int = self.area.address(self.base)
-        base_label: str | None = d.get_label(base_address)
-        address: int = self.area.address(self.base + self.offset)
+        base_label: str | None = d.get_label(self.base)
         label: str | None = self._label
         if label is None:
-            label = d.get_label(address)
+            label = d.get_label(self.base + self.offset)
         assert base_label is not None
         assert label is not None
         line: str = emit("EQU", f"{base_label}{offset_sign(self.offset)}", label)

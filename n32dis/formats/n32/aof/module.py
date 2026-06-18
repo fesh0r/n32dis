@@ -1,6 +1,7 @@
 """AOF module."""
 
 import datetime as dt
+from collections import defaultdict
 from operator import attrgetter
 from typing import ClassVar, override
 
@@ -11,6 +12,7 @@ from n32dis.dis.n32.base import N32DisDataABC
 from n32dis.util import emit, round_up
 
 from .area import (
+    AddressOffsetConstant,
     Area,
     BaseConstant,
     CodeArea,
@@ -106,6 +108,8 @@ class Module(N32DisDataABC):
         """SB type for module."""
         self.constants: dict[str, BaseConstant] = {}
         """Dict of constants in module, keyed by name."""
+        self.offset_constants: dict[int, list[BaseConstant]] = defaultdict(list)
+        """Dict of offset constants keyed by address."""
         self.data: bytearray = bytearray()
         """Module data."""
         self.data_type: bytearray = bytearray()
@@ -314,11 +318,8 @@ class Module(N32DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        area: Area
-        base_offset: int
-        area, base_offset = self.area_address(address)
-        _, _ = self.area_address(address + offset)
-        area.make_offset_constant(base_offset, offset)
+        constant: BaseConstant = AddressOffsetConstant(offset, base=address)
+        self.offset_constants[address].append(constant)
 
     def area_address(self, address: int) -> tuple[Area, int]:
         """Return tuple of Area and offset for given absolute address.
@@ -593,14 +594,18 @@ class Module(N32DisDataABC):
         :return: list of postfix lines
         :rtype: list[str]
         """
+        out: list[str] = []
+        if address in self.offset_constants:
+            out.extend(c.emit(d) for c in sorted(self.offset_constants[address], key=attrgetter("offset")))
         area: Area
         offset: int
         try:
             area, offset = self.area_address(address)
         except IndexError:
-            return []
+            pass
         else:
-            return area.post_lines(offset, d)
+            out.extend(area.post_lines(offset, d))
+        return out
 
     def parse(self) -> None:
         """Parse all commands from command list in module.
