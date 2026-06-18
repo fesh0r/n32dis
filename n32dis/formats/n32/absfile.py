@@ -101,7 +101,7 @@ class ABSFile(N32DisDataABC):
     def update_references(self, d: DisRefABC) -> None:
         """Update references.
 
-        :param d: disaseembler instance
+        :param d: disassembler instance
         :type d: DisRefABC
         """
         address: int = self.entry
@@ -133,9 +133,11 @@ class ABSFile(N32DisDataABC):
                 raise DisDataError(msg)
 
     @override
-    def make_constant(self, value: int, *, name: str | None = None) -> str:
+    def make_constant(self, d: DisRefABC, value: int, *, name: str | None = None) -> str:
         """Make a constant with given value.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :param value: constant value
         :type value: int
         :param name: constant name or None to generate name
@@ -146,6 +148,7 @@ class ABSFile(N32DisDataABC):
         if name is None:
             name = f"const{offset_label(value, include_zero=True)}"
         if name not in self.constants:
+            d.add_name(name)
             self.constants[name] = str(value)
         return name
 

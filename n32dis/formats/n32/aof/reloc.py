@@ -395,7 +395,9 @@ class AreaLenReloc(BaseReloc):
         :rtype: str
         """
         assert self.constant is not None
-        return self.constant.label
+        label: str | None = self.constant.label
+        assert label is not None
+        return label
 
 
 class AreaEndReloc(BaseReloc):
@@ -435,4 +437,6 @@ class AreaEndReloc(BaseReloc):
         :rtype: str
         """
         assert self.constant is not None
-        return self.constant.label
+        label: str | None = self.constant.label
+        assert label is not None
+        return label

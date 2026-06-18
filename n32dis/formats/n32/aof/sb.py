@@ -93,7 +93,9 @@ class AbsoluteSB(BaseSB):
         :rtype: str
         """
         assert self.constant is not None
-        return self.constant.label
+        label: str | None = self.constant.label
+        assert label is not None
+        return label
 
     @override
     def get_address(self, offset: int) -> int | None:

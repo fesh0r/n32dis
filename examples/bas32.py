@@ -10,6 +10,7 @@ from n32dis.dis import (
     make_byte,
     make_cstring,
     make_entry,
+    make_label,
     make_nonentry,
     make_string,
 )
@@ -51,6 +52,7 @@ o_entries: list[Cmd2Args] = [
 o_nonentries: list[int] = [
     0x4743,
 ]
+o_label: list[Cmd2Args] = []
 o_string: list[Cmd3Args] = [
     (0x2961, 77),
     (0x29AE, 1),
@@ -114,6 +116,8 @@ def main() -> None:
         make_entry(d, i)
     for i in o_nonentries:
         make_nonentry(d, i)
+    for i in o_label:
+        make_label(d, i)
     for i in o_string:
         _ = make_string(d, i)
 

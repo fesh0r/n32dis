@@ -314,6 +314,15 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def add_name(self, name: str) -> None:
+        """Add a used name.
+
+        :param name: name to add
+        :type name: str
+        """
+        ...
+
+    @abstractmethod
     def add_label(self, address: int, name: str, *, auto: bool = False) -> None:
         """Add label name to address.
 
@@ -468,7 +477,7 @@ class DisDataABC(ABC):
     def update_references(self, d: DisRefABC) -> None:
         """Update references.
 
-        :param d: disaseembler instance
+        :param d: disassembler instance
         :type d: DisRefABC
         """
         ...
@@ -487,9 +496,11 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def make_constant(self, value: int, *, name: str | None = None) -> str:
+    def make_constant(self, d: DisRefABC, value: int, *, name: str | None = None) -> str:
         """Make a constant with given value.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :param value: constant value
         :type value: int
         :param name: constant name or None to generate name

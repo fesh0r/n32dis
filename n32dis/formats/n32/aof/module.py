@@ -172,7 +172,7 @@ class Module(N32DisDataABC):
         self.parse()
         return stream.eof() or c == Cmd.FILE_END
 
-    def add_constant(self, constant: BaseConstant | None) -> None:
+    def _add_constant(self, constant: BaseConstant | None) -> None:
         """Add constant to module.
 
         :param constant: constant class to add
@@ -180,10 +180,12 @@ class Module(N32DisDataABC):
         """
         if constant is None:
             return
-        if constant.label not in self.constants:
-            self.constants[constant.label] = constant
+        label: str | None = constant.label
+        assert label is not None
+        if label not in self.constants:
+            self.constants[label] = constant
 
-    def add_import(self, import_: Import | None) -> None:
+    def _add_import(self, import_: Import | None) -> None:
         """Add import to module.
 
         :param import_: import class to add
@@ -226,7 +228,7 @@ class Module(N32DisDataABC):
     def update_references(self, d: DisRefABC) -> None:
         """Update references.
 
-        :param d: disaseembler instance
+        :param d: disassembler instance
         :type d: DisRefABC
         """
         msg: str
@@ -249,6 +251,10 @@ class Module(N32DisDataABC):
             link.update_references(d)
         if self.sb is not None:
             self.sb.update_references(d)
+        for n in self.constants:
+            d.add_name(n)
+        for n in self.imports:
+            d.add_name(n)
         address: int
         reloc: BaseReloc
         for address, reloc in self.relocs.items():
@@ -275,9 +281,11 @@ class Module(N32DisDataABC):
         return area.generate_label(offset, ref_type)
 
     @override
-    def make_constant(self, value: int, *, name: str | None = None) -> str:
+    def make_constant(self, d: DisRefABC, value: int, *, name: str | None = None) -> str:
         """Make a constant with given value.
 
+        :param d: disassembler instance
+        :type d: DisRefABC
         :param value: constant value
         :type value: int
         :param name: constant name or None to generate name
@@ -286,8 +294,12 @@ class Module(N32DisDataABC):
         :rtype: str
         """
         constant: BaseConstant = ValueConstant(value, label=name)
-        self.add_constant(constant)
-        return constant.label
+        label: str | None = constant.label
+        assert label is not None
+        if label not in self.constants:
+            d.add_name(label)
+            self.constants[label] = constant
+        return label
 
     @override
     def make_offset_constant(self, address: int, offset: int) -> None:
@@ -758,8 +770,8 @@ class Module(N32DisDataABC):
                 assert cmd.module is not None
                 assert cmd.symbol is not None
                 sb = SymbolSB(cmd.offset, module=cmd.module, symbol=cmd.symbol)
-        self.add_import(sb.import_)
-        self.add_constant(sb.constant)
+        self._add_import(sb.import_)
+        self._add_constant(sb.constant)
         if self.sb is not None:
             msg = "Multiple SBCmd found"
             raise AOFError(msg)
@@ -792,7 +804,7 @@ class Module(N32DisDataABC):
                 symbol = DataSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
             case SymbolType.ABS | SymbolType.ABS_T:
                 symbol = AbsoluteSymbol(cmd.offset, cmd.name, type_info=type_info)
-        self.add_constant(symbol.constant)
+        self._add_constant(symbol.constant)
         if cmd.name in self.symbols:
             msg = f"Duplicate symbol name: {cmd.name!r}"
             raise AOFError(msg)
@@ -849,8 +861,8 @@ class Module(N32DisDataABC):
                     msg = f"Area end link with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 link = AreaEndLink(cmd.ext_no, cmd.offset, area=area)
-        self.add_import(link.import_)
-        self.add_constant(link.constant)
+        self._add_import(link.import_)
+        self._add_constant(link.constant)
         if cmd.ext_no in self.linktable:
             msg = f"Duplicate link ext_no: {cmd.ext_no}"
             raise AOFError(msg)
@@ -905,8 +917,8 @@ class Module(N32DisDataABC):
                     msg = f"Area end reloc with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
                 reloc = AreaEndReloc(reloc_area, reloc_offset, cmd.offset, area=area)
-        self.add_import(reloc.import_)
-        self.add_constant(reloc.constant)
+        self._add_import(reloc.import_)
+        self._add_constant(reloc.constant)
         address: int = reloc_area.address(reloc_offset)
         if address in self.relocs:
             msg = f"Duplicate reloc address: 0x{address:04X}"

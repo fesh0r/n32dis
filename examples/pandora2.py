@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from n32dis.dis import Cmd2Args, N32Dis, make_entry, make_nonentry, pstring_sub
+from n32dis.dis import Cmd2Args, N32Dis, make_entry, make_label, make_nonentry, pstring_sub
 from n32dis.formats.n32 import ABSFile
 
 o_entries: list[Cmd2Args] = [
@@ -11,6 +11,7 @@ o_entries: list[Cmd2Args] = [
     0xF0017C,
 ]
 o_nonentries: list[int] = []
+o_label: list[Cmd2Args] = []
 
 
 def main() -> None:
@@ -37,6 +38,8 @@ def main() -> None:
         make_entry(d, i)
     for i in o_nonentries:
         make_nonentry(d, i)
+    for i in o_label:
+        make_label(d, i)
 
     out: str = d.dis()
     print(d.get_notes())

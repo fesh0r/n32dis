@@ -170,6 +170,7 @@ class Area:
         try:
             address: int = self.address(0)
             d.add_reference(address, RefType.UNNAMED)
+            d.add_name(self.label)
         except IndexError:
             pass
 
@@ -519,13 +520,13 @@ class BaseConstant:
         return f"{cn(self)} offset:{self.offset} label:{self.label!r}"
 
     @property
-    def label(self) -> str:
+    def label(self) -> str | None:
         """Get label for Constant.
 
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
-        raise NotImplementedError
+        return self._label
 
     def emit(self, d: DisRefABC) -> str:
         """Emit string for constant.
@@ -544,11 +545,11 @@ class ValueConstant(BaseConstant):
 
     @property
     @override
-    def label(self) -> str:
+    def label(self) -> str | None:
         """Get label for Constant.
 
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         if self._label:
             return self._label
@@ -563,7 +564,9 @@ class ValueConstant(BaseConstant):
         :return: constant line
         :rtype: str
         """
-        line: str = emit("EQU", str(self.offset), self.label)
+        label: str | None = self.label
+        assert label is not None
+        line: str = emit("EQU", str(self.offset), label)
         return d.format_header(line, self)
 
 
@@ -594,11 +597,11 @@ class OffsetConstant(BaseConstant):
 
     @property
     @override
-    def label(self) -> str:
+    def label(self) -> str | None:
         """Get label for Constant.
 
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         if self._label:
             return self._label
@@ -613,7 +616,9 @@ class OffsetConstant(BaseConstant):
         :return: constant line
         :rtype: str
         """
-        line: str = emit("EQU", f"{self.base}{offset_sign(self.offset)}", self.label)
+        label: str | None = self.label
+        assert label is not None
+        line: str = emit("EQU", f"{self.base}{offset_sign(self.offset)}", label)
         return d.format_header(line, self)
 
 
@@ -648,11 +653,11 @@ class ImportOffsetConstant(BaseConstant):
 
     @property
     @override
-    def label(self) -> str:
+    def label(self) -> str | None:
         """Get label for Constant.
 
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         if self._label:
             return self._label
@@ -667,7 +672,9 @@ class ImportOffsetConstant(BaseConstant):
         :return: constant line
         :rtype: str
         """
-        line: str = emit("EQU", f"{self.import_.label}{offset_sign(self.offset)}", self.label)
+        label: str | None = self.label
+        assert label is not None
+        line: str = emit("EQU", f"{self.import_.label}{offset_sign(self.offset)}", label)
         return d.format_header(line, self)
 
 
@@ -698,11 +705,11 @@ class AreaLenConstant(BaseConstant):
 
     @property
     @override
-    def label(self) -> str:
+    def label(self) -> str | None:
         """Get label for Constant.
 
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         if self._label:
             return self._label
@@ -717,7 +724,9 @@ class AreaLenConstant(BaseConstant):
         :return: constant line
         :rtype: str
         """
-        line: str = emit("AREALEN", f"{self.area.label}{offset_sign(self.offset)}", self.label)
+        label: str | None = self.label
+        assert label is not None
+        line: str = emit("AREALEN", f"{self.area.label}{offset_sign(self.offset)}", label)
         return d.format_header(line, self)
 
 
@@ -748,11 +757,11 @@ class AreaEndConstant(BaseConstant):
 
     @property
     @override
-    def label(self) -> str:
+    def label(self) -> str | None:
         """Get label for Constant.
 
         :return: label
-        :rtype: str
+        :rtype: str|None
         """
         if self._label:
             return self._label
@@ -767,7 +776,9 @@ class AreaEndConstant(BaseConstant):
         :return: constant line
         :rtype: str
         """
-        line: str = emit("AREAEND", f"{self.area.label}{offset_sign(self.offset)}", self.label)
+        label: str | None = self.label
+        assert label is not None
+        line: str = emit("AREAEND", f"{self.area.label}{offset_sign(self.offset)}", label)
         return d.format_header(line, self)
 
 
@@ -798,7 +809,7 @@ class AddressOffsetConstant(BaseConstant):
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} offset:{self.offset} area:{self.area.label!r} base:{self.base}"
+        return f"{cn(self)} offset:{self.offset} area:{self.area.label!r} base:{self.base} label:{self.label!r}"
 
     @override
     def emit(self, d: DisRefABC) -> str:

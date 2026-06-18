@@ -1,5 +1,6 @@
 """Disassembler base classes."""
 
+import re
 from collections import defaultdict
 from typing import override
 
@@ -74,6 +75,8 @@ class Dis(DisRefABC):
         """Dict of labels per address."""
         self._label_address: dict[str, int] = {}
         """Dict of label addresses keyed by name, used for exact duplicate check."""
+        self._names: set[str] = set()
+        """Set of used names."""
         self.entry_points: list[int] = []
         """List of entry points."""
         self.traced_entry_points: set[int] = set()
@@ -125,7 +128,7 @@ class Dis(DisRefABC):
                             self.add_entry(a)
                     if next_pc is not None:
                         self.entry_points.append(next_pc)
-                except DisError as exc:
+                except (UndError, CfError) as exc:
                     # stop on bad opcode or already classified
                     self.add_note(address, note=f"{cn(exc)}: {exc}")
         self._traced = True
@@ -787,6 +790,22 @@ class Dis(DisRefABC):
         self._sub_callbacks[sub] = func
 
     @override
+    def add_name(self, name: str) -> None:
+        """Add a used name.
+
+        :param name: name to add
+        :type name: str
+        """
+        msg: str
+        if name == "":
+            msg = "Empty name"
+            raise DisError(msg)
+        if name in self._names:
+            msg = f"Name already in use: {name!r}"
+            raise DisError(msg)
+        self._names.add(name)
+
+    @override
     def add_label(self, address: int, name: str, *, auto: bool = False) -> None:
         """Add label name to address.
 
@@ -808,7 +827,11 @@ class Dis(DisRefABC):
         if old_address is not None and old_address != address:
             msg = f"Duplicate label name: {name!r}"
             raise DisError(msg)
+        if re.fullmatch(r"^[jsl]_.+$", name) is not None:
+            msg = f"Generated name used for label: {name!r}"
+            raise DisError(msg)
         if address not in self.labels:
+            self.add_name(name)
             self.labels[address] = Label(address)
         self._label_address[name] = address
         self.labels[address].add_name(name, auto=auto)
@@ -900,7 +923,7 @@ class Dis(DisRefABC):
         :return: new constant
         :rtype: str
         """
-        return self.dc.make_constant(value, name=name)
+        return self.dc.make_constant(self, value, name=name)
 
     @override
     def make_offset_constant(self, address: int, offset: int) -> None:

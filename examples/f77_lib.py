@@ -16,6 +16,7 @@ from n32dis.dis import (
     make_float,
     make_fstring,
     make_indexdata,
+    make_label,
     make_nonentry,
     make_pstring,
     make_string,
@@ -25,6 +26,7 @@ from n32dis.formats.n32 import AOF
 
 o_entries: dict[str, list[Cmd2Args]] = {}
 o_nonentries: dict[str, list[int]] = {}
+o_label: dict[str, list[Cmd2Args]] = {}
 o_byte: dict[str, list[Cmd3Args]] = {}
 o_word: dict[str, list[Cmd3Args]] = {
     "F77_IOSYS": [0x1800, (0x1802, 2), 0x1A18, (0x1A1A, 2)],
@@ -115,6 +117,8 @@ def main() -> None:
                 make_entry(d, i)
             for i in o_nonentries.get(mod.name, []):
                 make_nonentry(d, i)
+            for i in o_label.get(mod.name, []):
+                make_label(d, i)
             for i in o_byte.get(mod.name, []):
                 _ = make_byte(d, i)
             for i in o_word.get(mod.name, []):

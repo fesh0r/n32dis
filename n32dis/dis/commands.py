@@ -59,6 +59,26 @@ def make_nonentry(d: DisRefABC, address: int) -> None:
     d.add_nonentry(address)
 
 
+def make_label(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:
+    """Add a label.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param address: address or tuple
+    :type address: Cmd2Args
+    :param name: entry name
+    :type name: str, optional
+    """
+    if isinstance(address, tuple):
+        if len(address) == 2:
+            address, name = address
+        else:
+            (address,) = address
+    if name is not None:
+        d.add_label(address, name)
+    d.add_reference(address, RefType.DATA)
+
+
 def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> int:
     """Make a byte classification.
 
