@@ -281,8 +281,12 @@ class Module(N32DisDataABC):
             raise AOFError(msg)
         area: Area
         offset: int
-        area, offset = self.area_address(address)
-        return area.generate_label(offset, ref_type)
+        try:
+            area, offset = self.area_address(address)
+        except IndexError:
+            return f"l_{address:04X}"
+        else:
+            return area.generate_label(offset, ref_type)
 
     @override
     def make_constant(self, d: DisRefABC, value: int, *, name: str | None = None) -> str:

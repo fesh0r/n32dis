@@ -111,18 +111,22 @@ class Area:
         :return: address is valid
         :rtype: bool
         """
+        if self.size == 0:
+            return False
         return 0 <= offset < self.size
 
-    def address(self, offset: int) -> int:
+    def address(self, offset: int, *, allow_outside: bool = False) -> int:
         """Get absolute address for area offset.
 
         :param offset: area offset
         :type offset: int
+        :param allow_outside: allow address outside area
+        :type allow_outside: bool, optional
         :return: absolute address
         :rtype: int
         """
         msg: str
-        if not self.size or not self.offset_valid(offset):
+        if not allow_outside and not self.offset_valid(offset):
             msg = f"Offset outside area: {offset}"
             raise IndexError(msg)
         assert self._base is not None

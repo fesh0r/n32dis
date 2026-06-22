@@ -7,7 +7,7 @@ from typing import override
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 
 from .base import CfABC, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
-from .classification import CfError, Opcode
+from .classification import CfError, Opcode, SkipCf
 from .commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from .label import Label
 
@@ -285,10 +285,17 @@ class Dis(DisRefABC):
                 address += 1
                 continue
             if c.length > 1:
+                base: int = address
+                if isinstance(c, SkipCf):
+                    base = address + c.length
                 for i in range(1, c.length):
-                    if self.has_label(address + i):
-                        self.make_offset_constant(address, i)
-                        self.add_note(address + i, "Inner label")
+                    target: int = address + i
+                    if self.has_label(target):
+                        self.make_offset_constant(base, target - base)
+                        if isinstance(c, SkipCf):
+                            self.add_note(target, "Inner label inside SkipCf")
+                        else:
+                            self.add_note(target, "Inner label")
             address += c.length
 
     def finalise_labels(self) -> None:

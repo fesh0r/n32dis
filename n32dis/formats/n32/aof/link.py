@@ -175,10 +175,7 @@ class AreaLink(BaseLink):
         :return: address of link with offset
         :rtype: int|None
         """
-        try:
-            return self.area.address(self.offset + offset)
-        except IndexError:
-            return None
+        return self.area.address(self.offset + offset, allow_outside=True)
 
     @override
     def update_references(self, d: DisRefABC) -> None:
