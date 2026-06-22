@@ -61,6 +61,7 @@ o_dword: dict[str, list[Cmd3Args]] = {
     ],
     "F77_IOSYS": [0x180C],
     "F_FINN": [0x1210, 0x136C],
+    "F_T001": [0x17D0, 0x1818, 0x1828, 0x19C8, 0x1A14, 0x1A4C],
 }
 o_float: dict[str, list[Cmd3Args]] = {
     "F_DLOG": [0x1114],
@@ -86,11 +87,53 @@ o_fstring: dict[str, list[Cmd2Args]] = {
     "F_DACO": [0x1110],
     "F_DASI": [0x1108],
     "F_FINN": [0x1310, 0x135C, 0x1370, 0x1390, 0x13A8, 0x13C0, 0x13D4, 0x1408],
+    "F_T001": [
+        0x1710,
+        0x1718,
+        0x1760,
+        0x17D4,
+        0x17DC,
+        0x17E4,
+        0x181C,
+        0x182C,
+        0x19AC,
+        0x19CC,
+        0x19E8,
+        0x1A04,
+        0x1A18,
+        0x1A30,
+        0x1A3C,
+        0x1980,
+        0x1988,
+        0x1928,
+        0x1900,
+        0x18DC,
+        0x18B4,
+        0x1978,
+        0x1740,
+        0x1788,
+        0x1864,
+        0x18AC,
+    ],
 }
 o_align: dict[str, list[Cmd3Args]] = {
     "F_DASI": [0x1056],
+    "F_T001": [0x1705, 0x1709, 0x18A9, 0x1976],
 }
-o_indexdata: dict[str, list[Cmd4Args]] = {}
+o_indexdata: dict[str, list[Cmd4Args]] = {
+    "F_INIT": [
+        (0x19FC, 60, 0x1A00),
+        (0x21E2, 62 * 30, 0x2200),
+        (0x1AF4, 61, 0x1AF8),
+        (0x1BEC, 61),
+        (0x1CE4, 61),
+    ],
+    "F_T001": [
+        (0x1AF1, 50 * 15, 0x1B00),
+        (0x1857, 12, 0x1858),
+        (0x177B, 12, 0x177C),
+    ],
+}
 
 
 def main() -> None:
