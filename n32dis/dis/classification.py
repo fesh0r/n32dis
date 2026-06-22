@@ -88,6 +88,20 @@ class Operand:
         _ = d
         return None
 
+    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+        """Return indirect target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: indirect target address
+        :rtype: int|None
+        """
+        _ = address
+        _ = d
+        return None
+
     def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
@@ -110,9 +124,18 @@ class Operand:
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        target: int | None = self.target(address, d)
+        target: int | None
+        target = self.target(address, d)
         if target is not None and d.address_valid(target):
-            d.add_reference(target, RefType.JUMP if self.is_jump_target else RefType.DATA, address)
+            ref_type: RefType
+            if self.is_jump_target and self.type == OperandType.ADDRESS:
+                ref_type = RefType.JUMP
+            else:
+                ref_type = RefType.DATA
+            d.add_reference(target, ref_type, address)
+        target = self.target_indirect(address, d)
+        if target is not None and d.address_valid(target):
+            d.add_reference(target, RefType.DATA, address)
 
 
 class Opcode(CfABC):
@@ -368,10 +391,10 @@ class JsrOpcode(JumpOpcode):
         :type d: DisRefABC
         """
         super().update_references(address, d)
-        target_pc: int | None = self.jump_target(address, d)
-        if target_pc is not None:
-            d.add_reference(target_pc, RefType.JSR, address)
-        self._next_pc: int | None = d.sub_callback(target_pc, address + self.length)
+        target: int | None = self.jump_target(address, d)
+        if target is not None:
+            d.add_reference(target, RefType.JSR, address)
+        self._next_pc: int | None = d.sub_callback(target, address + self.length)
 
 
 class StopOpcode(Opcode):

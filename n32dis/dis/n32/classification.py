@@ -299,7 +299,6 @@ class GenOperand(Operand):
             assert isinstance(d, N32DisRefABC)
             target: int | None = self.target(address, d)
             if target is not None and d.address_valid(target):
-                d.add_reference(target, RefType.DATA, address)
                 try:
                     _ = make_gen_data(d, self.size, target)
                 except CfError as exc:
@@ -435,15 +434,6 @@ class MemRelGenOperand(GenOperand):
     def __hash__(self) -> int:
         return hash((type(self), self.size, self.value, self.offset1, self.offset2))
 
-    @override
-    def set_type(self, t: OperandType) -> None:
-        """Set operand data type.
-
-        :param t: operand data type
-        :type t: OperandType
-        """
-        super().set_type(OperandType.OTHER)
-
 
 class SBRelGenOperand(MemRelGenOperand):
     """SB Relative Gen Operand class."""
@@ -471,14 +461,14 @@ class SBRelGenOperand(MemRelGenOperand):
         return f"{self.offset2}({self.offset1}({GENPR_STR[self.value]}))"
 
     @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
+    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+        """Return indirect target address of operand.
 
         :param address: address of base opcode
         :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
-        :return: target address
+        :return: indirect target address
         :rtype: int|None
         """
         assert isinstance(d, N32DisRefABC)
@@ -497,7 +487,7 @@ class SBRelGenOperand(MemRelGenOperand):
         """
         assert isinstance(d, N32DisRefABC)
         label: str | None
-        target: int | None = self.target(address, d)
+        target: int | None = self.target_indirect(address, d)
         if target is not None and (label := d.get_label(target)):
             return f"{self.offset2}({label})"
         if label := d.get_sb_label():
@@ -843,8 +833,7 @@ class IndexGenOperand(GenOperand):
         """
         assert 0 <= v <= 7
         assert sc in INDEXSCALE_STR
-        _ = t
-        super().__init__(s, v)
+        super().__init__(s, v, t=t)
         self.scale: str = sc
         """Index scale."""
         self.operand: GenOperand = op
@@ -908,19 +897,6 @@ class IndexGenOperand(GenOperand):
                     if label is not None:
                         base_operand = f"{label}{offset_sign(-index_data.offset)}"
         return f"{base_operand}[R{self.value}:{self.scale}]"
-
-    @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
-        """Return target address of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: target address
-        :rtype: int|None
-        """
-        return None
 
     @override
     def update_references(self, address: int, d: DisRefABC) -> None:
@@ -1053,23 +1029,6 @@ class SvcOpcode(StopOpcode):
 class CaseOpcode(JumpOpcode):
     """CASE jump Opcode class."""
 
-    def __init__(self, l: int, i: str, op: list[Operand], *, t: int | None = None) -> None:
-        """Initialise CaseOpcode.
-
-        :param l: length of instruction in bytes
-        :type l: int
-        :param i: instruction
-        :type i: str
-        :param op: operands
-        :type op: list[Operand]
-        :param t: operand index of jump target
-        :type t: int|None, optional
-        """
-        assert t is not None
-        if isinstance(op[t], IndexGenOperand):
-            t = None
-        super().__init__(l, i, op, t=t)
-
     @override
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
@@ -1080,7 +1039,7 @@ class CaseOpcode(JumpOpcode):
         :type d: DisRefABC
         """
         super().update_references(address, d)
-        d.add_reference(address, RefType.DATA)
+        d.add_reference(address, RefType.JUMP)
 
     @override
     def jump_target(self, address: int, d: DisRefABC) -> int | None:
