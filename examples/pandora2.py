@@ -2,20 +2,107 @@
 
 from pathlib import Path
 
-from n32dis.dis import Cmd2Args, Cmd4Args, N32Dis, make_entry, make_indexdata, make_label, make_nonentry, pstring_sub
+from n32dis.dis import (
+    Cmd2Args,
+    Cmd3Args,
+    Cmd4Args,
+    DisRefABC,
+    N32Dis,
+    make_align,
+    make_byte,
+    make_dword,
+    make_entry,
+    make_indexdata,
+    make_label,
+    make_nonentry,
+    make_pstring,
+    make_string,
+    make_word,
+    noreturn_sub,
+    pstring_sub,
+)
+from n32dis.dis.n32.classification import CaseDataCf, make_case_data
 from n32dis.formats.n32 import ABSFile
 
 o_entries: list[Cmd2Args] = [
     0xF00219,
     0xF00284,
     0xF0017C,
+    0xF003C1,
+    0xF00DAE,
+    0xF00DB9,
+    0xF00ABE,
+    (0xF003DE, "NVI_routine"),
+    (0xF00628, "SVC_routine"),
+    (0xF00CE0, "NVI_handler"),
+    (0xF00CE3, "NMI_handler"),
+    (0xF00CE6, "ABT_handler"),
+    (0xF00CE9, "FPU_handler"),
+    (0xF00CEC, "ILL_handler"),
+    (0xF00CEF, "DVZ_handler"),
+    (0xF00CF2, "FLG_handler"),
+    (0xF00CF5, "BPT_handler"),
+    (0xF00CF8, "TRC_handler"),
+    (0xF00CFB, "UND_handler"),
+    (0xF00CFE, "SVC_handler"),
+    (0xF00D21, "NVI_vdt"),
+    (0xF00D21, "NMI_vdt"),
+    (0xF00D23, "ABT_vdt"),
+    (0xF00D28, "FPU_vdt"),
+    (0xF00D2D, "ILL_vdt"),
+    (0xF00D32, "SVC_vdt"),
+    (0xF00D37, "DVZ_vdt"),
+    (0xF00D3C, "FLG_vdt"),
+    (0xF00D41, "BPT_vdt"),
+    (0xF00D46, "TRC_vdt"),
+    (0xF00D4B, "UND_vdt"),
 ]
 o_nonentries: list[int] = []
 o_label: list[Cmd2Args] = []
+o_byte: list[Cmd3Args] = [
+    (0xF00070, 8),
+]
+o_word: list[Cmd3Args] = []
+o_dword: list[Cmd3Args] = [
+    (0xF00018, 11),
+    (0xF00044, 11),
+]
+o_string: list[Cmd3Args] = [
+    (0xF00D25, 3),
+    (0xF00D2A, 3),
+    (0xF00D2F, 3),
+    (0xF00D34, 3),
+    (0xF00D39, 3),
+    (0xF00D3E, 3),
+    (0xF00D43, 3),
+    (0xF00D48, 3),
+    (0xF00D4D, 3),
+]
+o_pstring: list[Cmd2Args] = []
 o_indexdata: list[Cmd4Args] = [
     (0xF000FF, 3),
     (0xF00000, 0),
+    (0xF004F1, 6),
+    (0xF0057C, 0),
+    (0xF00650, 57, 0xF00652),
+    (0xF00822, 5),
+    (0xF0095D, 21),
 ]
+
+
+def error_sub(address: int, d: DisRefABC) -> int | None:
+    """Subroutine callback for bas32 brk.
+
+    :param address: current pc
+    :type address: int
+    :param d: disassembler instance
+    :type d: DisRefABC
+    :return: next pc
+    :rtype: int|None
+    """
+    _ = make_byte(d, address)
+    _ = make_pstring(d, address + 1)
+    return None
 
 
 def main() -> None:
@@ -37,6 +124,11 @@ def main() -> None:
     # d.include_hexdump = False
 
     d.add_sub_callback(0xF00153, pstring_sub)
+    d.add_sub_callback(0xF00D05, noreturn_sub)
+    d.add_sub_callback(0xF00D50, noreturn_sub)
+    d.add_sub_callback(0xF006C4, error_sub)
+
+    _ = make_align(d, 0xF00EC3, 0x1000)
 
     for i in o_entries:
         make_entry(d, i)
@@ -44,8 +136,26 @@ def main() -> None:
         make_nonentry(d, i)
     for i in o_label:
         make_label(d, i)
+    for i in o_byte:
+        _ = make_byte(d, i)
+    for i in o_word:
+        _ = make_word(d, i)
+    for i in o_dword:
+        _ = make_dword(d, i)
+    for i in o_string:
+        _ = make_string(d, i)
+    for i in o_pstring:
+        _ = make_pstring(d, i)
     for i in o_indexdata:
         make_indexdata(d, i)
+
+    nmi_table: int = 0xF004F1
+    _ = make_case_data(d, "B", nmi_table, 0xF0057C, 6)
+    cf = d.get_cf(nmi_table)
+    assert isinstance(cf, CaseDataCf)
+    for i in cf.next_pc(nmi_table, d):
+        if i is not None:
+            make_entry(d, i)
 
     out: str = d.dis()
     print(d.get_notes())
