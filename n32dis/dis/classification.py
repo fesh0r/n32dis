@@ -326,7 +326,8 @@ class JumpOpcode(Opcode):
         """
         if self.target_operand is None:
             return None
-        return self.operands[self.target_operand].target(address, d)
+        o: Operand = self.operands[self.target_operand]
+        return o.target(address, d)
 
     @override
     def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:

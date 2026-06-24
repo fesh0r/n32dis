@@ -2,16 +2,7 @@
 
 from n32dis.dis.base import CfABC, DisRefABC, RefType
 from n32dis.dis.classification import CfError, DWordRelocCf
-from n32dis.dis.commands import (
-    Cmd2Args,
-    Cmd4Args,
-    make_byte,
-    make_double,
-    make_dword,
-    make_float,
-    make_string,
-    make_word,
-)
+from n32dis.dis.commands import Cmd2Args, Cmd4Args, make_dword, make_string
 
 from .base import N32DisRefABC
 
@@ -89,35 +80,3 @@ def make_indexdata(
     if name is not None:
         d.add_label(address2, name)
     d.add_indexdata(address, size, address2 - address)
-
-
-def make_gen_data(d: DisRefABC, size: str, address: int, count: int = 1) -> int:
-    """Make a data classification based on gen operand size.
-
-    :param d: DisRefABC instance
-    :type d: DisRefABC
-    :param size: operand size
-    :type size: str
-    :param address: target address
-    :type address: int
-    :param count: count
-    :type count: int, optional
-    :return: length of classification
-    :rtype: int
-    """
-    msg: str
-    # print(f"??? 0x{address:04X}: {size}x{count}")
-    if size == "B":
-        return make_byte(d, address, count)
-    if size == "W":
-        return make_word(d, address, count)
-    if size == "D":
-        return make_dword(d, address, count)
-    if size == "Q":
-        return make_dword(d, address, count * 2)
-    if size == "F":
-        return make_float(d, address, count)
-    if size == "L":
-        return make_double(d, address, count)
-    msg = f"Invalid size: {size!r}"
-    raise CfError(msg)

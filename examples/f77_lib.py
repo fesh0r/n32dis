@@ -133,6 +133,10 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
         (0x1857, 12, 0x1858),
         (0x177B, 12, 0x177C),
     ],
+    "F_FINN": [
+        (0x102B, 7),
+        (0x1303, 8, 0x1304),
+    ],
 }
 
 

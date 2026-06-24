@@ -2,13 +2,79 @@
 
 from typing import override
 
-from n32dis.dis.base import CfABC, DisRefABC, RefType
-from n32dis.dis.classification import CfError, JsrOpcode, JumpOpcode, Operand, OperandType, StopOpcode
-from n32dis.util import cn, emit, int_to_float, offset_sign, to_unsigned
+from n32dis.dis.base import CfABC, DisError, DisRefABC, RefType
+from n32dis.dis.classification import CfError, DataCf, JsrOpcode, JumpOpcode, Opcode, Operand, OperandType, StopOpcode
+from n32dis.dis.commands import make_byte, make_double, make_dword, make_float, make_word
+from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, to_unsigned
 
 from .base import GENPR_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, IndexData, N32DisRefABC
-from .commands import make_gen_data
 from .data import PANDORA_SVC
+
+
+def make_gen_data(d: DisRefABC, size: str, address: int, count: int = 1) -> int:
+    """Make a data classification based on gen operand size.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param size: operand size
+    :type size: str
+    :param address: target address
+    :type address: int
+    :param count: count
+    :type count: int, optional
+    :return: length of classification
+    :rtype: int
+    """
+    msg: str
+    if size == "B":
+        return make_byte(d, address, count)
+    if size == "W":
+        return make_word(d, address, count)
+    if size == "D":
+        return make_dword(d, address, count)
+    if size == "Q":
+        return make_dword(d, address, count * 2)
+    if size == "F":
+        return make_float(d, address, count)
+    if size == "L":
+        return make_double(d, address, count)
+    msg = f"Invalid size: {size!r}"
+    raise CfError(msg)
+
+
+def make_case_data(d: DisRefABC, size: str, address: int, base: int, count: int = 1) -> int:
+    """Make a data classification based on case gen operand size.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param size: operand size
+    :type size: str
+    :param address: target address
+    :type address: int
+    :param base: base address
+    :type base: int
+    :param count: count
+    :type count: int, optional
+    :return: length of classification
+    :rtype: int
+    """
+    msg: str
+    width: int
+    if size == "B":
+        width = 1
+    elif size == "W":
+        width = 2
+    elif size == "D":
+        width = 4
+    else:
+        msg = f"Invalid size: {size!r}"
+        raise CfError(msg)
+    length: int = count * width
+    if not d.is_all_init(address, length):
+        msg = f"CASE data has UNINIT: 0x{address:04X}"
+        raise CfError(msg)
+    d.add_cf(address, CaseDataCf(length, width, base))
+    return length
 
 
 def _short_off_sign(value: int) -> str:
@@ -295,10 +361,10 @@ class GenOperand(Operand):
         :type d: DisRefABC
         """
         super().update_references(address, d)
-        if not self.is_jump_target and self.type == OperandType.DATA:
-            assert isinstance(d, N32DisRefABC)
-            target: int | None = self.target(address, d)
-            if target is not None and d.address_valid(target):
+        assert isinstance(d, N32DisRefABC)
+        target: int | None = self.target(address, d)
+        if target is not None and d.address_valid(target):
+            if self.type == OperandType.DATA:
                 try:
                     _ = make_gen_data(d, self.size, target)
                 except CfError as exc:
@@ -488,8 +554,9 @@ class SBRelGenOperand(MemRelGenOperand):
         assert isinstance(d, N32DisRefABC)
         label: str | None
         target: int | None = self.target_indirect(address, d)
-        if target is not None and (label := d.get_label(target)):
-            return f"{self.offset2}({label})"
+        if target is not None:
+            if label := d.get_label(target):
+                return f"{self.offset2}({label})"
         if label := d.get_sb_label():
             return f"{self.offset2}({label}{_short_off_sign(self.offset1)})"
         return str(self)
@@ -633,8 +700,9 @@ class ExtGenOperand(GenOperand):
         assert isinstance(d, N32DisRefABC)
         label: str | None
         target: int | None = self.target(address, d)
-        if target is not None and (label := d.get_label(target)):
-            return label
+        if target is not None:
+            if label := d.get_label(target):
+                return label
         if label := d.get_ext_label(self.value):
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
@@ -753,8 +821,9 @@ class SBGenOperand(MemGenOperand):
         assert isinstance(d, N32DisRefABC)
         label: str | None
         target: int | None = self.target(address, d)
-        if target is not None and (label := d.get_label(target)):
-            return label
+        if target is not None:
+            if label := d.get_label(target):
+                return label
         if label := d.get_sb_label():
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
@@ -838,6 +907,10 @@ class IndexGenOperand(GenOperand):
         """Index scale."""
         self.operand: GenOperand = op
         """Base Operand."""
+        self._target: int | None = None
+        """Target address for operand."""
+        self._index_data: IndexData | None = None
+        """Index data for operand."""
 
     @override
     def __repr__(self) -> str:
@@ -875,6 +948,21 @@ class IndexGenOperand(GenOperand):
         self.operand.set_jump_target(is_jump_target=is_jump_target)
 
     @override
+    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+        """Return indirect target address of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: indirect target address
+        :rtype: int|None
+        """
+        if self._target is not None:
+            return self._target
+        return self.operand.target(address, d)
+
+    @override
     def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
@@ -887,15 +975,9 @@ class IndexGenOperand(GenOperand):
         """
         assert isinstance(d, N32DisRefABC)
         base_operand: str = self.operand.emit(address, d)
-        if not self.is_jump_target:
-            base: int | None = self.operand.target(address, d)
-            if base is not None:
-                index_data: IndexData | None = d.get_indexdata(base)
-                if index_data is not None:
-                    target: int = base + index_data.offset
-                    label: str | None = d.get_label(target)
-                    if label is not None:
-                        base_operand = f"{label}{offset_sign(-index_data.offset)}"
+        if self._target is not None and self._index_data is not None:
+            if label := d.get_label(self._target):
+                base_operand = f"{label}{offset_sign(-self._index_data.offset)}"
         return f"{base_operand}[R{self.value}:{self.scale}]"
 
     @override
@@ -908,27 +990,24 @@ class IndexGenOperand(GenOperand):
         :type d: DisRefABC
         """
         assert isinstance(d, N32DisRefABC)
+        base: int | None = self.operand.target(address, d)
+        if base is not None:
+            self._index_data = d.get_indexdata(base)
+            if self._index_data is not None:
+                self._target = base + self._index_data.offset
+                assert self._target is not None
+                d.add_note(self._target, f"IndexGen ref: 0x{address:04X}")
+                try:
+                    if self.is_jump_target and self.type == OperandType.OTHER:
+                        _ = make_case_data(d, self.size, self._target, address, self._index_data.size)
+                    elif self.type == OperandType.DATA:
+                        _ = make_gen_data(d, self.size, self._target, self._index_data.size)
+                except CfError as exc:
+                    d.add_note(address, str(exc))
+            else:
+                d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
         super().update_references(address, d)
-        operand_done: bool = False
-        if not self.is_jump_target:
-            base: int | None = self.operand.target(address, d)
-            if base is not None:
-                index_data: IndexData | None = d.get_indexdata(base)
-                if index_data is not None:
-                    target: int = base + index_data.offset
-                    if d.address_valid(target):
-                        d.add_note(target, f"IndexGen ref: 0x{address:04X}")
-                        d.add_reference(target, RefType.DATA, address)
-                        operand_done = True
-                        if self.type == OperandType.DATA:
-                            try:
-                                _ = make_gen_data(d, self.size, target, index_data.size)
-                            except CfError as exc:
-                                d.add_note(address, str(exc))
-                else:
-                    d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
-        if not operand_done:
-            self.operand.update_references(address, d)
+        # super call done after self._target update
 
 
 class CxpOpcode(JsrOpcode):
@@ -956,11 +1035,11 @@ class CxpOpcode(JsrOpcode):
         super().update_references(address, d)
         assert isinstance(d, N32DisRefABC)
         assert self.target_operand is not None
-        operand: Operand = self.operands[self.target_operand]
-        assert isinstance(operand, ExternalOperand)
-        sub: int | str | None = d.get_ext_address(operand.value)
+        o: Operand = self.operands[self.target_operand]
+        assert isinstance(o, ExternalOperand)
+        sub: int | str | None = d.get_ext_address(o.value)
         if sub is None:
-            sub = d.get_ext_label(operand.value)
+            sub = d.get_ext_label(o.value)
         self._next_pc: int | None = d.sub_callback(sub, address + self.length)
 
 
@@ -1021,9 +1100,9 @@ class SvcOpcode(StopOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        svc_cf: CfABC | int | None = d.get_cf(address + self.length)
-        assert isinstance(svc_cf, SvcNumCf)
-        return svc_cf.next_pc(address, d)
+        cf: CfABC | int | None = d.get_cf(address + self.length)
+        assert isinstance(cf, SvcNumCf)
+        return cf.next_pc(address, d)
 
 
 class CaseOpcode(JumpOpcode):
@@ -1057,6 +1136,50 @@ class CaseOpcode(JumpOpcode):
             if isinstance(o, ImmGenOperand):
                 return address + o.value
         return None
+
+    @override
+    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        if self.target_operand is not None:
+            o: Operand = self.operands[self.target_operand]
+            if isinstance(o, IndexGenOperand):
+                target: int | None = o.target_indirect(address, d)
+                if target is not None:
+                    cf: CfABC | int | None = d.get_cf(target)
+                    if isinstance(cf, CaseDataCf):
+                        return cf.next_pc(address, d)
+        return super().next_pc(address, d)
+
+
+class CheckOpcode(Opcode):
+    """CHECK Opcode class."""
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(address, d)
+        o: Operand = self.operands[1]
+        assert isinstance(o, GenOperand)
+        target: int | None = o.target(address, d)
+        if target is not None and d.address_valid(target):
+            try:
+                _ = make_gen_data(d, o.size, target, 2)
+            except CfError as exc:
+                d.add_note(address, str(exc))
 
 
 class SvcNumCf(CfABC):
@@ -1131,3 +1254,101 @@ class SvcNumCf(CfABC):
         _ = address
         _ = d
         return [self._next_pc]
+
+
+class CaseDataCf(DataCf):
+    """CaseData Cf class."""
+
+    def __init__(self, l: int, w: int, a: int) -> None:
+        """Initialise CaseDataCf.
+
+        :param l: length of data in bytes
+        :type l: int
+        :param w: width of data element in bytes
+        :type w: int
+        :param a: address of CASE opcode
+        :type a: int
+        """
+        super().__init__(l, w)
+        self.case_address: int = a
+        """Address of CASE Opcode."""
+        self.targets: list[int] = []
+        """Target addresses."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self._length},w={self.width})"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, CaseDataCf):
+            return NotImplemented
+        return (self.width, self._length) == (value.width, value._length)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.width, self._length))
+
+    @override
+    def emit(self, address: int, d: DisRefABC) -> list[str]:
+        """Get string lines for classification.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        msg: str
+        out: list[str] = []
+        directive: str | None = d.get_data_directive("data", self.width)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
+        case_label: str | None = d.get_label(self.case_address)
+        assert case_label is not None
+        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
+            label: str | None = d.get_label(self.targets[i])
+            assert label is not None
+            line: str = emit(directive, f"{label}-{case_label}")
+            if i == 0:
+                out.extend(d.format_line(address + i * self.width, line, b, cf=self))
+            else:
+                out.extend(d.format_line(address + i * self.width, line, b))
+        return out
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+        assert self.case_address is not None
+        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+            val: int = int.from_bytes(b, byteorder="little", signed=True)
+            target: int = val + self.case_address
+            self.targets.append(target)
+
+    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        _ = address
+        _ = d
+        out: list[int | None] = [None]
+        out.extend(self.targets)
+        return out

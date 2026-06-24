@@ -33,6 +33,7 @@ from .classification import (
     AbsGenOperand,
     CaseOpcode,
     CfgListOperand,
+    CheckOpcode,
     CxpdOpcode,
     CxpOpcode,
     ExternalOperand,
@@ -968,6 +969,7 @@ class N32Dis(Dis, N32DisRefABC):
                 inst = f"CHECK{s}"
                 operands = [RegOperand(op_reg), gen[0], gen[1]]
                 gen[0].set_type(OperandType.ADDRESS)
+                return CheckOpcode(self.offset, inst, operands)
             case 0x4:
                 inst = f"INDEX{s}"
                 operands = [RegOperand(op_reg), gen[0], gen[1]]

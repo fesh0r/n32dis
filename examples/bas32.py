@@ -5,11 +5,13 @@ from pathlib import Path
 from n32dis.dis import (
     Cmd2Args,
     Cmd3Args,
+    Cmd4Args,
     DisRefABC,
     N32Dis,
     make_byte,
     make_cstring,
     make_entry,
+    make_indexdata,
     make_label,
     make_nonentry,
     make_string,
@@ -75,6 +77,7 @@ o_string: list[Cmd3Args] = [
     (0x2E63, 1),
     (0x2E65, 1),
 ]
+o_indexdata: list[Cmd4Args] = []
 
 
 def brk_sub(address: int, d: DisRefABC) -> int | None:
@@ -120,6 +123,8 @@ def main() -> None:
         make_label(d, i)
     for i in o_string:
         _ = make_string(d, i)
+    for i in o_indexdata:
+        make_indexdata(d, i)
 
     out: str = d.dis()
     print(d.get_notes())
