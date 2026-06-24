@@ -5,6 +5,7 @@ from typing import NamedTuple, override
 from n32dis.dis.base import CfABC, DisDataABC, DisError, ProcessorType
 from n32dis.dis.callbacks import noreturn_sub, pstring_sub
 from n32dis.dis.classification import (
+    ByteCf,
     CfError,
     CondJumpOpcode,
     DoubleUninitCf,
@@ -18,8 +19,9 @@ from n32dis.dis.classification import (
     Operand,
     OperandType,
     StopOpcode,
+    WordCf,
 )
-from n32dis.dis.dis import Dis, UndError
+from n32dis.dis.dis import INSIDE_CF, Dis, UndError
 from n32dis.util import (
     is_printable,
     sign_extend4,
@@ -262,27 +264,35 @@ class N32Dis(Dis, N32DisRefABC):
         :return: Cf changed succesfully
         :rtype: bool
         """
-        if c.length == 4:
-            if isinstance(c, FloatUninitCf):
-                if isinstance(old_c, DoubleUninitCf) and old_c.length == 8:
-                    # split Uninit Double, this happens with F77 COMPLEX
+        if isinstance(c, FloatUninitCf) and c.length == 4:
+            if isinstance(old_c, DoubleUninitCf) and old_c.length == 8:
+                # split Uninit Double, this happens with F77 COMPLEX
+                self.set_cf(address, c)
+                self.set_cf(address + c.length, c)
+                msg = f"Split UNINIT Double: 0x{address:04X}"
+                raise CfError(msg)
+            if isinstance(old_c, DWordUninitCf) and old_c.length == 4:
+                # promote Uninit DWord to Float, this happens with F77 COMPLEX
+                self.set_cf(address, c)
+                msg = f"Promote UNINIT DWord to Float: 0x{address:04X}"
+                raise CfError(msg)
+        elif isinstance(c, DWordUninitCf) and c.length == 4:
+            if isinstance(old_c, FloatUninitCf) and old_c.length == 4:
+                # ignore trying to set Uninit Float to Uninit DWord
+                return True
+        elif isinstance(c, DWordCf) and c.length == 4:
+            if isinstance(old_c, DWordRelocCf) and old_c.length == 4:
+                # ignore trying to set Reloc DWord to DWord
+                return True
+        elif isinstance(c, (ByteCf, WordCf, DWordCf)) and type(c) is type(old_c):
+            if c.length > old_c.length:
+                if not self.has_cf(address + old_c.length, c.length - old_c.length):
+                    # extend array if extra bytes not in use
                     self.set_cf(address, c)
-                    self.set_cf(address + c.length, c)
-                    msg = f"Split UNINIT Double: 0x{address:04X}"
+                    for i in range(1, c.length):
+                        self.set_cf(address + i, INSIDE_CF)
+                    msg = f"Extend array: 0x{address:04X} {old_c} {c}"
                     raise CfError(msg)
-                if isinstance(old_c, DWordUninitCf) and old_c.length == 4:
-                    # promote Uninit DWord to Float, this happens with F77 COMPLEX
-                    self.set_cf(address, c)
-                    msg = f"Promote UNINIT DWord to Float: 0x{address:04X}"
-                    raise CfError(msg)
-            elif isinstance(c, DWordUninitCf):
-                if isinstance(old_c, FloatUninitCf) and old_c.length == 4:
-                    # ignore trying to set Uninit Float to Uninit DWord
-                    return True
-            elif isinstance(c, DWordCf):
-                if isinstance(old_c, DWordRelocCf) and old_c.length == 4:
-                    # ignore trying to set Reloc DWord to DWord
-                    return True
         return False
 
     @override
