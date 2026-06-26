@@ -160,7 +160,7 @@ class Opcode(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length},i={self.inst!r},op={self.operands!r})"
+        return f"{cn(self)}(l={self.length},i={self.inst!r},op={self.operands!r})"
 
     @override
     def __str__(self) -> str:
@@ -173,11 +173,11 @@ class Opcode(CfABC):
             return NotImplemented
         if not isinstance(value, Opcode):
             return NotImplemented
-        return (self.inst, tuple(self.operands), self._length) == (value.inst, tuple(value.operands), value._length)
+        return (self.inst, tuple(self.operands), self.length) == (value.inst, tuple(value.operands), value.length)
 
     @override
     def __hash__(self) -> int:
-        return hash((type(self), self.inst, tuple(self.operands), self._length))
+        return hash((type(self), self.inst, tuple(self.operands), self.length))
 
     @property
     @override
@@ -285,7 +285,7 @@ class JumpOpcode(Opcode):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length},i={self.inst!r},op={self.operands!r},t={self.target_operand!r})"
+        return f"{cn(self)}(l={self.length},i={self.inst!r},op={self.operands!r},t={self.target_operand!r})"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -293,16 +293,21 @@ class JumpOpcode(Opcode):
             return NotImplemented
         if not isinstance(value, JumpOpcode):
             return NotImplemented
-        return (self.inst, tuple(self.operands), self.target_operand, self._length) == (
+        return (
+            self.inst,
+            tuple(self.operands),
+            self.target_operand,
+            self.length,
+        ) == (
             value.inst,
             tuple(value.operands),
             value.target_operand,
-            value._length,
+            value.length,
         )
 
     @override
     def __hash__(self) -> int:
-        return hash((type(self), self.inst, tuple(self.operands), self.target_operand, self._length))
+        return hash((type(self), self.inst, tuple(self.operands), self.target_operand, self.length))
 
     @property
     @override
@@ -453,7 +458,7 @@ class DataCf(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length},w={self.width})"
+        return f"{cn(self)}(l={self.length},w={self.width})"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -461,11 +466,11 @@ class DataCf(CfABC):
             return NotImplemented
         if not isinstance(value, DataCf):
             return NotImplemented
-        return (self.width, self._length) == (value.width, value._length)
+        return (self.width, self.length) == (value.width, value.length)
 
     @override
     def __hash__(self) -> int:
-        return hash((type(self), self.width, self._length))
+        return hash((type(self), self.width, self.length))
 
     @property
     @override
@@ -517,7 +522,7 @@ class ByteCf(DataCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class WordCf(DataCf):
@@ -533,7 +538,7 @@ class WordCf(DataCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class DWordCf(DataCf):
@@ -549,7 +554,7 @@ class DWordCf(DataCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class BaseFloatCf(DataCf):
@@ -595,7 +600,7 @@ class FloatCf(BaseFloatCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class DoubleCf(BaseFloatCf):
@@ -611,7 +616,7 @@ class DoubleCf(BaseFloatCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class StringCf(CfABC):
@@ -632,7 +637,7 @@ class StringCf(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -640,11 +645,11 @@ class StringCf(CfABC):
             return NotImplemented
         if not isinstance(value, StringCf):
             return NotImplemented
-        return self._length == value._length
+        return self.length == value.length
 
     @override
     def __hash__(self) -> int:
-        return hash((type(self), self._length))
+        return hash((type(self), self.length))
 
     @property
     @override
@@ -760,7 +765,7 @@ class ByteUninitCf(UninitCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class WordUninitCf(UninitCf):
@@ -776,7 +781,7 @@ class WordUninitCf(UninitCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class DWordUninitCf(UninitCf):
@@ -792,7 +797,7 @@ class DWordUninitCf(UninitCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class FloatUninitCf(DWordUninitCf):
@@ -808,7 +813,7 @@ class FloatUninitCf(DWordUninitCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class DoubleUninitCf(DWordUninitCf):
@@ -824,7 +829,7 @@ class DoubleUninitCf(DWordUninitCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
 
 class SkipCf(CfABC):
@@ -841,7 +846,7 @@ class SkipCf(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length})"
+        return f"{cn(self)}(l={self.length})"
 
     @property
     @override
@@ -892,7 +897,7 @@ class AlignCf(CfABC):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length},w={self.width})"
+        return f"{cn(self)}(l={self.length},w={self.width})"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -900,11 +905,11 @@ class AlignCf(CfABC):
             return NotImplemented
         if not isinstance(value, AlignCf):
             return NotImplemented
-        return (self.width, self._length) == (value.width, value._length)
+        return (self.width, self.length) == (value.width, value.length)
 
     @override
     def __hash__(self) -> int:
-        return hash((type(self), self.width, self._length))
+        return hash((type(self), self.width, self.length))
 
     @property
     @override
@@ -949,7 +954,7 @@ class AlignCf(CfABC):
         """
         msg: str
         super().update_references(address, d)
-        end_address: int = address + self._length
+        end_address: int = address + self.length
         if end_address % self.width != 0:
             msg = f"Invalid alignment end: 0x{end_address:04X} % {self.width}"
             raise DisError(msg)

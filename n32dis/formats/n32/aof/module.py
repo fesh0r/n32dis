@@ -170,7 +170,7 @@ class Module(N32DisDataABC):
         while t := stream.peek(1):
             c = Cmd(t[0])
             assert c is not None
-            self.commands.append(Module._cmd_map[c].read(stream))
+            self.commands.append(self._cmd_map[c].read(stream))
             if c in {Cmd.MODULE_END, Cmd.FILE_END}:
                 break
         self.parse()

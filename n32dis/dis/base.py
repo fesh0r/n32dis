@@ -131,7 +131,7 @@ class RefType(enum.Enum):
 
 
 class DisRefABC(ABC):
-    """Disasembler reference interface class."""
+    """Disassembler reference interface class."""
 
     @abstractmethod
     def get_data_directive(self, data_type: str, width: int) -> str | None:
@@ -248,7 +248,7 @@ class DisRefABC(ABC):
 
     @abstractmethod
     def is_all_init(self, address: int, count: int) -> bool:
-        """Check if all addresses in range are init or noninit.
+        """Check if all addresses in range are init or uninit.
 
         Will raise CfError if mixed.
         :param address: start address

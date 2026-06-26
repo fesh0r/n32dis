@@ -1,8 +1,7 @@
 """General utility functions."""
 
-from collections import defaultdict
 from struct import Struct
-from typing import Callable, TypeVar, cast, override
+from typing import cast
 
 _FLT_s: Struct = Struct("<f")
 _DBL_s: Struct = Struct("<d")

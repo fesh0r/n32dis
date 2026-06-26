@@ -345,7 +345,7 @@ class N32Dis(Dis, N32DisRefABC):
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:
-        """Disassemble single instuction at given address.
+        """Disassemble single instruction at given address.
 
         :param pc: address to disassemble
         :type pc: int

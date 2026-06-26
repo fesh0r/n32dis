@@ -1277,7 +1277,7 @@ class CaseDataCf(DataCf):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(l={self._length},w={self.width})"
+        return f"{cn(self)}(l={self.length},w={self.width})"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -1285,11 +1285,11 @@ class CaseDataCf(DataCf):
             return NotImplemented
         if not isinstance(value, CaseDataCf):
             return NotImplemented
-        return (self.width, self._length) == (value.width, value._length)
+        return (self.width, self.length) == (value.width, value.length)
 
     @override
     def __hash__(self) -> int:
-        return hash((type(self), self.width, self._length))
+        return hash((type(self), self.width, self.length))
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:

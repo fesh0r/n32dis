@@ -212,8 +212,8 @@ class ModuleHeaderCmd(BaseCmd):
             bytes_written += stream.write_udisp(self.language)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -318,8 +318,8 @@ class AreaCmd(BaseCmd):
         bytes_written += stream.write_pstr(self.name)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -385,8 +385,8 @@ class SymbolCmd(BaseCmd):
             bytes_written += stream.write_vdata(self.type_info)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -425,8 +425,8 @@ class PosCmd(BaseCmd):
         bytes_written += stream.write_udisp(self.offset)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -455,8 +455,8 @@ class StoreCmd(BaseCmd):
         bytes_written += stream.write_vdata(self.data)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -487,8 +487,8 @@ class RepeatStoreCmd(BaseCmd):
         bytes_written += stream.write_vdata(self.data)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -573,8 +573,8 @@ class LinkCmd(BaseCmd):
             bytes_written += stream.write_pstr(self.symbol)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -626,8 +626,8 @@ class CheckCmd(BaseCmd):
         bytes_written += stream.write_vdata(self.type_info)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -711,8 +711,8 @@ class RelocCmd(BaseCmd):
             bytes_written += stream.write_pstr(self.symbol)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -759,8 +759,8 @@ class RepeatNopCmd(BaseCmd):
         bytes_written += stream.write_vdata(self.data)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -788,8 +788,8 @@ class CommentCmd(BaseCmd):
         bytes_written += stream.write_pdata(self.data)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -861,8 +861,8 @@ class SBCmd(BaseCmd):
             bytes_written += stream.write_pstr(self.symbol)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -899,8 +899,8 @@ class EntryCmd(BaseCmd):
         bytes_written += stream.write_udisp(self.offset)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -928,8 +928,8 @@ class HandlerCmd(BaseCmd):
         bytes_written += stream.write_udisp(self.offset)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command
@@ -957,8 +957,8 @@ class TypeDictCmd(BaseCmd):
         bytes_written += stream.write_vdata(self.data)
         return bytes_written
 
-    @override
     @classmethod
+    @override
     def read(cls, stream: BinaryStream) -> Self:
         t: int = stream.read_uint8()
         assert t == cls.command

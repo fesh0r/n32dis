@@ -53,7 +53,7 @@ class IndexData(NamedTuple):
 
 
 class N32DisRefABC(DisRefABC, ABC):
-    """N32 Disasembler reference interface class."""
+    """N32 Disassembler reference interface class."""
 
     @abstractmethod
     def add_indexdata(self, address: int, size: int, offset: int) -> None:
