@@ -8,6 +8,7 @@ from n32dis.dis import (
     Cmd4Args,
     DisRefABC,
     N32Dis,
+    make_abs_constant,
     make_align,
     make_byte,
     make_dword,
@@ -88,6 +89,16 @@ o_entries: list[Cmd2Args] = [
 ]
 o_nonentries: list[int] = []
 o_label: list[Cmd2Args] = []
+o_abs: list[Cmd2Args] = [
+    (0xFFFFFFF0, "TUBE_R1S"),
+    (0xFFFFFFF2, "TUBE_R1D"),
+    (0xFFFFFFF4, "TUBE_R2S"),
+    (0xFFFFFFF6, "TUBE_R2D"),
+    (0xFFFFFFF8, "TUBE_R3S"),
+    (0xFFFFFFFA, "TUBE_R3D"),
+    (0xFFFFFFFC, "TUBE_R4S"),
+    (0xFFFFFFFE, "TUBE_R4D"),
+]
 o_byte: list[Cmd3Args] = [
     (0xF00070, 8),
     (0xF0095D, 42),
@@ -184,6 +195,8 @@ def main() -> None:
         make_nonentry(d, i)
     for i in o_label:
         make_label(d, i)
+    for i in o_abs:
+        make_abs_constant(d, i)
     for i in o_byte:
         _ = make_byte(d, i)
     for i in o_word:
