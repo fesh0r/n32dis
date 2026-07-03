@@ -66,6 +66,8 @@ class ABSFile(N32DisDataABC):
         """Dict of constants in module, keyed by name."""
         self.offset_constants: dict[int, set[int]] = defaultdict(set)
         """Dict of offset constants keyed by address."""
+        self._abs_address: dict[int, list[str]] = defaultdict(list)
+        """Dict of absolute address constants, keyed by address, used for lookup."""
 
     @property
     @override
@@ -147,9 +149,11 @@ class ABSFile(N32DisDataABC):
         """
         if name is None:
             name = f"const{offset_label(value, include_zero=True)}"
-        if name not in self.constants:
-            d.add_name(name)
-            self.constants[name] = str(value)
+        v: str = str(value)
+        if name in self.constants and self.constants[name] == v:
+            return name
+        d.add_name(name)
+        self.constants[name] = v
         return name
 
     @override
@@ -164,6 +168,43 @@ class ABSFile(N32DisDataABC):
         _ = self.data_offset(address)
         _ = self.data_offset(address + offset)
         self.offset_constants[address].add(offset)
+
+    @override
+    def make_abs_constant(self, d: DisRefABC, address: int, *, name: str | None = None) -> str:
+        """Make an absolute address constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param address: constant address
+        :type address: int
+        :param name: constant name or None to generate name
+        :type name: str, optional
+        :return: new constant
+        :rtype: str
+        """
+        if name is None:
+            name = f"abs_{address:04X}"
+        v: str = f":{address:04X}"
+        if name in self.constants and self.constants[name] == v:
+            return name
+        d.add_name(name)
+        self.constants[name] = v
+        self._abs_address[address].append(name)
+        return name
+
+    @override
+    def get_abs_constant(self, address: int) -> str | None:
+        """Get absolute address constant for given address.
+
+        :param address: address
+        :type address: int
+        :return: constant for address
+        :rtype: str|None
+        """
+        if address in self._abs_address:
+            if len(self._abs_address[address]):
+                return self._abs_address[address][0]
+        return None
 
     @override
     def data_offset(self, address: int) -> int:

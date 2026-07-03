@@ -558,6 +558,36 @@ class ValueConstant(BaseConstant):
         return d.format_header(line, self)
 
 
+class AbsoluteConstant(BaseConstant):
+    """AbsoluteConstant class."""
+
+    @property
+    @override
+    def label(self) -> str | None:
+        """Get label for Constant.
+
+        :return: label
+        :rtype: str|None
+        """
+        if self._label:
+            return self._label
+        return f"abs_{self.offset:04X}"
+
+    @override
+    def emit(self, d: DisRefABC) -> str:
+        """Emit string for constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: constant line
+        :rtype: str
+        """
+        label: str | None = self.label
+        assert label is not None
+        line: str = emit("EQU", f":{self.offset:04X}", label)
+        return d.format_header(line, self)
+
+
 class OffsetConstant(BaseConstant):
     """OffsetConstant class."""
 

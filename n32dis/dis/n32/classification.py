@@ -167,6 +167,7 @@ class PCDispOperand(Operand):
         """
         target: int | None = self.target(address, d)
         assert target is not None
+        label: str | None
         if label := d.get_label(target):
             return label
         return f":{target:X}"
@@ -613,7 +614,8 @@ class AbsGenOperand(GenOperand):
         """
         _ = address
         _ = d
-        return self.value
+        v: int = to_unsigned(self.value, 4)
+        return v
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -626,11 +628,14 @@ class AbsGenOperand(GenOperand):
         :return: string representation of operand
         :rtype: str
         """
+        target: int | None = self.target(address, d)
+        assert target is not None
+        label: str | None
         if self.is_jump_target:
-            target: int | None = self.target(address, d)
-            assert target is not None
             if label := d.get_label(target):
                 return f"@{label}"
+        elif label := d.get_abs_constant(target):
+            return f"@{label}"
         return str(self)
 
 
@@ -878,6 +883,7 @@ class PCGenOperand(MemGenOperand):
         """
         target: int | None = self.target(address, d)
         assert target is not None
+        label: str | None
         if label := d.get_label(target):
             return label
         return f":{target:X}"
@@ -976,6 +982,7 @@ class IndexGenOperand(GenOperand):
         assert isinstance(d, N32DisRefABC)
         base_operand: str = self.operand.emit(address, d)
         if self._target is not None and self._index_data is not None:
+            label: str | None
             if label := d.get_label(self._target):
                 base_operand = f"{label}{offset_sign(-self._index_data.offset)}"
         return f"{base_operand}[R{self.value}:{self.scale}]"
