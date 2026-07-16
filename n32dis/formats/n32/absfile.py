@@ -279,11 +279,15 @@ class ABSFile(N32DisDataABC):
         return MemTypeFlag.INIT | MemTypeFlag.CODE
 
     @override
-    def get_ext_address(self, ext_no: int, offset: int = 0) -> int | None:
+    def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
         :param ext_no: ext_no
         :type ext_no: int
+        :param address: source address
+        :type address: int
+        :param d: disassembler reference
+        :type d: DisRefABC
         :param offset: ext_no offset
         :type offset: int, optional
         :return: address
@@ -292,11 +296,13 @@ class ABSFile(N32DisDataABC):
         return None
 
     @override
-    def get_ext_label(self, ext_no: int, d: DisRefABC) -> str | None:
+    def get_ext_label(self, ext_no: int, address: int, d: DisRefABC) -> str | None:
         """Get label for given ext_no.
 
         :param ext_no: ext_no
         :type ext_no: int
+        :param address: source address
+        :type address: int
         :param d: disassembler reference
         :type d: DisRefABC
         :return: label
@@ -305,20 +311,26 @@ class ABSFile(N32DisDataABC):
         return None
 
     @override
-    def get_sb_address(self, offset: int) -> int | None:
+    def get_sb_address(self, offset: int, address: int, d: DisRefABC) -> int | None:
         """Get address for given SB offset.
 
         :param offset: SB offset
         :type offset: int
+        :param address: source address
+        :type address: int
+        :param d: disassembler reference
+        :type d: DisRefABC
         :return: address
         :rtype: int|None
         """
         return None
 
     @override
-    def get_sb_label(self, d: DisRefABC) -> str | None:
+    def get_sb_label(self, address: int, d: DisRefABC) -> str | None:
         """Get label for SB.
 
+        :param address: source address
+        :type address: int
         :param d: disassembler reference
         :type d: DisRefABC
         :return: label

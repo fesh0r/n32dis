@@ -296,52 +296,60 @@ class N32Dis(Dis, N32DisRefABC):
         return False
 
     @override
-    def get_ext_address(self, ext_no: int, offset: int = 0) -> int | None:
+    def get_ext_address(self, ext_no: int, address: int, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
         :param ext_no: ext_no
         :type ext_no: int
+        :param address: source address
+        :type address: int
         :param offset: ext_no offset
         :type offset: int, optional
         :return: address
         :rtype: int|None
         """
         assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_ext_address(ext_no, offset)
+        return self.dc.get_ext_address(ext_no, address, self, offset)
 
     @override
-    def get_ext_label(self, ext_no: int) -> str | None:
+    def get_ext_label(self, ext_no: int, address: int) -> str | None:
         """Get label for given ext_no.
 
         :param ext_no: ext_no
         :type ext_no: int
+        :param address: source address
+        :type address: int
         :return: label
         :rtype: str|None
         """
         assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_ext_label(ext_no, self)
+        return self.dc.get_ext_label(ext_no, address, self)
 
     @override
-    def get_sb_address(self, offset: int) -> int | None:
+    def get_sb_address(self, offset: int, address: int) -> int | None:
         """Get address for given SB offset.
 
         :param offset: SB offset
         :type offset: int
+        :param address: source address
+        :type address: int
         :return: address
         :rtype: int|None
         """
         assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_sb_address(offset)
+        return self.dc.get_sb_address(offset, address, self)
 
     @override
-    def get_sb_label(self) -> str | None:
+    def get_sb_label(self, address: int) -> str | None:
         """Get label for SB.
 
+        :param address: source address
+        :type address: int
         :return: label
         :rtype: str|None
         """
         assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_sb_label(self)
+        return self.dc.get_sb_label(address, self)
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:

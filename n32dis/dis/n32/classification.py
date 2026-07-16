@@ -114,7 +114,7 @@ class ExternalOperand(Operand):
         :rtype: int|None
         """
         assert isinstance(d, N32DisRefABC)
-        return d.get_ext_address(self.value)
+        return d.get_ext_address(self.value, address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -129,7 +129,7 @@ class ExternalOperand(Operand):
         """
         assert isinstance(d, N32DisRefABC)
         label: str | None
-        if label := d.get_ext_label(self.value):
+        if label := d.get_ext_label(self.value, address):
             return label
         return str(self)
 
@@ -539,7 +539,7 @@ class SBRelGenOperand(MemRelGenOperand):
         :rtype: int|None
         """
         assert isinstance(d, N32DisRefABC)
-        return d.get_sb_address(self.offset1)
+        return d.get_sb_address(self.offset1, address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -558,7 +558,7 @@ class SBRelGenOperand(MemRelGenOperand):
         if target is not None:
             if label := d.get_label(target):
                 return f"{self.offset2}({label})"
-        if label := d.get_sb_label():
+        if label := d.get_sb_label(address):
             return f"{self.offset2}({label}{_short_off_sign(self.offset1)})"
         return str(self)
 
@@ -689,7 +689,7 @@ class ExtGenOperand(GenOperand):
         :rtype: int|None
         """
         assert isinstance(d, N32DisRefABC)
-        return d.get_ext_address(self.value, self.offset)
+        return d.get_ext_address(self.value, address, self.offset)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -708,7 +708,7 @@ class ExtGenOperand(GenOperand):
         if target is not None:
             if label := d.get_label(target):
                 return label
-        if label := d.get_ext_label(self.value):
+        if label := d.get_ext_label(self.value, address):
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
 
@@ -810,7 +810,7 @@ class SBGenOperand(MemGenOperand):
         :rtype: int|None
         """
         assert isinstance(d, N32DisRefABC)
-        return d.get_sb_address(self.offset)
+        return d.get_sb_address(self.offset, address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -829,7 +829,7 @@ class SBGenOperand(MemGenOperand):
         if target is not None:
             if label := d.get_label(target):
                 return label
-        if label := d.get_sb_label():
+        if label := d.get_sb_label(address):
             return f"{label}{_short_off_sign(self.offset)}"
         return str(self)
 
@@ -1044,9 +1044,9 @@ class CxpOpcode(JsrOpcode):
         assert self.target_operand is not None
         o: Operand = self.operands[self.target_operand]
         assert isinstance(o, ExternalOperand)
-        sub: int | str | None = d.get_ext_address(o.value)
+        sub: int | str | None = d.get_ext_address(o.value, address)
         if sub is None:
-            sub = d.get_ext_label(o.value)
+            sub = d.get_ext_label(o.value, address)
         self._next_pc: int | None = d.sub_callback(sub, address + self.length)
 
 
