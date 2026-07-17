@@ -207,10 +207,16 @@ class N32Dis(Dis, N32DisRefABC):
         return: formatted string
         :rtype: str
         """
-        quote: str = "'"
+        quote: str
+        is_cstring: bool = False
         if is_pstring:
             quote = '"'
             b = b[1:]
+        else:
+            quote = "'"
+            if b[-1] == 0:
+                b = b[:-1]
+                is_cstring = True
         out: list[str] = [quote]
         c: int
         for c in b:
@@ -221,10 +227,12 @@ class N32Dis(Dis, N32DisRefABC):
                 elif cc == "*":
                     out.append("**")
                 else:
-                    out.append(chr(c))
+                    out.append(cc)
             else:
                 out.append(f"*{c:02X}")
         out.append(quote)
+        if is_cstring:
+            out.append(", 0")
         return "".join(out)
 
     @override
