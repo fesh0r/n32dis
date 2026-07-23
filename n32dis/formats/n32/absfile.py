@@ -17,7 +17,13 @@ class ABSFile(N32DisDataABC):
     """Absolute/plain binary file class."""
 
     def __init__(
-        self, base: int, entry: int, *, data: bytes | None = None, file_path: Path | str | None = None
+        self,
+        base: int,
+        entry: int,
+        *,
+        data: bytes | None = None,
+        file_path: Path | str | None = None,
+        extra_size: int = 0,
     ) -> None:
         """Initialise ABSFile, providing initial data or file to read from.
 
@@ -31,6 +37,8 @@ class ABSFile(N32DisDataABC):
         :type data: bytes, optional
         :param file_path: filename to read data from
         :type file_path: Path | str, optional
+        :param extra_size: extra trailing bytes
+        :type extra_size: int, optional
         """
         msg: str
         if data is not None and file_path is not None:
@@ -52,6 +60,10 @@ class ABSFile(N32DisDataABC):
         if entry - base < 0 or entry - base >= len(data):
             msg = f"Invalid entry point: {entry}"
             raise ABSError(msg)
+        self.orig_size: int = len(data)
+        """Size of provided data."""
+        if extra_size > 0:
+            data += bytes(extra_size)
         self.data: bytes = data
         """Data bytes."""
         self._base: int = base
@@ -275,7 +287,9 @@ class ABSFile(N32DisDataABC):
         :return: memory type
         :rtype: MemTypeFlag
         """
-        _ = self.data_offset(address)
+        offset: int = self.data_offset(address)
+        if offset >= self.orig_size:
+            return MemTypeFlag(0)
         return MemTypeFlag.INIT | MemTypeFlag.CODE
 
     @override
