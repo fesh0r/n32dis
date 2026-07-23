@@ -1050,3 +1050,149 @@ class DWordRelocCf(RelocCf):
     @override
     def __repr__(self) -> str:
         return f"{cn(self)}(r={self.reloc!r})"
+
+
+class OffsetDataCf(DataCf):
+    """OffsetData Cf class."""
+
+    def __init__(self, l: int, w: int, a: int) -> None:
+        """Initialise OffsetDataCf.
+
+        :param l: length of data in bytes
+        :type l: int
+        :param w: width of data element in bytes
+        :type w: int
+        :param a: base address
+        :type a: int
+        """
+        super().__init__(l, w)
+        self.base: int = a
+        """Base address."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self.length},w={self.width})"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, OffsetDataCf):
+            return NotImplemented
+        return (self.width, self.length) == (value.width, value.length)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.width, self.length))
+
+    @override
+    def emit(self, address: int, d: DisRefABC) -> list[str]:
+        """Get string lines for classification.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        msg: str
+        out: list[str] = []
+        directive: str | None = d.get_data_directive("data", self.width)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
+        base_label: str | None = d.get_label(self.base)
+        assert base_label is not None
+        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
+            val: int = int.from_bytes(b, byteorder="little", signed=True)
+            target: int = val + self.base
+            label: str | None = d.get_label(target)
+            assert label is not None
+            line: str = emit(directive, f"{label}-{base_label}")
+            if i == 0:
+                out.extend(d.format_line(address + i * self.width, line, b, cf=self))
+            else:
+                out.extend(d.format_line(address + i * self.width, line, b))
+        return out
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+        assert self.base is not None
+        d.add_reference(self.base, RefType.DATA, address)
+        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+            val: int = int.from_bytes(b, byteorder="little", signed=True)
+            target: int = val + self.base
+            d.add_reference(target, RefType.DATA, address)
+
+
+class AddressCf(DataCf):
+    """Address Cf class."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self.length},w={self.width})"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, AddressCf):
+            return NotImplemented
+        return (self.width, self.length) == (value.width, value.length)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.width, self.length))
+
+    @override
+    def emit(self, address: int, d: DisRefABC) -> list[str]:
+        """Get string lines for classification.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        msg: str
+        out: list[str] = []
+        directive: str | None = d.get_data_directive("data", self.width)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
+        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
+            target: int = int.from_bytes(b, byteorder="little", signed=True)
+            label: str | None = d.get_label(target)
+            assert label is not None
+            line: str = emit(directive, label)
+            if i == 0:
+                out.extend(d.format_line(address + i * self.width, line, b, cf=self))
+            else:
+                out.extend(d.format_line(address + i * self.width, line, b))
+        return out
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+            target: int = int.from_bytes(b, byteorder="little", signed=True)
+            d.add_reference(target, RefType.DATA, address)

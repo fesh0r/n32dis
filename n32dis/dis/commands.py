@@ -4,6 +4,7 @@ from n32dis.util import round_up
 
 from .base import DisRefABC, RefType, RelocABC
 from .classification import (
+    AddressCf,
     AlignCf,
     ByteCf,
     ByteUninitCf,
@@ -15,6 +16,7 @@ from .classification import (
     DWordUninitCf,
     FloatCf,
     FloatUninitCf,
+    OffsetDataCf,
     PStringCf,
     SkipCf,
     StringCf,
@@ -446,4 +448,58 @@ def make_reloc(d: DisRefABC, address: int, reloc: RelocABC, name: str | None = N
     if name is not None:
         d.add_label(address, name)
     d.add_cf(address, DWordRelocCf(reloc))
+    return length
+
+
+def make_offset_data(d: DisRefABC, width: int, address: int, base: int, count: int = 1) -> int:
+    """Make an offset data classification.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param width: data width
+    :type width: int
+    :param address: target address
+    :type address: int
+    :param base: base address
+    :type base: int
+    :param count: count
+    :type count: int, optional
+    :return: length of classification
+    :rtype: int
+    """
+    msg: str
+    if width not in {1, 2, 4}:
+        msg = f"Invalid width: {width!r}"
+        raise CfError(msg)
+    length: int = count * width
+    if not d.is_all_init(address, length):
+        msg = f"offset data has UNINIT: 0x{address:04X}"
+        raise CfError(msg)
+    d.add_cf(address, OffsetDataCf(length, width, base))
+    return length
+
+
+def make_address(d: DisRefABC, width: int, address: int, count: int = 1) -> int:
+    """Make an address classification.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param width: data width
+    :type width: int
+    :param address: target address
+    :type address: int
+    :param count: count
+    :type count: int, optional
+    :return: length of classification
+    :rtype: int
+    """
+    msg: str
+    if width not in {1, 2, 4}:
+        msg = f"Invalid width: {width!r}"
+        raise CfError(msg)
+    length: int = count * width
+    if not d.is_all_init(address, length):
+        msg = f"address has UNINIT: 0x{address:04X}"
+        raise CfError(msg)
+    d.add_cf(address, AddressCf(length, width))
     return length

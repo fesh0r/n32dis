@@ -5,6 +5,7 @@ from typing import NamedTuple, override
 from n32dis.dis.base import CfABC, DisDataABC, DisError, ProcessorType
 from n32dis.dis.callbacks import noreturn_sub, pstring_sub
 from n32dis.dis.classification import (
+    AddressCf,
     ByteCf,
     CfError,
     CondJumpOpcode,
@@ -15,6 +16,7 @@ from n32dis.dis.classification import (
     FloatUninitCf,
     JsrOpcode,
     JumpOpcode,
+    OffsetDataCf,
     Opcode,
     Operand,
     OperandType,
@@ -284,13 +286,13 @@ class N32Dis(Dis, N32DisRefABC):
                 self.set_cf(address, c)
                 msg = f"Promote UNINIT DWord to Float: 0x{address:04X}"
                 raise CfError(msg)
-        elif isinstance(c, DWordUninitCf) and c.length == 4:
-            if isinstance(old_c, FloatUninitCf) and old_c.length == 4:
-                # ignore trying to set Uninit Float to Uninit DWord
+        elif isinstance(c, (ByteCf, WordCf, DWordCf)) and isinstance(old_c, OffsetDataCf):
+            if c.width == old_c.width and c.length == old_c.length:
+                # ignore trying to change offset_data to same size data
                 return True
-        elif isinstance(c, DWordCf) and c.length == 4:
-            if isinstance(old_c, DWordRelocCf) and old_c.length == 4:
-                # ignore trying to set Reloc DWord to DWord
+        elif isinstance(c, (ByteCf, WordCf, DWordCf)) and isinstance(old_c, AddressCf):
+            if c.width == old_c.width and c.length == old_c.length:
+                # ignore trying to change address to same size data
                 return True
         elif isinstance(c, (ByteCf, WordCf, DWordCf)) and type(c) is type(old_c):
             if c.length > old_c.length:
@@ -301,6 +303,14 @@ class N32Dis(Dis, N32DisRefABC):
                         self.set_cf(address + i, INSIDE_CF)
                     msg = f"Extend array: 0x{address:04X} {old_c} {c}"
                     raise CfError(msg)
+        elif isinstance(c, DWordUninitCf) and c.length == 4:
+            if isinstance(old_c, FloatUninitCf) and old_c.length == 4:
+                # ignore trying to set Uninit Float to Uninit DWord
+                return True
+        elif isinstance(c, DWordCf) and c.length == 4:
+            if isinstance(old_c, DWordRelocCf) and old_c.length == 4:
+                # ignore trying to set Reloc DWord to DWord
+                return True
         return False
 
     @override
