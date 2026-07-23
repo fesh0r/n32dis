@@ -18,7 +18,6 @@ from n32dis.dis import (
     make_pstring,
     make_string,
     make_word,
-    noreturn_pstring_sub,
     noreturn_sub,
 )
 from n32dis.formats.n32 import ABSFile
