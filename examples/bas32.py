@@ -42,7 +42,14 @@ o_nonentries: list[int] = [
     0x4743,
     0x511B,
 ]
-o_label: list[Cmd2Args] = []
+o_label: list[Cmd2Args] = [
+    (0x0808, "CONTROL"),
+    (0x038C, "INTEXT"),
+    (0x16B2, "CALCINTEXT"),
+    (0x1EB9, "TRANSSUB"),
+    (0x1FE2, "DELBLOCK"),
+    (0x1FFD, "DELBLOCK10"),
+]
 o_abs: list[Cmd2Args] = []
 o_byte: list[Cmd3Args] = []
 o_word: list[Cmd3Args] = []
@@ -317,7 +324,7 @@ def main() -> None:
     out_file: Path = out_dir / (in_file.replace(".", "_") + ".asm")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    m: ABSFile = ABSFile(base, entry, file_path=root_dir / in_file)
+    m: ABSFile = ABSFile(base, entry, file_path=root_dir / in_file, extra_size=0x4C0)
 
     d: N32Dis = N32Dis(m)
     # d.debug = True
