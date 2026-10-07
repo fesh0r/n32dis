@@ -67,7 +67,6 @@ class Module(N32DisDataABC):
     """Class implementing single :class:`Module` of aof file."""
 
     # build mapping of command byte to class
-    # noinspection PyClassVar
     _cmd_map: ClassVar[dict[Cmd, type[BaseCmd]]] = {c.command: c for c in BaseCmd.__subclasses__()}
 
     def __init__(self) -> None:

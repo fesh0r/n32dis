@@ -948,8 +948,6 @@ class Dis(DisRefABC):
     def make_abs_constant(self, address: int, *, name: str | None = None) -> str:
         """Make an absolute address constant.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :param address: address
         :type address: int
         :param name: constant name or None to generate name

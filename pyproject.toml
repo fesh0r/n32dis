@@ -36,6 +36,7 @@ ignore = [
     "T201",
     "E741",
     "SIM102",
+    "CPY001",
 ]
 
 [tool.ruff.lint.pydocstyle]
