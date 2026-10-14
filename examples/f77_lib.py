@@ -158,7 +158,7 @@ def main() -> None:
             d: N32Dis = N32Dis(mod)
             # d.include_hexdump = False
             # d.dump_cf = False
-            # d.debug = True
+            # d.include_notes = False
 
             for i in o_entries.get(mod.name, []):
                 make_entry(d, i)

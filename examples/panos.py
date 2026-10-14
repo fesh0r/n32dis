@@ -77,7 +77,7 @@ def main() -> None:
     m: ABSFile = ABSFile(base, entry, file_path=root_dir / in_file)
 
     d: N32Dis = N32Dis(m)
-    # d.debug = True
+    # d.include_notes = False
     # d.dump_cf = False
     # d.include_hexdump = False
 

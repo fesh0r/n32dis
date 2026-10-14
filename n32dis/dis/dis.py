@@ -69,6 +69,8 @@ class Dis(DisRefABC):
         """Include hexdump of data in output."""
         self.dump_cf: bool = True
         """Include dump of classifications in output."""
+        self.include_notes: bool = True
+        """Include disassembly notes in output."""
         self._traced: bool = False
         """If tracing been done yet."""
         self.labels: dict[int, Label] = {}
@@ -328,11 +330,11 @@ class Dis(DisRefABC):
             out.extend(self.dc.mid_lines(address, self))
             out.extend(c.emit(address, self))
             out.extend(self.dc.post_lines(address, self))
-            if address in self.notes:
+            if self.include_notes and address in self.notes:
                 out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
             if c.length > 1:
                 for a in range(address + 1, address + c.length):
-                    if a in self.notes:
+                    if self.include_notes and a in self.notes:
                         out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
                     if self.dc.pre_lines(a, self):
                         msg = f"Got pre_lines for interior address: 0x{a:04X}"
