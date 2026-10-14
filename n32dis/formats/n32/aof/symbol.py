@@ -133,6 +133,7 @@ class DataSymbol(BaseSymbol):
         super().update_references(d)
         address: int | None = self.get_address()
         if address is not None:
+            d.add_label(address, self.name)
             d.add_reference(address, RefType.DATA)
 
 
