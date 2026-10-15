@@ -2,7 +2,7 @@
 
 from typing import NamedTuple, override
 
-from n32dis.dis.base import CfABC, DisDataABC, DisError, ProcessorType
+from n32dis.dis.base import CfABC, DataDir, DisDataABC, DisError, ProcessorType
 from n32dis.dis.callbacks import noreturn_sub, pstring_sub
 from n32dis.dis.classification import (
     AddressCf,
@@ -97,33 +97,32 @@ _COND_STR: list[str] = [
     "R",
     "N",
 ]
-_ASM_DATA: dict[str, dict[int, str]] = {
-    "data": {
+_ASM_DATA: dict[DataDir, dict[int, str]] = {
+    DataDir.DATA: {
         1: "DCB",
         2: "DCW",
         4: "DCD",
     },
-    "float": {
+    DataDir.FLOAT: {
         4: "DCF",
         8: "DCL",
     },
-    "uninit": {
+    DataDir.UNINIT: {
         1: "ALLOCB",
         2: "ALLOCW",
         4: "ALLOCD",
     },
-    "string": {
+    DataDir.STRING: {
         1: "DCS",
     },
-    "align": {
+    DataDir.ALIGN: {
         1: "ALIGN",
     },
-    "repeatd": {
+    DataDir.REPEATD: {
         1: "ALLOCB",
         2: "ALLOCW",
         4: "ALLOCD",
     },
-    "repeat": {},
 }
 
 
@@ -179,20 +178,18 @@ class N32Dis(Dis, N32DisRefABC):
             self.add_sub_callback(name, pstring_sub)
 
     @override
-    def get_data_directive(self, data_type: str, width: int) -> str | None:
+    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
         """Get the assembler directive for given data type and size.
 
         :param data_type: data type
-        :type data_type: str
+        :type data_type: DataDir
         :param width: data width in bytes
-        :type width: int
+        :type width: int, optional
         :return: assembler directive
         :rtype: str|None
         """
-        msg: str
         if data_type not in _ASM_DATA:
-            msg = f"Invalid data directive type: {data_type!r}"
-            raise ValueError(msg)
+            return None
         return _ASM_DATA[data_type].get(width)
 
     @override

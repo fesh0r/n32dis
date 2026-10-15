@@ -5,7 +5,7 @@ from typing import override
 
 from n32dis.util import chunk_bytes, cn, emit, float_from_bytes
 
-from .base import CfABC, DisError, DisRefABC, RefType, RelocABC
+from .base import CfABC, DataDir, DisError, DisRefABC, RefType, RelocABC
 
 
 class CfError(DisError):
@@ -500,18 +500,18 @@ class DataCf(CfABC):
         cnt: int = self.length // self.width
         if d.repeat_data_threshold is not None and cnt >= d.repeat_data_threshold:
             b: bytes = d.get_bytes(address, self.length)
-            if directive := d.get_data_directive("repeatd", self.width):
+            if directive := d.get_data_directive(DataDir.REPEATD, self.width):
                 v: bytes = b[: self.width]
                 if b.count(b[: self.width]) == cnt:
                     line = emit(directive, f"{cnt}, {int.from_bytes(v)}")
                     out.extend(d.format_line(address, line, b, cf=self))
                     return out
-            if directive := d.get_data_directive("repeat", self.width):
+            if directive := d.get_data_directive(DataDir.REPEAT, self.width):
                 if b.count(0) == self.length:
                     line = emit(directive, f"{cnt}")
                     out.extend(d.format_line(address, line, b, cf=self))
                     return out
-        directive = d.get_data_directive("data", self.width)
+        directive = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
@@ -589,7 +589,7 @@ class BaseFloatCf(DataCf):
         """
         msg: str
         out: list[str] = []
-        directive: str | None = d.get_data_directive("float", self.width)
+        directive: str | None = d.get_data_directive(DataDir.FLOAT, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
@@ -691,7 +691,7 @@ class StringCf(CfABC):
         msg: str
         out: list[str] = []
         b: bytes = d.get_bytes(address, self.length)
-        directive: str | None = d.get_data_directive("string", 1)
+        directive: str | None = d.get_data_directive(DataDir.STRING)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
@@ -717,7 +717,7 @@ class PStringCf(StringCf):
         msg: str
         out: list[str] = []
         b: bytes = d.get_bytes(address, self.length)
-        directive: str | None = d.get_data_directive("string", 1)
+        directive: str | None = d.get_data_directive(DataDir.STRING)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
@@ -759,7 +759,7 @@ class UninitCf(DataCf):
         msg: str
         out: list[str] = []
         b: bytes = d.get_bytes(address, self.length)
-        directive: str | None = d.get_data_directive("uninit", self.width)
+        directive: str | None = d.get_data_directive(DataDir.UNINIT, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
@@ -951,7 +951,7 @@ class AlignCf(CfABC):
         msg: str
         out: list[str] = []
         b: bytes = d.get_bytes(address, self.length)
-        directive: str | None = d.get_data_directive(data_type="align", width=1)
+        directive: str | None = d.get_data_directive(DataDir.ALIGN)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
@@ -1114,7 +1114,7 @@ class OffsetDataCf(DataCf):
         """
         msg: str
         out: list[str] = []
-        directive: str | None = d.get_data_directive("data", self.width)
+        directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
@@ -1183,7 +1183,7 @@ class AddressCf(DataCf):
         """
         msg: str
         out: list[str] = []
-        directive: str | None = d.get_data_directive("data", self.width)
+        directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)

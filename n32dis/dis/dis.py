@@ -6,7 +6,7 @@ from typing import override
 
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 
-from .base import CfABC, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
+from .base import CfABC, DataDir, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
 from .classification import CfError, Opcode, SkipCf
 from .commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from .label import Label
@@ -388,13 +388,13 @@ class Dis(DisRefABC):
         c.update_references(address, self)
 
     @override
-    def get_data_directive(self, data_type: str, width: int) -> str | None:
+    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
         """Get the assembler directive for given data type and size.
 
         :param data_type: data type
-        :type data_type: str
+        :type data_type: DataDir
         :param width: data width in bytes
-        :type width: int
+        :type width: int, optional
         :return: assembler directive
         :rtype: str|None
         """

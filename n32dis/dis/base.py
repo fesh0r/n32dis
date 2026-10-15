@@ -130,17 +130,29 @@ class RefType(enum.Enum):
     UNNAMED = enum.auto()
 
 
+class DataDir(enum.Enum):
+    """Data directive enum."""
+
+    DATA = enum.auto()
+    FLOAT = enum.auto()
+    UNINIT = enum.auto()
+    STRING = enum.auto()
+    ALIGN = enum.auto()
+    REPEAT = enum.auto()
+    REPEATD = enum.auto()
+
+
 class DisRefABC(ABC):
     """Disassembler reference interface class."""
 
     @abstractmethod
-    def get_data_directive(self, data_type: str, width: int) -> str | None:
+    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
         """Get the assembler directive for given data type and size.
 
         :param data_type: data type
-        :type data_type: str
+        :type data_type: DataDir
         :param width: data width in bytes
-        :type width: int
+        :type width: int, optional
         :return: assembler directive
         :rtype: str|None
         """

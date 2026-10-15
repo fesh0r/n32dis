@@ -2,7 +2,7 @@
 
 from typing import override
 
-from n32dis.dis.base import CfABC, DisError, DisRefABC, RefType
+from n32dis.dis.base import CfABC, DataDir, DisError, DisRefABC, RefType
 from n32dis.dis.classification import CfError, DataCf, JsrOpcode, JumpOpcode, Opcode, Operand, OperandType, StopOpcode
 from n32dis.dis.commands import make_byte, make_double, make_dword, make_float, make_word
 from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, to_unsigned
@@ -1314,7 +1314,7 @@ class CaseDataCf(DataCf):
         """
         msg: str
         out: list[str] = []
-        directive: str | None = d.get_data_directive("data", self.width)
+        directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
