@@ -981,7 +981,7 @@ class IndexGenOperand(GenOperand):
         """
         assert isinstance(d, N32DisRefABC)
         base_operand: str = self.operand.emit(address, d)
-        if self._target is not None and self._index_data is not None:
+        if self._target is not None and self._index_data is not None and d.get_casetarget(address) is None:
             label: str | None
             if label := d.get_label(self._target):
                 base_operand = f"{label}{offset_sign(-self._index_data.offset)}"
@@ -997,7 +997,10 @@ class IndexGenOperand(GenOperand):
         :type d: DisRefABC
         """
         assert isinstance(d, N32DisRefABC)
-        base: int | None = self.operand.target(address, d)
+        base: int | None
+        base = d.get_casetarget(address)
+        if base is None:
+            base = self.operand.target(address, d)
         if base is not None:
             self._index_data = d.get_indexdata(base)
             if self._index_data is not None:

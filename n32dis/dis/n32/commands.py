@@ -2,7 +2,7 @@
 
 from n32dis.dis.base import CfABC, DisRefABC, RefType
 from n32dis.dis.classification import CfError, DWordRelocCf
-from n32dis.dis.commands import Cmd2Args, Cmd4Args, make_dword, make_string
+from n32dis.dis.commands import Cmd2Args, Cmd3Args, Cmd4Args, make_dword, make_string
 
 from .base import N32DisRefABC
 
@@ -80,3 +80,30 @@ def make_indexdata(
     if name is not None:
         d.add_label(address2, name)
     d.add_indexdata(address, size, address2 - address)
+
+
+def make_casetarget(d: DisRefABC, address: Cmd3Args, address2: int | None = None, name: str | None = None) -> None:
+    """Make an CASE target override for address.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param address: address of CASE opcode
+    :type address: Cmd4Args
+    :param address2: actual target address
+    :type address2: int, optional
+    :param name: label name
+    :type name: str, optional
+    """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, address2, name = address
+        elif len(address) == 2:
+            address, address2 = address
+        else:
+            (address,) = address
+    assert isinstance(d, N32DisRefABC)
+    if address2 is None:
+        address2 = address
+    if name is not None:
+        d.add_label(address2, name)
+    d.add_casetarget(address, address2)

@@ -80,6 +80,28 @@ class N32DisRefABC(DisRefABC, ABC):
         ...
 
     @abstractmethod
+    def add_casetarget(self, address: int, address2: int) -> None:
+        """Add a CASE target override for address.
+
+        :param address: referenced address
+        :type address: int
+        :param address2: target address
+        :type address2: int
+        """
+        ...
+
+    @abstractmethod
+    def get_casetarget(self, address: int) -> int | None:
+        """Get CASE target override for address.
+
+        :param address: referenced address
+        :type address: int
+        :return: target address
+        :rtype: int|None
+        """
+        ...
+
+    @abstractmethod
     def get_ext_address(self, ext_no: int, address: int, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
