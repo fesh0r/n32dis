@@ -170,7 +170,7 @@ class N32Dis(Dis, N32DisRefABC):
         """Allow pstrings."""
         self.index_data: dict[int, IndexData] = {}
         """Dict of Index operand data references."""
-        self.casetarget: dict[int, int] = {}
+        self.indextarget: dict[int, int] = {}
         """Dict of CASE target overrides."""
         name: str
         for name in SYMBOL_NORETURN:
@@ -270,26 +270,26 @@ class N32Dis(Dis, N32DisRefABC):
         return self.index_data.get(address)
 
     @override
-    def add_casetarget(self, address: int, address2: int) -> None:
-        """Add a CASE target override for address.
+    def add_indextarget(self, address: int, address2: int) -> None:
+        """Add a target override for address.
 
         :param address: referenced address
         :type address: int
         :param address2: target address
         :type address2: int
         """
-        self.casetarget[address] = address2
+        self.indextarget[address] = address2
 
     @override
-    def get_casetarget(self, address: int) -> int | None:
-        """Get CASE target override for address.
+    def get_indextarget(self, address: int) -> int | None:
+        """Get target override for address.
 
         :param address: referenced address
         :type address: int
         :return: target address
         :rtype: int|None
         """
-        return self.casetarget.get(address)
+        return self.indextarget.get(address)
 
     @override
     def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:

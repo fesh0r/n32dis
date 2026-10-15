@@ -82,8 +82,8 @@ def make_indexdata(
     d.add_indexdata(address, size, address2 - address)
 
 
-def make_casetarget(d: DisRefABC, address: Cmd3Args, address2: int | None = None, name: str | None = None) -> None:
-    """Make an CASE target override for address.
+def make_indextarget(d: DisRefABC, address: Cmd3Args, address2: int | None = None, name: str | None = None) -> None:
+    """Make an target override for address.
 
     :param d: DisRefABC instance
     :type d: DisRefABC
@@ -106,4 +106,4 @@ def make_casetarget(d: DisRefABC, address: Cmd3Args, address2: int | None = None
         address2 = address
     if name is not None:
         d.add_label(address2, name)
-    d.add_casetarget(address, address2)
+    d.add_indextarget(address, address2)

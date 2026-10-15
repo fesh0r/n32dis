@@ -24,7 +24,7 @@ from .commands import (
     make_string,
     make_word,
 )
-from .n32.commands import make_casetarget, make_fstring, make_indexdata
+from .n32.commands import make_indextarget, make_fstring, make_indexdata
 from .n32.dis import N32Dis
 
 __all__ = [
@@ -37,7 +37,6 @@ __all__ = [
     "make_address",
     "make_align",
     "make_byte",
-    "make_casetarget",
     "make_cstring",
     "make_double",
     "make_dword",
@@ -45,6 +44,7 @@ __all__ = [
     "make_float",
     "make_fstring",
     "make_indexdata",
+    "make_indextarget",
     "make_label",
     "make_nonentry",
     "make_offset_data",

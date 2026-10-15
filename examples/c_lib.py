@@ -9,13 +9,13 @@ from n32dis.dis import (
     N32Dis,
     make_align,
     make_byte,
-    make_casetarget,
     make_cstring,
     make_double,
     make_dword,
     make_entry,
     make_float,
     make_indexdata,
+    make_indextarget,
     make_label,
     make_nonentry,
     make_pstring,
@@ -53,7 +53,7 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
     "C_INIT": [(0x1304, 32)],
     "C_IO": [(0x1600, 20)],
 }
-o_casetarget: dict[str, list[Cmd3Args]] = {
+o_indextarget: dict[str, list[Cmd3Args]] = {
     "C_DOPRNT": [(0x14CC, 0x1644)],
     "C_DOSCAN": [(0x1635, 0x18B4)],
 }
@@ -105,8 +105,8 @@ def main() -> None:
                 _ = make_align(d, i)
             for i in o_indexdata.get(mod.name, []):
                 make_indexdata(d, i)
-            for i in o_casetarget.get(mod.name, []):
-                make_casetarget(d, i)
+            for i in o_indextarget.get(mod.name, []):
+                make_indextarget(d, i)
 
             out: str = d.dis()
             print(d.get_notes())
