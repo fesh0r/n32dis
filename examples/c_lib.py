@@ -9,6 +9,7 @@ from n32dis.dis import (
     N32Dis,
     make_align,
     make_byte,
+    make_casetarget,
     make_cstring,
     make_double,
     make_dword,
@@ -25,6 +26,8 @@ from n32dis.formats.n32 import AOF
 
 o_entries: dict[str, list[Cmd2Args]] = {
     "C_ALLOC": [0x1091],
+    "C_DOPRNT": [0x14D1],
+    "C_DOSCAN": [0x1639, 0x123F],
     "C_EXIT": [0x1027],
 }
 o_nonentries: dict[str, list[int]] = {}
@@ -33,6 +36,8 @@ o_byte: dict[str, list[Cmd3Args]] = {}
 o_word: dict[str, list[Cmd3Args]] = {}
 o_dword: dict[str, list[Cmd3Args]] = {
     "C_DATA": [0x1100, 0x1508, (0x1510, 32)],
+    "C_DOPRNT": [(0x163C, 2)],
+    "C_DOSCAN": [(0x18AC, 2)],
 }
 o_float: dict[str, list[Cmd3Args]] = {}
 o_double: dict[str, list[Cmd3Args]] = {}
@@ -43,9 +48,14 @@ o_pstring: dict[str, list[Cmd2Args]] = {}
 o_cstring: dict[str, list[Cmd2Args]] = {}
 o_align: dict[str, list[Cmd3Args]] = {}
 o_indexdata: dict[str, list[Cmd4Args]] = {
-    "C_DOPRNT": [(0x1800, 16)],
+    "C_DOPRNT": [(0x1800, 16), (0x1644, 53)],
+    "C_DOSCAN": [(0x18B4, 19), (0x1B00, 128)],
     "C_INIT": [(0x1304, 32)],
     "C_IO": [(0x1600, 20)],
+}
+o_casetarget: dict[str, list[Cmd3Args]] = {
+    "C_DOPRNT": [(0x14CC, 0x1644)],
+    "C_DOSCAN": [(0x1635, 0x18B4)],
 }
 
 
@@ -95,6 +105,9 @@ def main() -> None:
                 _ = make_align(d, i)
             for i in o_indexdata.get(mod.name, []):
                 make_indexdata(d, i)
+            for i in o_casetarget.get(mod.name, []):
+                make_casetarget(d, i)
+
             out: str = d.dis()
             print(d.get_notes())
             print()
