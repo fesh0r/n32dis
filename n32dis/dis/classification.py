@@ -494,14 +494,30 @@ class DataCf(CfABC):
         :rtype: list[str]
         """
         msg: str
+        directive: str | None
+        line: str
         out: list[str] = []
-        directive: str | None = d.get_data_directive("data", self.width)
+        cnt: int = self.length // self.width
+        if d.repeat_data_threshold is not None and cnt >= d.repeat_data_threshold:
+            b: bytes = d.get_bytes(address, self.length)
+            if directive := d.get_data_directive("repeatd", self.width):
+                v: bytes = b[: self.width]
+                if b.count(b[: self.width]) == cnt:
+                    line = emit(directive, f"{cnt}, {int.from_bytes(v)}")
+                    out.extend(d.format_line(address, line, b, cf=self))
+                    return out
+            if directive := d.get_data_directive("repeat", self.width):
+                if b.count(0) == self.length:
+                    line = emit(directive, f"{cnt}")
+                    out.extend(d.format_line(address, line, b, cf=self))
+                    return out
+        directive = d.get_data_directive("data", self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
         for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), 8)):
             vals: list[int] = [int.from_bytes(v, byteorder="little") for v in chunk_bytes(b, self.width)]
-            line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
+            line = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if i == 0:
                 out.extend(d.format_line(address + i * 8, line, b, cf=self))
             else:

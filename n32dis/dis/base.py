@@ -146,6 +146,16 @@ class DisRefABC(ABC):
         """
         ...
 
+    @property
+    @abstractmethod
+    def repeat_data_threshold(self) -> int | None:
+        """Get the threshold value at which to use repeat data directives.
+
+        :return: threshold value
+        :rtype: int|None
+        """
+        ...
+
     @abstractmethod
     def get_align_string(self, width: int) -> str:
         """Convert alignment to string.

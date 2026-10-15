@@ -118,6 +118,12 @@ _ASM_DATA: dict[str, dict[int, str]] = {
     "align": {
         1: "ALIGN",
     },
+    "repeatd": {
+        1: "ALLOCB",
+        2: "ALLOCW",
+        4: "ALLOCD",
+    },
+    "repeat": {},
 }
 
 

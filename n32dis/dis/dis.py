@@ -71,6 +71,8 @@ class Dis(DisRefABC):
         """Include dump of classifications in output."""
         self.include_notes: bool = True
         """Include disassembly notes in output."""
+        self._repeat_data_threshold: int | None = 16
+        """Minimum count to use repeat data directives"""
         self._traced: bool = False
         """If tracing been done yet."""
         self.labels: dict[int, Label] = {}
@@ -399,6 +401,25 @@ class Dis(DisRefABC):
         _ = data_type
         _ = width
         return None
+
+    @property
+    @override
+    def repeat_data_threshold(self) -> int | None:
+        """Get the threshold value at which to use repeat data directives.
+
+        :return: threshold value
+        :rtype: int|None
+        """
+        return self._repeat_data_threshold
+
+    @repeat_data_threshold.setter
+    def repeat_data_threshold(self, value: int | None) -> None:
+        """Set the threshold value at which to use repeat data directives.
+
+        :param value: threshold value
+        :type value: int|None
+        """
+        self._repeat_data_threshold = value
 
     @override
     def get_align_string(self, width: int) -> str:
