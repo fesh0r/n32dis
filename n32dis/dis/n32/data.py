@@ -41,6 +41,7 @@ SYMBOL_NORETURN: list[str] = [
     "_F_HANDLER",
     "_F_ZSTP",
     "_STOP",
+    "IMP___SIGNAL",
 ]
 
 SYMBOL_PSTRING: list[str] = [

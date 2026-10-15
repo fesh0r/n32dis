@@ -1,0 +1,107 @@
+"""Disassemble c.lib."""
+
+from pathlib import Path
+
+from n32dis.dis import (
+    Cmd2Args,
+    Cmd3Args,
+    Cmd4Args,
+    N32Dis,
+    make_align,
+    make_byte,
+    make_cstring,
+    make_double,
+    make_dword,
+    make_entry,
+    make_float,
+    make_indexdata,
+    make_label,
+    make_nonentry,
+    make_pstring,
+    make_string,
+    make_word,
+)
+from n32dis.formats.n32 import AOF
+
+o_entries: dict[str, list[Cmd2Args]] = {
+    "C_ALLOC": [0x1091],
+    "C_EXIT": [0x1027],
+}
+o_nonentries: dict[str, list[int]] = {}
+o_label: dict[str, list[Cmd2Args]] = {}
+o_byte: dict[str, list[Cmd3Args]] = {}
+o_word: dict[str, list[Cmd3Args]] = {}
+o_dword: dict[str, list[Cmd3Args]] = {
+    "C_DATA": [0x1100, 0x1508, (0x1510, 32)],
+}
+o_float: dict[str, list[Cmd3Args]] = {}
+o_double: dict[str, list[Cmd3Args]] = {}
+o_string: dict[str, list[Cmd3Args]] = {
+    "C_DOPRNT": [(0x1800, 16)],
+}
+o_pstring: dict[str, list[Cmd2Args]] = {}
+o_cstring: dict[str, list[Cmd2Args]] = {}
+o_align: dict[str, list[Cmd3Args]] = {}
+o_indexdata: dict[str, list[Cmd4Args]] = {
+    "C_DOPRNT": [(0x1800, 16)],
+    "C_INIT": [(0x1304, 32)],
+    "C_IO": [(0x1600, 20)],
+}
+
+
+def main() -> None:
+    """Disassemble file."""
+    in_file: str = "c.lib"
+
+    root: Path = Path(__file__).parent
+    out_dir: Path = root / "out" / in_file.replace(".", "_")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    aof: AOF = AOF(file_path=root / in_file)
+    aof.split_modules(out_dir)
+
+    for mod in aof.modules.values():
+        if mod.length:
+            print(mod.name)
+
+            d: N32Dis = N32Dis(mod)
+            # d.include_notes = False
+            # d.include_hexdump = False
+            # d.dump_cf = False
+
+            for i in o_entries.get(mod.name, []):
+                make_entry(d, i)
+            for i in o_nonentries.get(mod.name, []):
+                make_nonentry(d, i)
+            for i in o_label.get(mod.name, []):
+                make_label(d, i)
+            for i in o_byte.get(mod.name, []):
+                _ = make_byte(d, i)
+            for i in o_word.get(mod.name, []):
+                _ = make_word(d, i)
+            for i in o_dword.get(mod.name, []):
+                _ = make_dword(d, i)
+            for i in o_float.get(mod.name, []):
+                _ = make_float(d, i)
+            for i in o_double.get(mod.name, []):
+                _ = make_double(d, i)
+            for i in o_string.get(mod.name, []):
+                _ = make_string(d, i)
+            for i in o_pstring.get(mod.name, []):
+                _ = make_pstring(d, i)
+            for i in o_cstring.get(mod.name, []):
+                _ = make_cstring(d, i)
+            for i in o_align.get(mod.name, []):
+                _ = make_align(d, i)
+            for i in o_indexdata.get(mod.name, []):
+                make_indexdata(d, i)
+            out: str = d.dis()
+            print(d.get_notes())
+            print()
+
+            out_file: Path = out_dir / (mod.name + ".asm")
+            _ = out_file.write_text(out)
+
+
+if __name__ == "__main__":
+    main()
