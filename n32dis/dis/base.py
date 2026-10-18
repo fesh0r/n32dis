@@ -475,6 +475,7 @@ class ProcessorType(enum.Enum):
 
     UNKNOWN = enum.auto()
     N32 = enum.auto()
+    M6502 = enum.auto()
 
 
 class MemTypeFlag(enum.IntFlag, boundary=enum.STRICT):
