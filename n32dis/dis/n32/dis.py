@@ -148,7 +148,7 @@ class N32Dis(Dis, N32DisRefABC):
     """N32 disassembler class."""
 
     def __init__(self, dc: DisDataABC) -> None:
-        """Initialise DisN32, providing memory dump.
+        """Initialise N32Dis, providing memory dump.
 
         :param dc: instance of DisDataABC providing data
         :type dc: DisDataABC
