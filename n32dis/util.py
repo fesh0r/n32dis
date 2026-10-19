@@ -254,7 +254,7 @@ def offset_label(offset: int, *, include_zero: bool = False) -> str:
 
 
 def offset_sign(offset: int, *, include_zero: bool = False) -> str:
-    """Convert offset to offset and sign string.
+    """Convert offset to sign and offset string.
 
     :param offset: offset:
     :type offset: int
@@ -268,3 +268,18 @@ def offset_sign(offset: int, *, include_zero: bool = False) -> str:
     if include_zero:
         return "+0"
     return ""
+
+
+def offset_sign_pc(offset: int, *, include_zero: bool = False) -> str:
+    """Convert offset to plus/minus operator and offset string.
+
+    Intended for use in PC relative expressions.
+
+    :param offset: offset:
+    :type offset: int
+    :param include_zero: return 0 instead of blank for 0 offset
+    :type include_zero: bool, optional
+    :return: offset string
+    :rtype: str
+    """
+    return offset_sign(offset, include_zero=include_zero).replace("+", " + ").replace("-", " - ")

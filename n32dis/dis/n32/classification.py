@@ -5,7 +5,7 @@ from typing import override
 from n32dis.dis.base import CfABC, DataDir, DisError, DisRefABC, RefType
 from n32dis.dis.classification import CfError, DataCf, JsrOpcode, JumpOpcode, Opcode, Operand, OperandType, StopOpcode
 from n32dis.dis.commands import make_byte, make_double, make_dword, make_float, make_word
-from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, to_unsigned
+from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, offset_sign_pc, to_unsigned
 
 from .base import GENPR_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, IndexData, N32DisRefABC
 from .data import PANDORA_SVC
@@ -77,16 +77,6 @@ def make_case_data(d: DisRefABC, size: str, address: int, base: int, count: int 
     return length
 
 
-def _short_off_sign(value: int) -> str:
-    if value:
-        return f"{value:+}"
-    return ""
-
-
-def _short_off_pc(value: int) -> str:
-    return _short_off_sign(value).replace("+", " + ").replace("-", " - ")
-
-
 class QuickOperand(Operand):
     """Quick Operand class."""
 
@@ -149,7 +139,7 @@ class PCDispOperand(Operand):
 
     @override
     def __str__(self) -> str:
-        return f"${_short_off_pc(self.value)}"
+        return f"${offset_sign_pc(self.value)}"
 
     @override
     def target(self, address: int, d: DisRefABC) -> int | None:
@@ -569,7 +559,7 @@ class SBRelGenOperand(MemRelGenOperand):
             if label := d.get_label(target):
                 return f"{self.offset2}({label})"
         if label := d.get_sb_label(address):
-            return f"{self.offset2}({label}{_short_off_sign(self.offset1)})"
+            return f"{self.offset2}({label}{offset_sign(self.offset1)})"
         return str(self)
 
 
@@ -673,7 +663,7 @@ class ExtGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"EXT({self.value}){_short_off_sign(self.offset)}"
+        return f"EXT({self.value}){offset_sign(self.offset)}"
 
     @override
     def __eq__(self, value: object, /) -> bool:
@@ -719,7 +709,7 @@ class ExtGenOperand(GenOperand):
             if label := d.get_label(target):
                 return label
         if label := d.get_ext_label(self.value, address):
-            return f"{label}{_short_off_sign(self.offset)}"
+            return f"{label}{offset_sign(self.offset)}"
         return str(self)
 
 
@@ -840,7 +830,7 @@ class SBGenOperand(MemGenOperand):
             if label := d.get_label(target):
                 return label
         if label := d.get_sb_label(address):
-            return f"{label}{_short_off_sign(self.offset)}"
+            return f"{label}{offset_sign(self.offset)}"
         return str(self)
 
 
@@ -865,7 +855,7 @@ class PCGenOperand(MemGenOperand):
 
     @override
     def __str__(self) -> str:
-        return f"${_short_off_pc(self.offset)}"
+        return f"${offset_sign_pc(self.offset)}"
 
     @override
     def target(self, address: int, d: DisRefABC) -> int | None:
