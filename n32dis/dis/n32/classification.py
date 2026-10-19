@@ -137,6 +137,16 @@ class ExternalOperand(Operand):
 class PCDispOperand(Operand):
     """PCDisp Operand class."""
 
+    def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
+        """Initialise PCDispOperand.
+
+        :param v: value
+        :type v: int
+        :param t: operand data type
+        :type t: OperandType, optional
+        """
+        super().__init__(v, t=t)
+
     @override
     def __str__(self) -> str:
         return f"${_short_off_pc(self.value)}"

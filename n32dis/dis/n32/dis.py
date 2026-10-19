@@ -544,7 +544,7 @@ class N32Dis(Dis, N32DisRefABC):
             print(f"f0 cond:{op_cond:04b}")
         op_imp1: int = self._disp()
         inst: str = f"B{_COND_STR[op_cond]}"
-        operands: list[Operand] = [PCDispOperand(op_imp1, t=OperandType.ADDRESS)]
+        operands: list[Operand] = [PCDispOperand(op_imp1)]
         match op_cond:
             case 14:
                 return JumpOpcode(self.offset, inst, operands, t=0)
@@ -566,7 +566,7 @@ class N32Dis(Dis, N32DisRefABC):
             case 0x0:
                 op_imp1 = self._disp()
                 inst = "BSR"
-                operands = [PCDispOperand(op_imp1, t=OperandType.ADDRESS)]
+                operands = [PCDispOperand(op_imp1)]
                 return JsrOpcode(self.offset, inst, operands, t=0)
             case 0x1:
                 op_imp1 = self._disp()
