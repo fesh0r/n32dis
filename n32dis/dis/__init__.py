@@ -24,7 +24,7 @@ from .commands import (
     make_string,
     make_word,
 )
-from .n32.commands import make_indextarget, make_fstring, make_indexdata
+from .n32.commands import make_fstring, make_indexdata, make_indextarget
 from .n32.dis import N32Dis
 
 __all__ = [
