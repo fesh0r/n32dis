@@ -5,7 +5,7 @@ from typing import override
 from n32dis.dis.base import CfABC, DataDir, DisError, DisRefABC, RefType
 from n32dis.dis.classification import CfError, DataCf, JsrOpcode, JumpOpcode, Opcode, Operand, OperandType, StopOpcode
 from n32dis.dis.commands import make_byte, make_double, make_dword, make_float, make_word
-from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, offset_sign_pc, to_unsigned
+from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, offset_sign_pc, to_unsigned32
 
 from .base import GENPR_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, IndexData, N32DisRefABC
 from .data import PANDORA_SVC
@@ -598,7 +598,7 @@ class AbsGenOperand(GenOperand):
 
     @override
     def __str__(self) -> str:
-        v: int = to_unsigned(self.value, 4)
+        v: int = to_unsigned32(self.value)
         return f"@:{v:X}"
 
     @override
@@ -614,7 +614,7 @@ class AbsGenOperand(GenOperand):
         """
         _ = address
         _ = d
-        v: int = to_unsigned(self.value, 4)
+        v: int = to_unsigned32(self.value)
         return v
 
     @override

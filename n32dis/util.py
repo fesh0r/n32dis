@@ -43,6 +43,17 @@ def sign_extend7(value: int) -> int:
     return (value & 0x3F) - (value & 0x40)
 
 
+def sign_extend8(value: int) -> int:
+    """Return sign extended 8 bit value.
+
+    :param value: value to sign extend
+    :type value: int
+    :return: sign extended value
+    :rtype: int
+    """
+    return (value & 0x7F) - (value & 0x80)
+
+
 def sign_extend14(value: int) -> int:
     """Return sign extended 14 bit value.
 
@@ -52,6 +63,17 @@ def sign_extend14(value: int) -> int:
     :rtype: int
     """
     return (value & 0x1FFF) - (value & 0x2000)
+
+
+def sign_extend16(value: int) -> int:
+    """Return sign extended 16 bit value.
+
+    :param value: value to sign extend
+    :type value: int
+    :return: sign extended value
+    :rtype: int
+    """
+    return (value & 0x7FFF) - (value & 0x8000)
 
 
 def sign_extend29(value: int) -> int:
@@ -76,18 +98,62 @@ def sign_extend30(value: int) -> int:
     return (value & 0x1FFF_FFFF) - (value & 0x2000_0000)
 
 
-def to_unsigned(value: int, width: int) -> int:
-    """Return unsigned value of given width.
+def sign_extend32(value: int) -> int:
+    """Return sign extended 32 bit value.
+
+    :param value: value to sign extend
+    :type value: int
+    :return: sign extended value
+    :rtype: int
+    """
+    return (value & 0x7FFF_FFFF) - (value & 0x8000_0000)
+
+
+def to_unsigned(value: int, bits: int) -> int:
+    """Return unsigned value of given bit size.
 
     :param value: value
     :type value: int
-    :param width: width in bytes
-    :type width: int
+    :param bits: size of value in bits
+    :type bits: int
     :return: unsigned value
     :rtype: int
     """
-    all_bits: int = (1 << (width * 8)) - 1
+    all_bits: int = (1 << bits) - 1
     return value & all_bits
+
+
+def to_unsigned8(value: int) -> int:
+    """Return unsigned 8 bit value.
+
+    :param value: value
+    :type value: int
+    :return: unsigned value
+    :rtype: int
+    """
+    return value & 0xFF
+
+
+def to_unsigned16(value: int) -> int:
+    """Return unsigned 16 bit value.
+
+    :param value: value
+    :type value: int
+    :return: unsigned value
+    :rtype: int
+    """
+    return value & 0xFFFF
+
+
+def to_unsigned32(value: int) -> int:
+    """Return unsigned 32 bit value.
+
+    :param value: value
+    :type value: int
+    :return: unsigned value
+    :rtype: int
+    """
+    return value & 0xFFFF_FFFF
 
 
 def round_up(value: int, multiple: int = 4) -> int:
