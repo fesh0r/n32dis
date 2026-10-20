@@ -6,7 +6,24 @@ from typing import override
 from n32dis.dis.base import DataDir, DisDataABC, DisError, ProcessorType
 from n32dis.dis.classification import CondJumpOpcode, JsrOpcode, JumpOpcode, Opcode, Operand, StopOpcode
 from n32dis.dis.dis import Dis, UndError
-from n32dis.util import is_printable
+from n32dis.util import is_printable, sign_extend8
+
+from .classification import (
+    AbsOperand,
+    AbsXOperand,
+    AbsYOperand,
+    AccOperand,
+    ImmOperand,
+    IndAbsOperand,
+    IndAbsXOperand,
+    IndOperand,
+    IndXOperand,
+    IndYOperand,
+    RelOperand,
+    ZpOperand,
+    ZpXOperand,
+    ZpYOperand,
+)
 
 _OP01: dict[int, str] = {
     0x00: "ORA",
@@ -20,6 +37,9 @@ _ASM_DATA: dict[DataDir, dict[int, str]] = {
     },
     DataDir.STRING: {
         1: "EQUS",
+    },
+    DataDir.ALIGN: {
+        1: "ALIGN",
     },
     DataDir.REPEAT: {
         1: "SKIP",
@@ -189,9 +209,9 @@ class M6502Dis(Dis):
             case 0x2C:
                 return Opcode(3, "BIT", [self._op_abs()])
             case 0x4C:
-                return JumpOpcode(3, "JMP", [self._op_abs_jmp()], t=0)
+                return JumpOpcode(3, "JMP", [self._op_abs()], t=0)
             case 0x6C:
-                return JumpOpcode(3, "JMP", [self._op_ind16_jmp()], t=0)
+                return JumpOpcode(3, "JMP", [self._op_indabs()], t=0)
             case 0x8C:
                 return Opcode(3, "STY", [self._op_abs()])
             case 0xAC:
@@ -202,21 +222,21 @@ class M6502Dis(Dis):
                 return Opcode(3, "CPX", [self._op_abs()])
 
             case 0x10:
-                return CondJumpOpcode(2, "BPL", [self._op_rel_jmp()], t=0)
+                return CondJumpOpcode(2, "BPL", [self._op_rel()], t=0)
             case 0x30:
-                return CondJumpOpcode(2, "BMI", [self._op_rel_jmp()], t=0)
+                return CondJumpOpcode(2, "BMI", [self._op_rel()], t=0)
             case 0x50:
-                return CondJumpOpcode(2, "BVC", [self._op_rel_jmp()], t=0)
+                return CondJumpOpcode(2, "BVC", [self._op_rel()], t=0)
             case 0x70:
-                return CondJumpOpcode(2, "BVS", [self._op_rel_jmp()], t=0)
+                return CondJumpOpcode(2, "BVS", [self._op_rel()], t=0)
             case 0x90:
-                return CondJumpOpcode(2, "BCC", [self._op_rel_jmp()], t=0)
+                return CondJumpOpcode(2, "BCC", [self._op_rel()], t=0)
             case 0xB0:
-                return CondJumpOpcode(2, "BCS", [self._op_rel_jmp()], t=0)
+                return CondJumpOpcode(2, "BCS", [self._op_rel()], t=0)
             case 0xD0:
-                return CondJumpOpcode(2, "BNE", [self._op_rel_jmp()], t=0)
+                return CondJumpOpcode(2, "BNE", [self._op_rel()], t=0)
             case 0xF0:
-                return CondJumpOpcode(2, "BEQ", [self._op_rel_jmp()], t=0)
+                return CondJumpOpcode(2, "BEQ", [self._op_rel()], t=0)
 
             case 0x94:
                 return Opcode(2, "STY", [self._op_zpx()])
@@ -244,21 +264,21 @@ class M6502Dis(Dis):
                 return Opcode(3, "LDY", [self._op_absx()])
 
             case 0x01:
-                return Opcode(2, "ORA", [self._op_ind8x()])
+                return Opcode(2, "ORA", [self._op_indx()])
             case 0x21:
-                return Opcode(2, "AND", [self._op_ind8x()])
+                return Opcode(2, "AND", [self._op_indx()])
             case 0x41:
-                return Opcode(2, "EOR", [self._op_ind8x()])
+                return Opcode(2, "EOR", [self._op_indx()])
             case 0x61:
-                return Opcode(2, "ADC", [self._op_ind8x()])
+                return Opcode(2, "ADC", [self._op_indx()])
             case 0x81:
-                return Opcode(2, "STA", [self._op_ind8x()])
+                return Opcode(2, "STA", [self._op_indx()])
             case 0xA1:
-                return Opcode(2, "LDA", [self._op_ind8x()])
+                return Opcode(2, "LDA", [self._op_indx()])
             case 0xC1:
-                return Opcode(2, "CMP", [self._op_ind8x()])
+                return Opcode(2, "CMP", [self._op_indx()])
             case 0xE1:
-                return Opcode(2, "SBC", [self._op_ind8x()])
+                return Opcode(2, "SBC", [self._op_indx()])
 
             case 0x05:
                 return Opcode(2, "ORA", [self._op_zp()])
@@ -310,21 +330,21 @@ class M6502Dis(Dis):
                 return Opcode(3, "SBC", [self._op_abs()])
 
             case 0x11:
-                return Opcode(2, "ORA", [self._op_ind8y()])
+                return Opcode(2, "ORA", [self._op_indy()])
             case 0x31:
-                return Opcode(2, "AND", [self._op_ind8y()])
+                return Opcode(2, "AND", [self._op_indy()])
             case 0x51:
-                return Opcode(2, "EOR", [self._op_ind8y()])
+                return Opcode(2, "EOR", [self._op_indy()])
             case 0x71:
-                return Opcode(2, "ADC", [self._op_ind8y()])
+                return Opcode(2, "ADC", [self._op_indy()])
             case 0x91:
-                return Opcode(2, "STA", [self._op_ind8y()])
+                return Opcode(2, "STA", [self._op_indy()])
             case 0xB1:
-                return Opcode(2, "LDA", [self._op_ind8y()])
+                return Opcode(2, "LDA", [self._op_indy()])
             case 0xD1:
-                return Opcode(2, "CMP", [self._op_ind8y()])
+                return Opcode(2, "CMP", [self._op_indy()])
             case 0xF1:
-                return Opcode(2, "SBC", [self._op_ind8y()])
+                return Opcode(2, "SBC", [self._op_indy()])
 
             case 0x15:
                 return Opcode(2, "ORA", [self._op_zpx()])
@@ -475,7 +495,7 @@ class M6502Dis(Dis):
         """Decode CMOS 6502 instruction."""
         match op8:
             case 0x80:
-                return JumpOpcode(2, "BRA", [self._op_rel_jmp()], t=0)
+                return JumpOpcode(2, "BRA", [self._op_rel()], t=0)
 
             case 0x04:
                 return Opcode(2, "TSB", [self._op_zp()])
@@ -497,7 +517,7 @@ class M6502Dis(Dis):
             case 0x3C:
                 return Opcode(3, "BIT", [self._op_absx()])
             case 0x7C:
-                return JumpOpcode(3, "JMP", [self._op_ind16x_jmp()], t=0)
+                return JumpOpcode(3, "JMP", [self._op_indabsx()], t=0)
             case 0x9C:
                 return Opcode(3, "STZ", [self._op_abs()])
 
@@ -505,21 +525,21 @@ class M6502Dis(Dis):
                 return Opcode(2, "BIT", [self._op_imm()])
 
             case 0x12:
-                return Opcode(2, "ORA", [self._op_ind8()])
+                return Opcode(2, "ORA", [self._op_ind()])
             case 0x32:
-                return Opcode(2, "AND", [self._op_ind8()])
+                return Opcode(2, "AND", [self._op_ind()])
             case 0x52:
-                return Opcode(2, "EOR", [self._op_ind8()])
+                return Opcode(2, "EOR", [self._op_ind()])
             case 0x72:
-                return Opcode(2, "ADC", [self._op_ind8()])
+                return Opcode(2, "ADC", [self._op_ind()])
             case 0x92:
-                return Opcode(2, "STA", [self._op_ind8()])
+                return Opcode(2, "STA", [self._op_ind()])
             case 0xB2:
-                return Opcode(2, "LDA", [self._op_ind8()])
+                return Opcode(2, "LDA", [self._op_ind()])
             case 0xD2:
-                return Opcode(2, "CMP", [self._op_ind8()])
+                return Opcode(2, "CMP", [self._op_ind()])
             case 0xF2:
-                return Opcode(2, "SBC", [self._op_ind8()])
+                return Opcode(2, "SBC", [self._op_ind()])
 
             case 0x1A:
                 return Opcode(1, "INC", [self._op_acc()])
@@ -578,38 +598,38 @@ class M6502Dis(Dis):
                 return Opcode(2, "SMB7", [self._op_zp()])
 
             case 0x0F:
-                return JumpOpcode(3, "BBR0", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBR0", [self._op_zp(), self._op_rel()], t=1)
             case 0x1F:
-                return JumpOpcode(3, "BBR1", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBR1", [self._op_zp(), self._op_rel()], t=1)
             case 0x2F:
-                return JumpOpcode(3, "BBR2", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBR2", [self._op_zp(), self._op_rel()], t=1)
             case 0x3F:
-                return JumpOpcode(3, "BBR3", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBR3", [self._op_zp(), self._op_rel()], t=1)
             case 0x4F:
-                return JumpOpcode(3, "BBR4", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBR4", [self._op_zp(), self._op_rel()], t=1)
             case 0x5F:
-                return JumpOpcode(3, "BBR5", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBR5", [self._op_zp(), self._op_rel()], t=1)
             case 0x6F:
-                return JumpOpcode(3, "BBR6", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBR6", [self._op_zp(), self._op_rel()], t=1)
             case 0x7F:
-                return JumpOpcode(3, "BBR7", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBR7", [self._op_zp(), self._op_rel()], t=1)
 
             case 0x8F:
-                return JumpOpcode(3, "BBS0", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBS0", [self._op_zp(), self._op_rel()], t=1)
             case 0x9F:
-                return JumpOpcode(3, "BBS1", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBS1", [self._op_zp(), self._op_rel()], t=1)
             case 0xAF:
-                return JumpOpcode(3, "BBS2", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBS2", [self._op_zp(), self._op_rel()], t=1)
             case 0xBF:
-                return JumpOpcode(3, "BBS3", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBS3", [self._op_zp(), self._op_rel()], t=1)
             case 0xCF:
-                return JumpOpcode(3, "BBS4", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBS4", [self._op_zp(), self._op_rel()], t=1)
             case 0xDF:
-                return JumpOpcode(3, "BBS5", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBS5", [self._op_zp(), self._op_rel()], t=1)
             case 0xEF:
-                return JumpOpcode(3, "BBS6", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBS6", [self._op_zp(), self._op_rel()], t=1)
             case 0xFF:
-                return JumpOpcode(3, "BBS7", [self._op_zp(), self._op_rel_jmp()], t=1)
+                return JumpOpcode(3, "BBS7", [self._op_zp(), self._op_rel()], t=1)
 
             case _:
                 return None
@@ -623,77 +643,210 @@ class M6502Dis(Dis):
             case 0x9E:
                 return Opcode(3, "SHY", [self._op_absy()])
 
+            case 0x03:
+                return Opcode(2, "SLO", [self._op_indx()])
+            case 0x23:
+                return Opcode(2, "RLA", [self._op_indx()])
+            case 0x43:
+                return Opcode(2, "SRE", [self._op_indx()])
+            case 0x63:
+                return Opcode(2, "RRA", [self._op_indx()])
+            case 0x83:
+                return Opcode(2, "SAX", [self._op_indx()])
+            case 0xA3:
+                return Opcode(2, "LAX", [self._op_indx()])
+            case 0xC3:
+                return Opcode(2, "DCP", [self._op_indx()])
+            case 0xE3:
+                return Opcode(2, "ISC", [self._op_indx()])
+
+            case 0x07:
+                return Opcode(2, "SLO", [self._op_zp()])
+            case 0x27:
+                return Opcode(2, "RLA", [self._op_zp()])
+            case 0x47:
+                return Opcode(2, "SRE", [self._op_zp()])
+            case 0x67:
+                return Opcode(2, "RRA", [self._op_zp()])
+            case 0x87:
+                return Opcode(2, "SAX", [self._op_zp()])
+            case 0xA7:
+                return Opcode(2, "LAX", [self._op_zp()])
+            case 0xC7:
+                return Opcode(2, "DCP", [self._op_zp()])
+            case 0xE7:
+                return Opcode(2, "ISC", [self._op_zp()])
+
+            case 0x0B:
+                return Opcode(2, "ANC", [self._op_imm()])
+            case 0x2B:
+                return Opcode(2, "ANC", [self._op_imm()])
+            case 0x4B:
+                return Opcode(2, "ASR", [self._op_imm()])
+            case 0x6B:
+                return Opcode(2, "ARR", [self._op_imm()])
+            case 0x8B:
+                return Opcode(2, "XAA", [self._op_imm()])
+            case 0xAB:
+                return Opcode(2, "LAX", [self._op_imm()])
+            case 0xCB:
+                return Opcode(2, "SBX", [self._op_imm()])
+            case 0xEB:
+                return Opcode(2, "SBCi", [self._op_imm()])
+
+            case 0x0F:
+                return Opcode(3, "SLO", [self._op_abs()])
+            case 0x2F:
+                return Opcode(3, "RLA", [self._op_abs()])
+            case 0x4F:
+                return Opcode(3, "SRE", [self._op_abs()])
+            case 0x6F:
+                return Opcode(3, "RRA", [self._op_abs()])
+            case 0x8F:
+                return Opcode(3, "SAX", [self._op_abs()])
+            case 0xAF:
+                return Opcode(3, "LAX", [self._op_abs()])
+            case 0xCF:
+                return Opcode(3, "DCP", [self._op_abs()])
+            case 0xEF:
+                return Opcode(3, "ISC", [self._op_abs()])
+
+            case 0x13:
+                return Opcode(2, "SLO", [self._op_indy()])
+            case 0x33:
+                return Opcode(2, "RLA", [self._op_indy()])
+            case 0x53:
+                return Opcode(2, "SRE", [self._op_indy()])
+            case 0x73:
+                return Opcode(2, "RRA", [self._op_indy()])
+            case 0x93:
+                return Opcode(2, "SHA", [self._op_indy()])
+            case 0xB3:
+                return Opcode(2, "LAX", [self._op_indy()])
+            case 0xD3:
+                return Opcode(2, "DCP", [self._op_indy()])
+            case 0xF3:
+                return Opcode(2, "ISC", [self._op_indy()])
+
+            case 0x17:
+                return Opcode(2, "SLO", [self._op_zpx()])
+            case 0x37:
+                return Opcode(2, "RLA", [self._op_zpx()])
+            case 0x57:
+                return Opcode(2, "SRE", [self._op_zpx()])
+            case 0x77:
+                return Opcode(2, "RRA", [self._op_zpx()])
+            case 0x97:
+                return Opcode(2, "SAX", [self._op_zpx()])
+            case 0xB7:
+                return Opcode(2, "LAX", [self._op_zpx()])
+            case 0xD7:
+                return Opcode(2, "DCP", [self._op_zpx()])
+            case 0xF7:
+                return Opcode(2, "ISC", [self._op_zpx()])
+
+            case 0x18:
+                return Opcode(3, "SLO", [self._op_absy()])
+            case 0x38:
+                return Opcode(3, "RLA", [self._op_absy()])
+            case 0x58:
+                return Opcode(3, "SRE", [self._op_absy()])
+            case 0x78:
+                return Opcode(3, "RRA", [self._op_absy()])
+            case 0x98:
+                return Opcode(3, "SHS", [self._op_absy()])
+            case 0xB8:
+                return Opcode(3, "LAS", [self._op_absy()])
+            case 0xD8:
+                return Opcode(3, "DCP", [self._op_absy()])
+            case 0xF8:
+                return Opcode(3, "ISC", [self._op_absy()])
+
+            case 0x18:
+                return Opcode(3, "SLO", [self._op_absx()])
+            case 0x38:
+                return Opcode(3, "RLA", [self._op_absx()])
+            case 0x58:
+                return Opcode(3, "SRE", [self._op_absx()])
+            case 0x78:
+                return Opcode(3, "RRA", [self._op_absx()])
+            case 0x98:
+                return Opcode(3, "SHA", [self._op_absx()])
+            case 0xB8:
+                return Opcode(3, "LAX", [self._op_absx()])
+            case 0xD8:
+                return Opcode(3, "DCP", [self._op_absx()])
+            case 0xF8:
+                return Opcode(3, "ISC", [self._op_absx()])
+
             case _:
                 return None
 
     def _op_acc(self) -> Operand:
         """Accumulator addressing mode."""
-        return Operand(0)
+        return AccOperand()
 
     def _op_imm(self) -> Operand:
         """Immediate addressing mode."""
-        return Operand(0)
+        op: int = self.fetch_byte()
+        return ImmOperand(op)
 
     def _op_rel(self) -> Operand:
         """Relative addressing mode."""
-        return Operand(0)
-
-    def _op_zp(self) -> Operand:
-        """Zero page addressing mode."""
-        return Operand(0)
+        op: int = sign_extend8(self.fetch_byte())
+        return RelOperand(op)
 
     def _op_zpx(self) -> Operand:
         """Zero page X addressing mode."""
-        return Operand(0)
+        op: int = self.fetch_byte()
+        return ZpXOperand(op)
 
     def _op_zpy(self) -> Operand:
         """Zero page Y addressing mode."""
-        return Operand(0)
+        op: int = self.fetch_byte()
+        return ZpYOperand(op)
 
     def _op_abs(self) -> Operand:
         """Absolute addressing mode."""
-        return Operand(0)
+        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        return AbsOperand(op)
 
     def _op_absx(self) -> Operand:
         """Absolute X addressing mode."""
-        return Operand(0)
+        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        return AbsXOperand(op)
 
     def _op_absy(self) -> Operand:
         """Absolute Y addressing mode."""
-        return Operand(0)
+        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        return AbsYOperand(op)
 
-    def _op_ind16(self) -> Operand:
-        """Absolute indirect addressing mode."""
-        return Operand(0)
-
-    def _op_ind16x(self) -> Operand:
-        """Indirect absolute X addressing mode."""
-        return Operand(0)
-
-    def _op_ind8(self) -> Operand:
+    def _op_ind(self) -> Operand:
         """Indirect zero page addressing mode."""
-        return Operand(0)
+        op: int = self.fetch_byte()
+        return IndOperand(op)
 
-    def _op_ind8x(self) -> Operand:
+    def _op_indx(self) -> Operand:
         """Indirect zero page X addressing mode."""
-        return Operand(0)
+        op: int = self.fetch_byte()
+        return IndXOperand(op)
 
-    def _op_ind8y(self) -> Operand:
+    def _op_indy(self) -> Operand:
         """Indirect zero page Y addressing mode."""
-        return Operand(0)
+        op: int = self.fetch_byte()
+        return IndYOperand(op)
 
-    def _op_rel_jmp(self) -> Operand:
-        """Relative addressing mode for jumps."""
-        return Operand(0)
+    def _op_indabs(self) -> Operand:
+        """Absolute indirect addressing mode."""
+        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        return IndAbsOperand(op)
 
-    def _op_abs_jmp(self) -> Operand:
-        """Absolute addressing mode for jumps."""
-        return Operand(0)
+    def _op_zp(self) -> Operand:
+        """Zero page addressing mode."""
+        op: int = self.fetch_byte()
+        return ZpOperand(op)
 
-    def _op_ind16_jmp(self) -> Operand:
-        """Absolute indirect addressing mode for jumps."""
-        return Operand(0)
-
-    def _op_ind16x_jmp(self) -> Operand:
-        """Indirect absolute X addressing mode for jumps."""
-        return Operand(0)
+    def _op_indabsx(self) -> Operand:
+        """Absolute indirect X addressing mode."""
+        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        return IndAbsXOperand(op)
