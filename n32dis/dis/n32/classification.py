@@ -628,6 +628,7 @@ class AbsGenOperand(GenOperand):
         :return: string representation of operand
         :rtype: str
         """
+        assert isinstance(d, N32DisRefABC)
         target: int | None = self.target(address, d)
         assert target is not None
         label: str | None

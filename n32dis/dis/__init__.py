@@ -6,7 +6,6 @@ from .commands import (
     Cmd2Args,
     Cmd3Args,
     Cmd4Args,
-    make_abs_constant,
     make_address,
     make_align,
     make_byte,
@@ -24,7 +23,7 @@ from .commands import (
     make_string,
     make_word,
 )
-from .n32.commands import make_fstring, make_indexdata, make_indextarget
+from .n32.commands import make_abs_constant, make_fstring, make_indexdata, make_indextarget
 from .n32.dis import N32Dis
 
 __all__ = [

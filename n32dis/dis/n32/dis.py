@@ -243,6 +243,32 @@ class N32Dis(Dis, N32DisRefABC):
         return "".join(out)
 
     @override
+    def make_abs_constant(self, address: int, *, name: str | None = None) -> str:
+        """Make an absolute address constant.
+
+        :param address: address
+        :type address: int
+        :param name: constant name or None to generate name
+        :type name: str, optional
+        :return: new constant
+        :rtype: str
+        """
+        assert isinstance(self.dc, N32DisDataABC)
+        return self.dc.make_abs_constant(self, address, name=name)
+
+    @override
+    def get_abs_constant(self, address: int) -> str | None:
+        """Get absolute address constant for given address.
+
+        :param address: address
+        :type address: int
+        :return: constant for address
+        :rtype: str|None
+        """
+        assert isinstance(self.dc, N32DisDataABC)
+        return self.dc.get_abs_constant(address)
+
+    @override
     def add_indexdata(self, address: int, size: int, offset: int) -> None:
         """Add an indexdata definition for address.
 

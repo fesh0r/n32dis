@@ -49,6 +49,25 @@ def make_fstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
     return 8
 
 
+def make_abs_constant(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:
+    """Add a label.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param address: address or tuple
+    :type address: Cmd2Args
+    :param name: entry name
+    :type name: str, optional
+    """
+    assert isinstance(d, N32DisRefABC)
+    if isinstance(address, tuple):
+        if len(address) == 2:
+            address, name = address
+        else:
+            (address,) = address
+    _ = d.make_abs_constant(address, name=name)
+
+
 def make_indexdata(
     d: DisRefABC, address: Cmd4Args, size: int = 1, address2: int | None = None, name: str | None = None
 ) -> None:

@@ -429,30 +429,6 @@ class DisRefABC(ABC):
         """
         ...
 
-    @abstractmethod
-    def make_abs_constant(self, address: int, *, name: str | None = None) -> str:
-        """Make an absolute address constant.
-
-        :param address: address
-        :type address: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def get_abs_constant(self, address: int) -> str | None:
-        """Get absolute address constant for given address.
-
-        :param address: address
-        :type address: int
-        :return: constant for address
-        :rtype: str|None
-        """
-        ...
-
 
 class SubCB(Protocol):
     """Subroutine callback protocol."""
@@ -565,32 +541,6 @@ class DisDataABC(ABC):
         :type address: int
         :param offset: offset
         :type offset: int
-        """
-        ...
-
-    @abstractmethod
-    def make_abs_constant(self, d: DisRefABC, address: int, *, name: str | None = None) -> str:
-        """Make an absolute address constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param address: address
-        :type address: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def get_abs_constant(self, address: int) -> str | None:
-        """Get absolute address constant for given address.
-
-        :param address: address
-        :type address: int
-        :return: constant for address
-        :rtype: str|None
         """
         ...
 

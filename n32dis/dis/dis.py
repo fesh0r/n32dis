@@ -966,27 +966,3 @@ class Dis(DisRefABC):
         """
         self.add_reference(address, RefType.DATA, address + offset)
         return self.dc.make_offset_constant(address, offset)
-
-    @override
-    def make_abs_constant(self, address: int, *, name: str | None = None) -> str:
-        """Make an absolute address constant.
-
-        :param address: address
-        :type address: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        return self.dc.make_abs_constant(self, address, name=name)
-
-    @override
-    def get_abs_constant(self, address: int) -> str | None:
-        """Get absolute address constant for given address.
-
-        :param address: address
-        :type address: int
-        :return: constant for address
-        :rtype: str|None
-        """
-        return self.dc.get_abs_constant(address)
