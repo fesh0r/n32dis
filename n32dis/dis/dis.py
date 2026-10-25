@@ -803,6 +803,7 @@ class Dis(DisRefABC):
                 return self._sub_callbacks[sub](address, self)
         return address
 
+    @override
     def add_sub_callback(self, sub: str | int, func: SubCB) -> None:
         """Add a subroutine callback.
 

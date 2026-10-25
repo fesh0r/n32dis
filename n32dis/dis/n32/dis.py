@@ -3,7 +3,6 @@
 from typing import NamedTuple, override
 
 from n32dis.dis.base import CfABC, DataDir, DisDataABC, DisError, ProcessorType
-from n32dis.dis.callbacks import noreturn_sub, pstring_sub
 from n32dis.dis.classification import (
     AddressCf,
     ByteCf,
@@ -66,7 +65,6 @@ from .classification import (
     SvcOpcode,
     TOSGenOperand,
 )
-from .data import PANDORA_SVC, SYMBOL_NORETURN, SYMBOL_PSTRING
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
@@ -173,14 +171,6 @@ class N32Dis(Dis, N32DisRefABC):
         """Dict of CASE target overrides."""
         self.svc: dict[int, str] = {}
         """Dict of SVC names."""
-        svc: int
-        name: str
-        for svc, name in PANDORA_SVC.items():
-            self.add_svc(svc, name)
-        for name in SYMBOL_NORETURN:
-            self.add_sub_callback(name, noreturn_sub)
-        for name in SYMBOL_PSTRING:
-            self.add_sub_callback(name, pstring_sub)
 
     @override
     def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:

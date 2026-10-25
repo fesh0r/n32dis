@@ -336,6 +336,17 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def add_sub_callback(self, sub: str | int, func: "SubCB") -> None:
+        """Add a subroutine callback.
+
+        :param sub: subroutine name or address
+        :type sub: str|int
+        :param func: callback function
+        :type func: SubCB
+        """
+        ...
+
+    @abstractmethod
     def add_name(self, name: str) -> None:
         """Add a used name.
 
