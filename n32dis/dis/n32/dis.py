@@ -124,8 +124,14 @@ _ASM_DATA: dict[DataDir, dict[int, str]] = {
 }
 
 
-class GenError(DisError):
+class GenError(UndError):
     """Invalid gen operand exception."""
+
+    @override
+    def __str__(self) -> str:
+        if self.msg:
+            return f"operand:{self.op8},pc:0x{self.pc:X},{self.msg}"
+        return f"operand:{self.op8},pc:0x{self.pc:X}"
 
 
 class GenMode(NamedTuple):
@@ -526,7 +532,7 @@ class N32Dis(Dis, N32DisRefABC):
                 indexed[i] = GenIndex(index8 & 0b111, INDEXSCALE_STR[m.gen & 0b11])
                 if index8 >> 3 in {19, 20, 28, 29, 30, 31}:
                     msg = f"Invalid basemode: {index8 >> 3}"
-                    raise GenError(msg)
+                    raise GenError(i, self.pc, msg)
                 gen[i] = GenMode(index8 >> 3, m.size)
         for i, m in enumerate(gen):
             assert 0 <= m.gen <= 27
@@ -548,7 +554,7 @@ class N32Dis(Dis, N32DisRefABC):
                 op[i] = SBRelGenOperand(m.size, disp1, disp2)
             elif m.gen == 19:
                 msg = "Reserved mode"
-                raise GenError(msg)
+                raise GenError(i, self.pc, msg)
             elif m.gen == 20:
                 b: bytes = self.fetch_bytes(REG_SIZE[m.size])
                 vi: int
