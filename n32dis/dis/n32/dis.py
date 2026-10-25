@@ -66,7 +66,7 @@ from .classification import (
     SvcOpcode,
     TOSGenOperand,
 )
-from .data import SYMBOL_NORETURN, SYMBOL_PSTRING
+from .data import PANDORA_SVC, SYMBOL_NORETURN, SYMBOL_PSTRING
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
@@ -171,7 +171,12 @@ class N32Dis(Dis, N32DisRefABC):
         """Dict of Index operand data references."""
         self.indextarget: dict[int, int] = {}
         """Dict of CASE target overrides."""
+        self.svc: dict[int, str] = {}
+        """Dict of SVC names."""
+        svc: int
         name: str
+        for svc, name in PANDORA_SVC.items():
+            self.add_svc(svc, name)
         for name in SYMBOL_NORETURN:
             self.add_sub_callback(name, noreturn_sub)
         for name in SYMBOL_PSTRING:
@@ -421,6 +426,28 @@ class N32Dis(Dis, N32DisRefABC):
         """
         assert isinstance(self.dc, N32DisDataABC)
         return self.dc.get_sb_label(address, self)
+
+    @override
+    def add_svc(self, svc: int, name: str) -> None:
+        """Add SVC name.
+
+        :param svc: SVC number
+        :type svc: int
+        :param name: SVC name
+        :type name: str
+        """
+        self.svc[svc] = name
+
+    @override
+    def get_svc(self, svc: int) -> str:
+        """Get SVC name.
+
+        :param svc: SVC number
+        :type svc: int
+        :return: SVC name
+        :rtype: str
+        """
+        return self.svc.get(svc, f"SVC_{svc}")
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:

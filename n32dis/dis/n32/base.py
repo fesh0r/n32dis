@@ -177,6 +177,28 @@ class N32DisRefABC(DisRefABC, ABC):
         """
         ...
 
+    @abstractmethod
+    def add_svc(self, svc: int, name: str) -> None:
+        """Add SVC name.
+
+        :param svc: SVC number
+        :type svc: int
+        :param name: SVC name
+        :type name: str
+        """
+        ...
+
+    @abstractmethod
+    def get_svc(self, svc: int) -> str:
+        """Get SVC name.
+
+        :param svc: SVC number
+        :type svc: int
+        :return: SVC name
+        :rtype: str
+        """
+        ...
+
 
 class N32DisDataABC(DisDataABC, ABC):
     """N32DisDataABC abstract base class."""

@@ -8,7 +8,6 @@ from n32dis.dis.commands import make_byte, make_double, make_dword, make_float, 
 from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, offset_sign_pc, to_unsigned32
 
 from .base import GENPR_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, IndexData, N32DisRefABC
-from .data import PANDORA_SVC
 
 
 def make_gen_data(d: DisRefABC, size: str, address: int, count: int = 1) -> int:
@@ -1246,8 +1245,9 @@ class SvcNumCf(CfABC):
         :type d: DisRefABC
         """
         super().update_references(address, d)
+        assert isinstance(d, N32DisRefABC)
         svc: int = d.get_byte(address)
-        label: str = d.make_constant(svc, name=PANDORA_SVC.get(svc, f"SVC_{svc}"))
+        label: str = d.make_constant(svc, name=d.get_svc(svc))
         self.svc = svc
         self.svc_label = label
         self._next_pc = d.sub_callback(label, address + self.length)
