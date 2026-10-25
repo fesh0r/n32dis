@@ -22,6 +22,7 @@ from n32dis.dis import (
     pstring_sub,
 )
 from n32dis.dis.n32.classification import CaseDataCf, make_case_data
+from n32dis.dis.n32.data import acorn
 from n32dis.formats.n32 import ABSFile
 
 o_entries: list[Cmd2Args] = [
@@ -181,6 +182,8 @@ def main() -> None:
     # d.include_notes = False
     d.dump_cf = False
     # d.include_hexdump = False
+
+    acorn.data_pandora(d)
 
     d.add_sub_callback(0xF00153, pstring_sub)
     d.add_sub_callback(0xF00D05, handler_sub)

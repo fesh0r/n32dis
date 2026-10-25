@@ -24,6 +24,7 @@ from n32dis.dis import (
     make_word,
 )
 from n32dis.dis.classification import CfError, StringCf
+from n32dis.dis.n32.data import acorn
 from n32dis.formats.n32 import ABSFile
 
 o_entries: list[Cmd2Args] = [
@@ -330,6 +331,8 @@ def main() -> None:
     # d.include_notes = True
     d.dump_cf = False
     # d.include_hexdump = False
+
+    acorn.data_pandora(d)
 
     d.add_sub_callback(0x2DB9, brk_sub)
 

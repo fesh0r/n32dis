@@ -20,6 +20,7 @@ from n32dis.dis import (
     make_word,
     noreturn_sub,
 )
+from n32dis.dis.n32.data import acorn
 from n32dis.formats.n32 import ABSFile
 
 o_entries: list[Cmd2Args] = [(0xFCE, "entry_mod"), 0x10F3]
@@ -80,6 +81,8 @@ def main() -> None:
     # d.include_notes = False
     # d.dump_cf = False
     # d.include_hexdump = False
+
+    acorn.data_panos(d)
 
     d.add_sub_callback(0x1269, noreturn_sub)
 
