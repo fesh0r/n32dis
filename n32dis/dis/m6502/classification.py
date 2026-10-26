@@ -45,7 +45,7 @@ class ImmOperand(Operand):
 class RelOperand(Operand):
     """Relative Operand class."""
 
-    def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
+    def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS, opcode_size: int = 2) -> None:
         """Initialise RelOperand.
 
         :param v: value
@@ -55,6 +55,8 @@ class RelOperand(Operand):
         """
         assert -128 <= v <= 127
         super().__init__(v, t=t)
+        self.opcode_size: int = opcode_size
+        """Size of opcode, for PC offset."""
 
     @override
     def __str__(self) -> str:
@@ -71,7 +73,7 @@ class RelOperand(Operand):
         :return: target address
         :rtype: int|None
         """
-        return address + self.value
+        return address + self.opcode_size + self.value
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:

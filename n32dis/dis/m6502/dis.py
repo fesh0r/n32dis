@@ -598,38 +598,38 @@ class M6502Dis(Dis):
                 return Opcode(2, "SMB7", [self._op_zp()])
 
             case 0x0F:
-                return JumpOpcode(3, "BBR0", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBR0", [self._op_zp(), self._op_rel(3)], t=1)
             case 0x1F:
-                return JumpOpcode(3, "BBR1", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBR1", [self._op_zp(), self._op_rel(3)], t=1)
             case 0x2F:
-                return JumpOpcode(3, "BBR2", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBR2", [self._op_zp(), self._op_rel(3)], t=1)
             case 0x3F:
-                return JumpOpcode(3, "BBR3", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBR3", [self._op_zp(), self._op_rel(3)], t=1)
             case 0x4F:
-                return JumpOpcode(3, "BBR4", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBR4", [self._op_zp(), self._op_rel(3)], t=1)
             case 0x5F:
-                return JumpOpcode(3, "BBR5", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBR5", [self._op_zp(), self._op_rel(3)], t=1)
             case 0x6F:
-                return JumpOpcode(3, "BBR6", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBR6", [self._op_zp(), self._op_rel(3)], t=1)
             case 0x7F:
-                return JumpOpcode(3, "BBR7", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBR7", [self._op_zp(), self._op_rel(3)], t=1)
 
             case 0x8F:
-                return JumpOpcode(3, "BBS0", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBS0", [self._op_zp(), self._op_rel(3)], t=1)
             case 0x9F:
-                return JumpOpcode(3, "BBS1", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBS1", [self._op_zp(), self._op_rel(3)], t=1)
             case 0xAF:
-                return JumpOpcode(3, "BBS2", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBS2", [self._op_zp(), self._op_rel(3)], t=1)
             case 0xBF:
-                return JumpOpcode(3, "BBS3", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBS3", [self._op_zp(), self._op_rel(3)], t=1)
             case 0xCF:
-                return JumpOpcode(3, "BBS4", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBS4", [self._op_zp(), self._op_rel(3)], t=1)
             case 0xDF:
-                return JumpOpcode(3, "BBS5", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBS5", [self._op_zp(), self._op_rel(3)], t=1)
             case 0xEF:
-                return JumpOpcode(3, "BBS6", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBS6", [self._op_zp(), self._op_rel(3)], t=1)
             case 0xFF:
-                return JumpOpcode(3, "BBS7", [self._op_zp(), self._op_rel()], t=1)
+                return JumpOpcode(3, "BBS7", [self._op_zp(), self._op_rel(3)], t=1)
 
             case _:
                 return None
@@ -791,10 +791,10 @@ class M6502Dis(Dis):
         op: int = self.fetch_byte()
         return ImmOperand(op)
 
-    def _op_rel(self) -> Operand:
+    def _op_rel(self, opcode_size: int = 2) -> Operand:
         """Relative addressing mode."""
         op: int = sign_extend8(self.fetch_byte())
-        return RelOperand(op)
+        return RelOperand(op, opcode_size=opcode_size)
 
     def _op_zpx(self) -> Operand:
         """Zero page X addressing mode."""
