@@ -23,6 +23,7 @@ from .commands import (
     make_string,
     make_word,
 )
+from .m6502.dis import M6502Dis
 from .n32.commands import make_abs_constant, make_fstring, make_indexdata, make_indextarget
 from .n32.dis import N32Dis
 
@@ -31,6 +32,7 @@ __all__ = [
     "Cmd3Args",
     "Cmd4Args",
     "DisRefABC",
+    "M6502Dis",
     "N32Dis",
     "make_abs_constant",
     "make_address",
