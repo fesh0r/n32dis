@@ -397,7 +397,7 @@ class M6502Dis(Dis):
             case 0xFD:
                 return Opcode(3, "SBC", [self._op_absx()])
 
-            case 0x02:
+            case 0xA2:
                 return Opcode(2, "LDX", [self._op_imm()])
 
             case 0x06:
