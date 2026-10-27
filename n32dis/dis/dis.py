@@ -139,18 +139,18 @@ class Dis(DisRefABC):
 
     def classify_align(self) -> None:
         """Classify alignments."""
-        address: int = self.dc.base
-        end_address: int = address + self.dc.length
-        while address < end_address:
-            c: int = 0
-            ca: int = address + c
-            while MemTypeFlag.ALIGN in self.dc.get_memtype(ca):
-                c += 1
-                ca = address + c
-            if c:
-                address += make_skip(self, address, c)
-            else:
-                address += 1
+        for start_address, end_address in self.dc.get_regions():
+            address: int = start_address
+            while address < end_address:
+                c: int = 0
+                ca: int = address + c
+                while MemTypeFlag.ALIGN in self.dc.get_memtype(ca):
+                    c += 1
+                    ca = address + c
+                if c:
+                    address += make_skip(self, address, c)
+                else:
+                    address += 1
 
     def classify_pstrings(self, *, allow_cstring: bool = True) -> None:
         """Classify pstrings.
@@ -158,36 +158,36 @@ class Dis(DisRefABC):
         :param allow_cstring: check for cstring
         :type allow_cstring: bool, optional
         """
-        address: int = self.dc.base
-        end_address: int = address + self.dc.length
-        while address < end_address:
-            if not self._cf_check(address):
-                # first byte already classified
+        for start_address, end_address in self.dc.get_regions():
+            address: int = start_address
+            while address < end_address:
+                if not self._cf_check(address):
+                    # first byte already classified
+                    address += 1
+                    continue
+                length: int = self.get_byte(address)
                 address += 1
-                continue
-            length: int = self.get_byte(address)
-            address += 1
-            if length < 4 or not self._cf_check(address):
-                # string too short, or first byte not accessible
-                continue
-            c: int = 0
-            ca: int = address + c
-            cb: int = self.get_byte(ca)
-            while c < length and self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
-                c += 1
-                ca = address + c
-                if not self._cf_check(ca):
-                    # next byte not accessible
-                    break
-                cb = self.get_byte(ca)
-                if self.has_label(ca):
-                    break
-            if c == length - 1 and allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
-                # include final 0 byte
-                c += 1
-            if c == length:
-                address -= 1
-                address += make_pstring(self, address)
+                if length < 4 or not self._cf_check(address):
+                    # string too short, or first byte not accessible
+                    continue
+                c: int = 0
+                ca: int = address + c
+                cb: int = self.get_byte(ca)
+                while c < length and self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
+                    c += 1
+                    ca = address + c
+                    if not self._cf_check(ca):
+                        # next byte not accessible
+                        break
+                    cb = self.get_byte(ca)
+                    if self.has_label(ca):
+                        break
+                if c == length - 1 and allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
+                    # include final 0 byte
+                    c += 1
+                if c == length:
+                    address -= 1
+                    address += make_pstring(self, address)
 
     def classify_strings(self, *, allow_cstring: bool = True) -> None:
         """Classify strings.
@@ -195,30 +195,30 @@ class Dis(DisRefABC):
         :param allow_cstring: check for cstring
         :type allow_cstring: bool, optional
         """
-        address: int = self.dc.base
-        end_address: int = address + self.dc.length
-        while address < end_address:
-            c: int = 0
-            ca: int = address + c
-            cb: int = self.get_byte(ca)
-            while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
-                c += 1
-                ca = address + c
-                if not self._cf_check(ca):
-                    # next byte not accessible
-                    break
-                cb = self.get_byte(ca)
-                if self.has_label(ca):
-                    break
-            if c < 4:
-                # string too short
-                address += 1
-                continue
-            if allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
-                # cstring
-                address += make_cstring(self, address)
-            else:
-                address += make_string(self, address, c)
+        for start_address, end_address in self.dc.get_regions():
+            address: int = start_address
+            while address < end_address:
+                c: int = 0
+                ca: int = address + c
+                cb: int = self.get_byte(ca)
+                while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
+                    c += 1
+                    ca = address + c
+                    if not self._cf_check(ca):
+                        # next byte not accessible
+                        break
+                    cb = self.get_byte(ca)
+                    if self.has_label(ca):
+                        break
+                if c < 4:
+                    # string too short
+                    address += 1
+                    continue
+                if allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
+                    # cstring
+                    address += make_cstring(self, address)
+                else:
+                    address += make_string(self, address, c)
 
     def classify_uninit(self, *, allow_multibyte: bool = False) -> None:
         """Classify uninited bytes.
@@ -226,27 +226,27 @@ class Dis(DisRefABC):
         :param allow_multibyte: allow multibyte classifications
         :type allow_multibyte: bool, optional
         """
-        address: int = self.dc.base
-        end_address: int = address + self.dc.length
-        while address < end_address:
-            c: int = 0
-            ca: int = address + c
-            while self._cf_check(ca, is_init=False):
-                c += 1
-                ca = address + c
-                if self.has_label(ca):
-                    break
-            if c:
-                if not allow_multibyte or self.is_code(address):
-                    address += make_byte(self, address, c)
-                elif c % 4 == 0:
-                    address += make_dword(self, address, c)
-                elif c % 2 == 0:
-                    address += make_word(self, address, c)
+        for start_address, end_address in self.dc.get_regions():
+            address: int = start_address
+            while address < end_address:
+                c: int = 0
+                ca: int = address + c
+                while self._cf_check(ca, is_init=False):
+                    c += 1
+                    ca = address + c
+                    if self.has_label(ca):
+                        break
+                if c:
+                    if not allow_multibyte or self.is_code(address):
+                        address += make_byte(self, address, c)
+                    elif c % 4 == 0:
+                        address += make_dword(self, address, c)
+                    elif c % 2 == 0:
+                        address += make_word(self, address, c)
+                    else:
+                        address += make_byte(self, address, c)
                 else:
-                    address += make_byte(self, address, c)
-            else:
-                address += 1
+                    address += 1
 
     def classify_remaining(self, *, allow_multibyte: bool = False) -> None:
         """Classify all remaining bytes.
@@ -254,53 +254,53 @@ class Dis(DisRefABC):
         :param allow_multibyte: allow multibyte classifications
         :type allow_multibyte: bool, optional
         """
-        address: int = self.dc.base
-        end_address: int = address + self.dc.length
-        while address < end_address:
-            c: int = 0
-            ca: int = address + c
-            while self._cf_check(ca):
-                c += 1
-                ca = address + c
-                if self.has_label(ca):
-                    break
-            if c:
-                if not allow_multibyte or self.is_code(address):
-                    address += make_byte(self, address, c)
-                elif c % 4 == 0:
-                    address += make_dword(self, address, c)
-                elif c % 2 == 0:
-                    address += make_word(self, address, c)
+        for start_address, end_address in self.dc.get_regions():
+            address: int = start_address
+            while address < end_address:
+                c: int = 0
+                ca: int = address + c
+                while self._cf_check(ca):
+                    c += 1
+                    ca = address + c
+                    if self.has_label(ca):
+                        break
+                if c:
+                    if not allow_multibyte or self.is_code(address):
+                        address += make_byte(self, address, c)
+                    elif c % 4 == 0:
+                        address += make_dword(self, address, c)
+                    elif c % 2 == 0:
+                        address += make_word(self, address, c)
+                    else:
+                        address += make_byte(self, address, c)
                 else:
-                    address += make_byte(self, address, c)
-            else:
-                address += 1
+                    address += 1
 
     def _cf_check(self, address: int, *, is_init: bool = True) -> bool:
-        return self.address_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
+        return self.data_address_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
 
     def add_interior_labels(self) -> None:
         """Add inner labels for all labels inside another classification."""
-        address: int = self.dc.base
-        end_address: int = address + self.dc.length
-        while address < end_address:
-            c: CfABC | int | None = self.get_cf(address)
-            if not isinstance(c, CfABC):
-                address += 1
-                continue
-            if c.length > 1:
-                base: int = address
-                if isinstance(c, SkipCf):
-                    base = address + c.length
-                for i in range(1, c.length):
-                    target: int = address + i
-                    if self.has_label(target):
-                        self.make_offset_constant(base, target - base)
-                        if isinstance(c, SkipCf):
-                            self.add_note(target, "Inner label inside SkipCf")
-                        else:
-                            self.add_note(target, "Inner label")
-            address += c.length
+        for start_address, end_address in self.dc.get_regions():
+            address: int = start_address
+            while address < end_address:
+                c: CfABC | int | None = self.get_cf(address)
+                if not isinstance(c, CfABC):
+                    address += 1
+                    continue
+                if c.length > 1:
+                    base: int = address
+                    if isinstance(c, SkipCf):
+                        base = address + c.length
+                    for i in range(1, c.length):
+                        target: int = address + i
+                        if self.has_label(target):
+                            self.make_offset_constant(base, target - base)
+                            if isinstance(c, SkipCf):
+                                self.add_note(target, "Inner label inside SkipCf")
+                            else:
+                                self.add_note(target, "Inner label")
+                address += c.length
 
     def finalise_labels(self) -> None:
         """Finalise all labels."""
@@ -312,42 +312,42 @@ class Dis(DisRefABC):
         """Emit disassembly for all bytes."""
         msg: str
         out: list[str] = []
-        address: int = self.dc.base
-        end_address: int = address + self.dc.length
         out.extend(self.dc.header_lines(self))
-        was_data: bool = False
-        while address < end_address:
-            c: CfABC | int | None = self.get_cf(address)
-            if not isinstance(c, CfABC):
-                msg = f"Unclassified address: 0x{address:04X}"
-                raise DisError(msg)
-            if c.is_code:
-                if was_data:
-                    out.append("")
-                    was_data = False
-            else:
-                was_data = True
-            out.extend(self.dc.pre_lines(address, self))
-            out.extend(self.get_all_labels(address))
-            out.extend(self.dc.mid_lines(address, self))
-            out.extend(c.emit(address, self))
-            out.extend(self.dc.post_lines(address, self))
-            if self.include_notes and address in self.notes:
-                out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
-            if c.length > 1:
-                for a in range(address + 1, address + c.length):
-                    if self.include_notes and a in self.notes:
-                        out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
-                    if self.dc.pre_lines(a, self):
-                        msg = f"Got pre_lines for interior address: 0x{a:04X}"
-                        raise DisError(msg)
-                    if self.dc.mid_lines(a, self):
-                        msg = f"Got mid_lines for interior address: 0x{a:04X}"
-                        raise DisError(msg)
-                    if self.dc.post_lines(a, self):
-                        msg = f"Got post_lines for interior address: 0x{a:04X}"
-                        raise DisError(msg)
-            address += c.length
+        for start_address, end_address in self.dc.get_regions():
+            address: int = start_address
+            was_data: bool = False
+            while address < end_address:
+                c: CfABC | int | None = self.get_cf(address)
+                if not isinstance(c, CfABC):
+                    msg = f"Unclassified address: 0x{address:04X}"
+                    raise DisError(msg)
+                if c.is_code:
+                    if was_data:
+                        out.append("")
+                        was_data = False
+                else:
+                    was_data = True
+                out.extend(self.dc.pre_lines(address, self))
+                out.extend(self.get_all_labels(address))
+                out.extend(self.dc.mid_lines(address, self))
+                out.extend(c.emit(address, self))
+                out.extend(self.dc.post_lines(address, self))
+                if self.include_notes and address in self.notes:
+                    out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
+                if c.length > 1:
+                    for a in range(address + 1, address + c.length):
+                        if self.include_notes and a in self.notes:
+                            out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
+                        if self.dc.pre_lines(a, self):
+                            msg = f"Got pre_lines for interior address: 0x{a:04X}"
+                            raise DisError(msg)
+                        if self.dc.mid_lines(a, self):
+                            msg = f"Got mid_lines for interior address: 0x{a:04X}"
+                            raise DisError(msg)
+                        if self.dc.post_lines(a, self):
+                            msg = f"Got post_lines for interior address: 0x{a:04X}"
+                            raise DisError(msg)
+                address += c.length
         out.extend(self.dc.footer_lines(self))
         out.append("")
         result: str = "\n".join(out)
@@ -528,7 +528,7 @@ class Dis(DisRefABC):
 
     @override
     def address_valid(self, address: int) -> bool:
-        """Check if address is valid.
+        """Check if address is valid for processor.
 
         :param address: address to check
         :type address: int
@@ -538,6 +538,28 @@ class Dis(DisRefABC):
         return self.dc.address_valid(address)
 
     @override
+    def data_address_valid(self, address: int) -> bool:
+        """Check if address is valid for data.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        return self.dc.data_address_valid(address)
+
+    @override
+    def label_address_valid(self, address: int) -> bool:
+        """Check if address is valid for label.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        return self.dc.label_address_valid(address)
+
+    @override
     def add_entry(self, address: int) -> None:
         """Add entry point.
 
@@ -545,7 +567,7 @@ class Dis(DisRefABC):
         :type address: int
         """
         msg: str
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.entry_points.append(address)
@@ -559,7 +581,7 @@ class Dis(DisRefABC):
         :type address: int
         """
         msg: str
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             msg = f"Nonentry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.traced_entry_points.add(address)
@@ -685,7 +707,7 @@ class Dis(DisRefABC):
         :type: CfABC|int|None
         """
         msg: str
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg)
         return self.cf.get(address)
@@ -702,7 +724,7 @@ class Dis(DisRefABC):
         if isinstance(c, int) and c != INSIDE_CF:
             msg = f"Invalid classification: {c}"
             raise CfError(msg)
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg)
         self.cf[address] = c
@@ -721,7 +743,7 @@ class Dis(DisRefABC):
         if count <= 0:
             msg = f"Bad count: {count}"
             raise MemError(msg)
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg)
         return any(self.cf.get(address + i) is not None for i in range(count))
@@ -841,7 +863,7 @@ class Dis(DisRefABC):
         :type auto: bool, optional
         """
         msg: str
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
         if name == "":
@@ -872,7 +894,7 @@ class Dis(DisRefABC):
         :type ref_address: int, optional
         """
         msg: str
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
         if address not in self.labels:
@@ -901,7 +923,7 @@ class Dis(DisRefABC):
         :return: label exists
         :rtype: bool
         """
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             return False
         return address in self.labels
 
@@ -914,7 +936,7 @@ class Dis(DisRefABC):
         :return: first label at address
         :rtype: str|None
         """
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             return None
         try:
             return self.labels[address].get_label()
@@ -929,7 +951,7 @@ class Dis(DisRefABC):
         :return: list of labels at address
         :rtype: list[str]
         """
-        if not self.address_valid(address):
+        if not self.data_address_valid(address):
             return []
         try:
             return self.labels[address].get_all_labels()

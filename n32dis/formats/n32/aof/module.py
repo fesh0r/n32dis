@@ -9,7 +9,7 @@ from n32dis.binstream import BinaryStream
 from n32dis.dis.base import DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.dis.commands import make_reloc
 from n32dis.dis.n32.base import N32DisDataABC
-from n32dis.util import emit, round_up
+from n32dis.util import emit, merge_regions, round_up
 
 from .area import (
     AbsoluteConstant,
@@ -122,6 +122,10 @@ class Module(N32DisDataABC):
         """Array of area tags in order of areas in memory."""
         self._base: int = _MODULE_BASE
         """Base of module data."""
+        self.regions: list[tuple[int, int]] = []
+        """List of data regions."""
+        self.label_regions: list[tuple[int, int]] = []
+        """List of valid label regions."""
 
     @override
     def __str__(self) -> str:
@@ -202,19 +206,66 @@ class Module(N32DisDataABC):
         if import_.label not in self.imports:
             self.imports[import_.label] = import_
 
-    @property
     @override
-    def base(self) -> int:
-        """Get base address of data.
+    def get_regions(self) -> list[tuple[int, int]]:
+        """Get non-overlapping list of regions to disassemble.
 
-        :return: base address
-        :rtype: int
+        :return: list of regions
+        :rtype: list[tuple[int,int]]
         """
         msg: str
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        return self._base
+        return self.regions
+
+    def _add_region(self, address: int, count: int) -> None:
+        """Add disassembly region.
+
+        :param address: start address
+        :type address: int
+        :param count: length of region
+        :type count: int
+        """
+        msg: str
+        if count <= 0:
+            msg = f"Bad count: {count}"
+            raise IndexError(msg)
+        end: int = address + count
+        if not self.address_valid(address):
+            msg = f"Address invalid: {address}"
+            raise IndexError(msg)
+        if not self.address_valid(end - 1):
+            msg = f"Address invalid: {end - 1}"
+            raise IndexError(msg)
+        r: list[tuple[int, int]] = merge_regions([*self.regions, (address, end)])
+        if len(r) > 1:
+            msg = "Multiple disassembly regions not supported for AOF files"
+            raise AOFError(msg)
+        self.regions = r
+        self.add_label_region(address, count)
+
+    @override
+    def add_label_region(self, address: int, count: int) -> None:
+        """Add valid label region.
+
+        :param address: start address
+        :type address: int
+        :param count: length of region
+        :type count: int
+        """
+        msg: str
+        if count <= 0:
+            msg = f"Bad count: {count}"
+            raise IndexError(msg)
+        end: int = address + count
+        if not self.address_valid(address):
+            msg = f"Address invalid: {address}"
+            raise IndexError(msg)
+        if not self.address_valid(end - 1):
+            msg = f"Address invalid: {end - 1}"
+            raise IndexError(msg)
+        self.label_regions = merge_regions([*self.label_regions, (address, address + count)])
 
     @property
     @override
@@ -384,8 +435,7 @@ class Module(N32DisDataABC):
         msg = f"Area not found for address: {address}"
         raise IndexError(msg)
 
-    @override
-    def data_offset(self, address: int) -> int:
+    def _data_offset(self, address: int) -> int:
         """Return offset of address in data.
 
         :param address: absolute address
@@ -402,7 +452,33 @@ class Module(N32DisDataABC):
 
     @override
     def address_valid(self, address: int) -> bool:
-        """Check if address is valid.
+        """Check if address is valid for processor.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        return 0 <= address < 0x1_0000_0000
+
+    @override
+    def data_address_valid(self, address: int) -> bool:
+        """Check if address is valid for data.
+
+        :param address: address
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        return any(start <= address < end for start, end in self.regions)
+
+    @override
+    def label_address_valid(self, address: int) -> bool:
+        """Check if address is valid for label.
 
         :param address: address to check
         :type address: int
@@ -413,11 +489,7 @@ class Module(N32DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        try:
-            _ = self.data_offset(address)
-        except IndexError:
-            return False
-        return True
+        return any(start <= address < end for start, end in self.label_regions)
 
     @override
     def get_byte(self, address: int) -> int:
@@ -432,7 +504,7 @@ class Module(N32DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        offset: int = self.data_offset(address)
+        offset: int = self._data_offset(address)
         return self.data[offset]
 
     @override
@@ -453,7 +525,7 @@ class Module(N32DisDataABC):
         if count <= 0:
             msg = f"Bad count: {count}"
             raise IndexError(msg)
-        offset: int = self.data_offset(address)
+        offset: int = self._data_offset(address)
         return bytes(self.data[offset : offset + count])
 
     @override
@@ -469,7 +541,7 @@ class Module(N32DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        offset: int = self.data_offset(address)
+        offset: int = self._data_offset(address)
         return MemTypeFlag(self.data_type[offset])
 
     @override
@@ -739,11 +811,13 @@ class Module(N32DisDataABC):
                 total_size += area.size
         self.data = bytearray(total_size)
         self.data_type = bytearray(total_size)
+        if total_size:
+            self._add_region(self._base, total_size)
         for r in align_ranges:
             for i in r:
                 self.data_type[i - self._base] |= MemTypeFlag.ALIGN
         if ca := self.code_area:
-            data_offset: int = self.data_offset(ca.address(0))
+            data_offset: int = self._data_offset(ca.address(0))
             for i in range(data_offset, data_offset + ca.size):
                 self.data_type[i] |= MemTypeFlag.CODE
 
@@ -808,7 +882,7 @@ class Module(N32DisDataABC):
         if not (area.offset_valid(offset) and area.offset_valid(offset + len(data) - 1)):
             msg = f"Store outside area: {offset}"
             raise AOFError(msg)
-        data_offset: int = self.data_offset(area.address(offset))
+        data_offset: int = self._data_offset(area.address(offset))
         self.data[data_offset : data_offset + len(data)] = data
         for i in range(data_offset, data_offset + len(data)):
             self.data_type[i] |= MemTypeFlag.INIT | type_

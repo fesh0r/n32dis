@@ -235,7 +235,29 @@ class DisRefABC(ABC):
 
     @abstractmethod
     def address_valid(self, address: int) -> bool:
-        """Check if address is valid.
+        """Check if address is valid for processor.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
+    def data_address_valid(self, address: int) -> bool:
+        """Check if address is valid for data.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
+    def label_address_valid(self, address: int) -> bool:
+        """Check if address is valid for label.
 
         :param address: address to check
         :type address: int
@@ -489,21 +511,31 @@ class DisDataABC(ABC):
 
     @property
     @abstractmethod
-    def base(self) -> int:
-        """Get base address of data.
-
-        :return: base address
-        :rtype: int
-        """
-        ...
-
-    @property
-    @abstractmethod
     def length(self) -> int:
         """Get length of data.
 
         :return: data length
         :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def get_regions(self) -> list[tuple[int, int]]:
+        """Get non-overlapping list of regions to disassemble.
+
+        :return: list of regions
+        :rtype: list[tuple[int,int]]
+        """
+        ...
+
+    @abstractmethod
+    def add_label_region(self, address: int, count: int) -> None:
+        """Add valid label region.
+
+        :param address: start address
+        :type address: int
+        :param count: length of region
+        :type count: int
         """
         ...
 
@@ -556,19 +588,30 @@ class DisDataABC(ABC):
         ...
 
     @abstractmethod
-    def data_offset(self, address: int) -> int:
-        """Return offset of address in data.
+    def address_valid(self, address: int) -> bool:
+        """Check if address is valid for processor.
 
-        :param address: absolute address
+        :param address: address to check
         :type address: int
-        :return: data offset
-        :rtype: int
+        :return: address is valid
+        :rtype: bool
         """
         ...
 
     @abstractmethod
-    def address_valid(self, address: int) -> bool:
-        """Check if address is valid.
+    def data_address_valid(self, address: int) -> bool:
+        """Check if address is valid for data.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
+    def label_address_valid(self, address: int) -> bool:
+        """Check if address is valid for label.
 
         :param address: address to check
         :type address: int

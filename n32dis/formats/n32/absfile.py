@@ -6,7 +6,7 @@ from typing import override
 
 from n32dis.dis.base import DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.dis.n32.base import N32DisDataABC
-from n32dis.util import emit, offset_label, offset_sign
+from n32dis.util import emit, merge_regions, offset_label, offset_sign
 
 
 class ABSError(DisDataError):
@@ -80,6 +80,11 @@ class ABSFile(N32DisDataABC):
         """Dict of offset constants keyed by address."""
         self._abs_address: dict[int, list[str]] = defaultdict(list)
         """Dict of absolute address constants, keyed by address, used for lookup."""
+        self.regions: list[tuple[int, int]] = []
+        """List of data regions."""
+        self.label_regions: list[tuple[int, int]] = []
+        """List of valid label regions."""
+        self._add_region(base, len(data))
 
     @property
     @override
@@ -93,16 +98,6 @@ class ABSFile(N32DisDataABC):
 
     @property
     @override
-    def base(self) -> int:
-        """Get base address of data.
-
-        :return: base address
-        :rtype: int
-        """
-        return self._base
-
-    @property
-    @override
     def length(self) -> int:
         """Get length of data.
 
@@ -110,6 +105,63 @@ class ABSFile(N32DisDataABC):
         :rtype: int
         """
         return len(self.data)
+
+    @override
+    def get_regions(self) -> list[tuple[int, int]]:
+        """Get non-overlapping list of regions to disassemble.
+
+        :return: list of regions
+        :rtype: list[tuple[int,int]]
+        """
+        return self.regions
+
+    def _add_region(self, address: int, count: int) -> None:
+        """Add disassembly region.
+
+        :param address: start address
+        :type address: int
+        :param count: length of region
+        :type count: int
+        """
+        msg: str
+        if count <= 0:
+            msg = f"Bad count: {count}"
+            raise IndexError(msg)
+        if not self.address_valid(address):
+            msg = f"Address invalid: {address}"
+            raise IndexError(msg)
+        end: int = address + count
+        if not self.address_valid(end - 1):
+            msg = f"Address invalid: {end - 1}"
+            raise IndexError(msg)
+        r: list[tuple[int, int]] = merge_regions([*self.regions, (address, end)])
+        if len(r) > 1:
+            msg = "Multiple disassembly regions not supported for ABS files"
+            raise DisDataError(msg)
+        self.regions = r
+        self.add_label_region(address, count)
+
+    @override
+    def add_label_region(self, address: int, count: int) -> None:
+        """Add valid label region.
+
+        :param address: start address
+        :type address: int
+        :param count: length of region
+        :type count: int
+        """
+        msg: str
+        if count <= 0:
+            msg = f"Bad count: {count}"
+            raise IndexError(msg)
+        if not self.address_valid(address):
+            msg = f"Address invalid: {address}"
+            raise IndexError(msg)
+        end: int = address + count
+        if not self.address_valid(end - 1):
+            msg = f"Address invalid: {end - 1}"
+            raise IndexError(msg)
+        self.label_regions = merge_regions(merge_regions([*self.label_regions, (address, end)]))
 
     @override
     def update_references(self, d: DisRefABC) -> None:
@@ -177,8 +229,8 @@ class ABSFile(N32DisDataABC):
         :param offset: offset
         :type offset: int
         """
-        _ = self.data_offset(address)
-        _ = self.data_offset(address + offset)
+        _ = self._data_offset(address)
+        _ = self._data_offset(address + offset)
         self.offset_constants[address].add(offset)
 
     @override
@@ -218,8 +270,7 @@ class ABSFile(N32DisDataABC):
                 return self._abs_address[address][0]
         return None
 
-    @override
-    def data_offset(self, address: int) -> int:
+    def _data_offset(self, address: int) -> int:
         """Return offset of address in data.
 
         :param address: absolute address
@@ -228,7 +279,7 @@ class ABSFile(N32DisDataABC):
         :rtype: int
         """
         msg: str
-        offset: int = address - self.base
+        offset: int = address - self._base
         if offset < 0 or offset >= len(self.data):
             msg = f"Address outside data: {address}"
             raise IndexError(msg)
@@ -236,18 +287,36 @@ class ABSFile(N32DisDataABC):
 
     @override
     def address_valid(self, address: int) -> bool:
-        """Check if address is valid.
+        """Check if address is valid for processor.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        return 0 <= address < 0x1_0000_0000
+
+    @override
+    def data_address_valid(self, address: int) -> bool:
+        """Check if address is valid for data.
 
         :param address: address
         :type address: int
         :return: address is valid
         :rtype: bool
         """
-        try:
-            _ = self.data_offset(address)
-        except IndexError:
-            return False
-        return True
+        return any(start <= address < end for start, end in self.regions)
+
+    @override
+    def label_address_valid(self, address: int) -> bool:
+        """Check if address is valid for label.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        return any(start <= address < end for start, end in self.label_regions)
 
     @override
     def get_byte(self, address: int) -> int:
@@ -258,7 +327,7 @@ class ABSFile(N32DisDataABC):
         :return: data at address
         :rtype: int
         """
-        offset: int = self.data_offset(address)
+        offset: int = self._data_offset(address)
         return self.data[offset]
 
     @override
@@ -272,7 +341,7 @@ class ABSFile(N32DisDataABC):
         :return: data at address
         :rtype: bytes
         """
-        offset: int = self.data_offset(address)
+        offset: int = self._data_offset(address)
         if count <= 0:
             msg = f"Bad count: {count}"
             raise IndexError(msg)
@@ -287,7 +356,7 @@ class ABSFile(N32DisDataABC):
         :return: memory type
         :rtype: MemTypeFlag
         """
-        offset: int = self.data_offset(address)
+        offset: int = self._data_offset(address)
         if offset >= self.orig_size:
             return MemTypeFlag(0)
         return MemTypeFlag.INIT | MemTypeFlag.CODE
@@ -365,7 +434,7 @@ class ABSFile(N32DisDataABC):
         line: str
         if self.name:
             out.append(f"; {self.name}")
-        line = emit("ABSORG", f":{self.base:04X}")
+        line = emit("ABSORG", f":{self._base:04X}")
         out.append(d.format_header(line))
         if self.constants:
             out.append(";")
