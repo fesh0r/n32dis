@@ -57,8 +57,8 @@ class Dis(DisRefABC):
         """
         self.dc: DisDataABC = dc
         """Data provider instance."""
-        self.cf: list[CfABC | int | None] = [None] * dc.length
-        """List of classifications."""
+        self.cf: dict[int, CfABC | int | None] = {}
+        """Dict of classifications."""
         self.pc: int = 0
         """Current program counter."""
         self.offset: int = 0
@@ -575,11 +575,10 @@ class Dis(DisRefABC):
         """
         msg: str
         try:
-            val: int = self.dc.get_byte(address)
+            return self.dc.get_byte(address)
         except IndexError as exc:
             msg = f"Outside memory: 0x{address:04X}"
             raise MemError(msg) from exc
-        return val
 
     @override
     def get_bytes(self, address: int, count: int) -> bytes:
@@ -686,13 +685,10 @@ class Dis(DisRefABC):
         :type: CfABC|int|None
         """
         msg: str
-        try:
-            offset: int = self.dc.data_offset(address)
-            val: CfABC | int | None = self.cf[offset]
-        except IndexError as exc:
+        if not self.address_valid(address):
             msg = f"Outside memory: 0x{address:04X}"
-            raise MemError(msg) from exc
-        return val
+            raise MemError(msg)
+        return self.cf.get(address)
 
     def set_cf(self, address: int, c: CfABC | int) -> None:
         """Set classification of given address.
@@ -706,12 +702,10 @@ class Dis(DisRefABC):
         if isinstance(c, int) and c != INSIDE_CF:
             msg = f"Invalid classification: {c}"
             raise CfError(msg)
-        try:
-            offset: int = self.dc.data_offset(address)
-            self.cf[offset] = c
-        except IndexError as exc:
+        if not self.address_valid(address):
             msg = f"Outside memory: 0x{address:04X}"
-            raise MemError(msg) from exc
+            raise MemError(msg)
+        self.cf[address] = c
 
     def has_cf(self, address: int, count: int = 1) -> bool:
         """Check if any addresses in range are classified.
@@ -723,15 +717,14 @@ class Dis(DisRefABC):
         :return: status of range of addresses
         :rtype: bool
         """
-        try:
-            offset: int = self.dc.data_offset(address)
-        except IndexError as exc:
-            msg = f"Outside memory: 0x{address:04X}"
-            raise MemError(msg) from exc
+        msg: str
         if count <= 0:
             msg = f"Bad count: {count}"
             raise MemError(msg)
-        return any(x is not None for x in self.cf[offset : offset + count])
+        if not self.address_valid(address):
+            msg = f"Outside memory: 0x{address:04X}"
+            raise MemError(msg)
+        return any(self.cf.get(address + i) is not None for i in range(count))
 
     def is_init(self, address: int) -> bool:
         """Check if address is init or noninit.
