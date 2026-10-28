@@ -268,6 +268,17 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def add_label_region(self, address: int, count: int) -> None:
+        """Add valid label region.
+
+        :param address: start address
+        :type address: int
+        :param count: length of region
+        :type count: int
+        """
+        ...
+
+    @abstractmethod
     def get_byte(self, address: int) -> int:
         """Get single byte at given address.
 

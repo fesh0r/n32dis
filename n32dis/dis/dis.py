@@ -560,6 +560,17 @@ class Dis(DisRefABC):
         return self.dc.label_address_valid(address)
 
     @override
+    def add_label_region(self, address: int, count: int) -> None:
+        """Add valid label region.
+
+        :param address: start address
+        :type address: int
+        :param count: length of region
+        :type count: int
+        """
+        return self.dc.add_label_region(address, count)
+
+    @override
     def add_entry(self, address: int) -> None:
         """Add entry point.
 

@@ -8,7 +8,6 @@ from n32dis.dis import (
     Cmd4Args,
     DisRefABC,
     N32Dis,
-    make_abs_constant,
     make_address,
     make_align,
     make_byte,
@@ -51,7 +50,6 @@ o_label: list[Cmd2Args] = [
     (0x1FE2, "DELBLOCK"),
     (0x1FFD, "DELBLOCK10"),
 ]
-o_abs: list[Cmd2Args] = []
 o_byte: list[Cmd3Args] = []
 o_word: list[Cmd3Args] = []
 o_dword: list[Cmd3Args] = []
@@ -357,8 +355,6 @@ def main() -> None:
         make_nonentry(d, i)
     for i in o_label:
         make_label(d, i)
-    for i in o_abs:
-        make_abs_constant(d, i)
     for i in o_byte:
         _ = make_byte(d, i)
     for i in o_word:

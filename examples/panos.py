@@ -7,7 +7,6 @@ from n32dis.dis import (
     Cmd3Args,
     Cmd4Args,
     N32Dis,
-    make_abs_constant,
     make_byte,
     make_cstring,
     make_dword,
@@ -26,7 +25,6 @@ from n32dis.formats.n32 import ABSFile
 o_entries: list[Cmd2Args] = [(0xFCE, "entry_mod"), 0x10F3]
 o_nonentries: list[int] = []
 o_label: list[Cmd2Args] = []
-o_abs: list[Cmd2Args] = []
 o_byte: list[Cmd3Args] = []
 o_word: list[Cmd3Args] = []
 o_dword: list[Cmd3Args] = []
@@ -92,8 +90,6 @@ def main() -> None:
         make_nonentry(d, i)
     for i in o_label:
         make_label(d, i)
-    for i in o_abs:
-        make_abs_constant(d, i)
     for i in o_byte:
         _ = make_byte(d, i)
     for i in o_word:

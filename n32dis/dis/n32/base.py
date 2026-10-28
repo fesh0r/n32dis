@@ -56,30 +56,6 @@ class N32DisRefABC(DisRefABC, ABC):
     """N32 Disassembler reference interface class."""
 
     @abstractmethod
-    def make_abs_constant(self, address: int, *, name: str | None = None) -> str:
-        """Make an absolute address constant.
-
-        :param address: address
-        :type address: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def get_abs_constant(self, address: int) -> str | None:
-        """Get absolute address constant for given address.
-
-        :param address: address
-        :type address: int
-        :return: constant for address
-        :rtype: str|None
-        """
-        ...
-
-    @abstractmethod
     def add_indexdata(self, address: int, size: int, offset: int) -> None:
         """Add an IndexData for address.
 
@@ -202,32 +178,6 @@ class N32DisRefABC(DisRefABC, ABC):
 
 class N32DisDataABC(DisDataABC, ABC):
     """N32DisDataABC abstract base class."""
-
-    @abstractmethod
-    def make_abs_constant(self, d: DisRefABC, address: int, *, name: str | None = None) -> str:
-        """Make an absolute address constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param address: address
-        :type address: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def get_abs_constant(self, address: int) -> str | None:
-        """Get absolute address constant for given address.
-
-        :param address: address
-        :type address: int
-        :return: constant for address
-        :rtype: str|None
-        """
-        ...
 
     @abstractmethod
     def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:

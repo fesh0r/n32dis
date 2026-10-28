@@ -13,7 +13,6 @@ from n32dis.dis.n32.base import N32DisDataABC
 from n32dis.util import emit, merge_regions, round_up
 
 from .area import (
-    AbsoluteConstant,
     AddressOffsetConstant,
     Area,
     BaseConstant,
@@ -111,8 +110,6 @@ class Module(N32DisDataABC):
         """Dict of constants in module, keyed by name."""
         self.offset_constants: dict[int, list[BaseConstant]] = defaultdict(list)
         """Dict of offset constants keyed by address."""
-        self._abs_address: dict[int, list[BaseConstant]] = defaultdict(list)
-        """Dict of absolute address constants, keyed by address, used for lookup."""
         self.data: bytearray = bytearray()
         """Module data."""
         self.data_type: bytearray = bytearray()
@@ -389,43 +386,6 @@ class Module(N32DisDataABC):
             raise AOFError(msg)
         constant: BaseConstant = AddressOffsetConstant(offset, base=address)
         self.offset_constants[address].append(constant)
-
-    @override
-    def make_abs_constant(self, d: DisRefABC, address: int, *, name: str | None = None) -> str:
-        """Make an absolute address constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param address: constant address
-        :type address: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        constant: BaseConstant = AbsoluteConstant(address, label=name)
-        label: str | None = constant.label
-        assert label is not None
-        if label not in self.constants:
-            d.add_name(label)
-            self.constants[label] = constant
-            self._abs_address[address].append(constant)
-        return label
-
-    @override
-    def get_abs_constant(self, address: int) -> str | None:
-        """Get absolute address constant for given address.
-
-        :param address: address
-        :type address: int
-        :return: constant for address
-        :rtype: str|None
-        """
-        if address in self._abs_address:
-            if len(self._abs_address[address]):
-                constant: BaseConstant = self._abs_address[address][0]
-                return constant.label
-        return None
 
     def area_address(self, address: int) -> tuple[Area, int]:
         """Return tuple of Area and offset for given absolute address.

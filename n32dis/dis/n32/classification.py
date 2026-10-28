@@ -631,10 +631,7 @@ class AbsGenOperand(GenOperand):
         target: int | None = self.target(address, d)
         assert target is not None
         label: str | None
-        if self.is_jump_target:
-            if label := d.get_label(target):
-                return f"@{label}"
-        elif label := d.get_abs_constant(target):
+        if label := d.get_label(target):
             return f"@{label}"
         return str(self)
 
