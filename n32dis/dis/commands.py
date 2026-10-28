@@ -295,7 +295,7 @@ def make_pstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
         msg = f"PString empty: 0x{address:04X}"
         raise CfError(msg)
     if not d.is_all_init(address, length + 1):
-        msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length + 1:04X}"
+        msg = f"PString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
@@ -331,7 +331,7 @@ def make_cstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
         msg = f"CString empty: 0x{address:04X}"
         raise CfError(msg)
     if not d.is_all_init(address, length):
-        msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length:04X}"
+        msg = f"CString has UNINIT: 0x{address:04X}:0x{address + length - 1:04X}"
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
@@ -366,7 +366,7 @@ def make_align(d: DisRefABC, address: Cmd3Args, width: int = 4, name: str | None
         raise CfError(msg)
     length: int = round_up(address, width) - address
     if length == 0:
-        msg = f"Align has no effect: {width}"
+        msg = f"Align has no effect: 0x{address:04X}"
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
@@ -397,7 +397,10 @@ def make_skip(d: DisRefABC, address: Cmd3Args, length: int | None = None, name: 
             (address,) = address
     assert length is not None
     if d.is_all_init(address, length):
-        msg = f"Skip has INIT: 0x{address:04X}:0x{address + length:04X}"
+        if length > 1:
+            msg = f"Skip has INIT: 0x{address:04X}:0x{address + length - 1:04X}"
+        else:
+            msg = f"Skip has INIT: 0x{address:04X}"
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
@@ -425,7 +428,10 @@ def make_reloc(d: DisRefABC, address: int, reloc: RelocABC, name: str | None = N
         msg = f"Invalid reloc width: {length}"
         raise CfError(msg)
     if not d.is_all_init(address, length):
-        msg = f"Reloc has UNINIT: 0x{address:04X}:0x{address + length:04X}"
+        if length > 1:
+            msg = f"Reloc has UNINIT: 0x{address:04X}:0x{address + length - 1:04X}"
+        else:
+            msg = f"Reloc has UNINIT: 0x{address:04X}"
         raise CfError(msg)
     if name is not None:
         d.add_label(address, name)
@@ -455,7 +461,10 @@ def make_offset_data(d: DisRefABC, width: int, address: int, base: int, count: i
         raise CfError(msg)
     length: int = count * width
     if not d.is_all_init(address, length):
-        msg = f"offset data has UNINIT: 0x{address:04X}"
+        if length > 1:
+            msg = f"offset data has UNINIT: 0x{address:04X}:0x{address + length - 1:04X}"
+        else:
+            msg = f"offset data has UNINIT: 0x{address:04X}"
         raise CfError(msg)
     d.add_cf(address, OffsetDataCf(length, width, base))
     return length
@@ -481,7 +490,10 @@ def make_address(d: DisRefABC, width: int, address: int, count: int = 1) -> int:
         raise CfError(msg)
     length: int = count * width
     if not d.is_all_init(address, length):
-        msg = f"address has UNINIT: 0x{address:04X}"
+        if length > 1:
+            msg = f"address has UNINIT: 0x{address:04X}:0x{address + length - 1:04X}"
+        else:
+            msg = f"address has UNINIT: 0x{address:04X}"
         raise CfError(msg)
     d.add_cf(address, AddressCf(length, width))
     return length
