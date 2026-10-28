@@ -15,14 +15,60 @@ class BinError(DisDataError):
 class BinFile(DisDataABC):
     """Plain binary file class."""
 
-    def __init__(
-        self,
-        base: int,
-        *,
-        data: bytes | None = None,
-        file_path: Path | str | None = None,
-    ) -> None:
-        """Initialise BinFile, providing initial data or file to read from.
+    def __init__(self, base: int | None, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        """Initialise BinFile, optionally providing initial data or file to read from.
+
+        Either data or file_path should be provided, not both.
+
+        :param base: load offset of data
+        :type base: int, optional
+        :param data: bytes to use as data
+        :type data: bytes, optional
+        :param file_path: filename to read data from
+        :type file_path: Path|str, optional
+        """
+        self.data: bytearray = bytearray(0x1_0000)
+        """Entire memory data."""
+        self.data_type: bytearray = bytearray(0x1_0000)
+        """List of type of data."""
+        self.name: str | None = None
+        """File name."""
+        self._has_data: bool = False
+        """Does this file have data?"""
+        self.constants: dict[str, str] = {}
+        """Dict of constants in module, keyed by name."""
+        self.offset_constants: dict[int, set[int]] = defaultdict(set)
+        """Dict of offset constants keyed by address."""
+        self.regions: list[tuple[int, int]] = []
+        """List of data regions."""
+        self.label_regions: list[tuple[int, int]] = []
+        """List of valid label regions."""
+        self.add_label_region(0, 0x1_0000)
+        if base is not None and (data is not None or file_path is not None):
+            self.add_data(base, data=data, file_path=file_path)
+
+    @property
+    @override
+    def processor(self) -> ProcessorType:
+        """Get processor type for data.
+
+        :return: processor
+        :rtype: ProcessorType
+        """
+        return ProcessorType.M6502
+
+    @override
+    def has_data(self) -> bool:
+        """Return if this file has data present.
+
+        :return: file has data
+        :rtype: bool
+        """
+        return self._has_data
+
+    @override
+    def add_data(self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        """Add a data file to memory.
 
         Either data or file_path should be provided, not both.
 
@@ -31,7 +77,7 @@ class BinFile(DisDataABC):
         :param data: bytes to use as data
         :type data: bytes, optional
         :param file_path: filename to read data from
-        :type file_path: Path | str, optional
+        :type file_path: Path|str, optional
         """
         msg: str
         if data is not None and file_path is not None:
@@ -47,47 +93,20 @@ class BinFile(DisDataABC):
             with file_path.open("rb") as file_handle:
                 data = file_handle.read()
         assert data is not None
-        if base < 0 or base + len(data) >= 0x1_0000:
-            msg = f"Invalid base: {base}"
+        if not data:
+            msg = "Data empty"
+            raise ValueError(msg)
+        end: int = base + len(data)
+        if base < 0 or end >= 0x1_0000:
+            msg = f"Invalid base: 0x{base:04X}"
             raise BinError(msg)
-        self.orig_size: int = len(data)
-        """Size of provided data."""
-        self.data: bytes = data
-        """Data bytes."""
-        self._base: int = base
-        """Base of data."""
-        self.name: str | None = None
-        """File name."""
-        if file_path is not None:
+        self.data[base:end] = data
+        for i in range(base, end):
+            self.data_type[i] |= MemTypeFlag.INIT | MemTypeFlag.CODE
+        self._add_region(base, len(data))
+        if self.name is None and file_path is not None:
             self.name = file_path.name
-        self.constants: dict[str, str] = {}
-        """Dict of constants in module, keyed by name."""
-        self.offset_constants: dict[int, set[int]] = defaultdict(set)
-        """Dict of offset constants keyed by address."""
-        self.regions: list[tuple[int, int]] = []
-        """List of data regions."""
-        self.label_regions: list[tuple[int, int]] = []
-        """List of valid label regions."""
-
-    @property
-    @override
-    def processor(self) -> ProcessorType:
-        """Get processor type for data.
-
-        :return: processor
-        :rtype: ProcessorType
-        """
-        return ProcessorType.M6502
-
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of data.
-
-        :return: data length
-        :rtype: int
-        """
-        return len(self.data)
+        self._has_data = True
 
     @override
     def get_regions(self) -> list[tuple[int, int]]:
@@ -111,11 +130,11 @@ class BinFile(DisDataABC):
             msg = f"Bad count: {count}"
             raise IndexError(msg)
         if not self.address_valid(address):
-            msg = f"Address invalid: {address}"
+            msg = f"Address invalid: 0x{address:04X}"
             raise IndexError(msg)
         end: int = address + count
         if not self.address_valid(end - 1):
-            msg = f"Address invalid: {end - 1}"
+            msg = f"Address invalid: 0x{end - 1:04X}"
             raise IndexError(msg)
         self.regions = merge_regions(merge_regions([*self.regions, (address, end)]))
         self.add_label_region(address, count)
@@ -134,11 +153,11 @@ class BinFile(DisDataABC):
             msg = f"Bad count: {count}"
             raise IndexError(msg)
         if not self.address_valid(address):
-            msg = f"Address invalid: {address}"
+            msg = f"Address invalid: 0x{address:04X}"
             raise IndexError(msg)
         end: int = address + count
         if not self.address_valid(end - 1):
-            msg = f"Address invalid: {end - 1}"
+            msg = f"Address invalid: 0x{end - 1:04X}"
             raise IndexError(msg)
         self.label_regions = merge_regions([*self.label_regions, (address, end)])
 
@@ -169,6 +188,8 @@ class BinFile(DisDataABC):
             case RefType.JUMP:
                 return f"j_{address:04X}"
             case RefType.DATA:
+                if address < 0x100:
+                    return f"z_{address:02X}"
                 return f"l_{address:04X}"
             case _:
                 msg = f"Unhandled RefType: {ref_type}"
@@ -205,24 +226,15 @@ class BinFile(DisDataABC):
         :param offset: offset
         :type offset: int
         """
-        _ = self._data_offset(address)
-        _ = self._data_offset(address + offset)
-        self.offset_constants[address].add(offset)
-
-    def _data_offset(self, address: int) -> int:
-        """Return offset of address in data.
-
-        :param address: absolute address
-        :type address: int
-        :return: data offset
-        :rtype: int
-        """
         msg: str
-        offset: int = address - self._base
-        if offset < 0 or offset >= len(self.data):
-            msg = f"Address outside data: {address}"
+        if not self.data_address_valid(address):
+            msg = f"Address outside data: 0x{address:04X}"
             raise IndexError(msg)
-        return offset
+        target: int = address + offset
+        if not self.data_address_valid(target):
+            msg = f"Address outside data: 0x{target:04X}"
+            raise IndexError(msg)
+        self.offset_constants[address].add(offset)
 
     @override
     def address_valid(self, address: int) -> bool:
@@ -266,8 +278,10 @@ class BinFile(DisDataABC):
         :return: data at address
         :rtype: int
         """
-        offset: int = self._data_offset(address)
-        return self.data[offset]
+        if not self.data_address_valid(address):
+            msg = f"Address outside data: 0x{address:04X}"
+            raise IndexError(msg)
+        return self.data[address]
 
     @override
     def get_bytes(self, address: int, count: int) -> bytes:
@@ -280,11 +294,13 @@ class BinFile(DisDataABC):
         :return: data at address
         :rtype: bytes
         """
-        offset: int = self._data_offset(address)
+        if not self.data_address_valid(address):
+            msg = f"Address outside data: 0x{address:04X}"
+            raise IndexError(msg)
         if count <= 0:
             msg = f"Bad count: {count}"
             raise IndexError(msg)
-        return self.data[offset : offset + count]
+        return bytes(self.data[address : address + count])
 
     @override
     def get_memtype(self, address: int) -> MemTypeFlag:
@@ -295,10 +311,11 @@ class BinFile(DisDataABC):
         :return: memory type
         :rtype: MemTypeFlag
         """
-        offset: int = self._data_offset(address)
-        if offset >= self.orig_size:
-            return MemTypeFlag(0)
-        return MemTypeFlag.INIT | MemTypeFlag.CODE
+        msg: str
+        if not self.address_valid(address):
+            msg = f"Address invalid: 0x{address:04X}"
+            raise IndexError(msg)
+        return MemTypeFlag(self.data_type[address])
 
     @override
     def header_lines(self, d: DisRefABC) -> list[str]:
@@ -319,9 +336,9 @@ class BinFile(DisDataABC):
                 line = self.emit_constant(d, k, v)
                 out.append(d.format_header(line))
         out.append(";")
-        line = emit("ORG", f"&{self._base:04X}")
-        out.append(d.format_header(line))
-        out.append(";")
+        # line = emit("ORG", f"&{self._base:04X}")
+        # out.append(d.format_header(line))
+        # out.append(";")
         return out
 
     @override

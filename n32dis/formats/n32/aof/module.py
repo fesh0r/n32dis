@@ -3,6 +3,7 @@
 import datetime as dt
 from collections import defaultdict
 from operator import attrgetter
+from pathlib import Path
 from typing import ClassVar, override
 
 from n32dis.binstream import BinaryStream
@@ -141,6 +142,31 @@ class Module(N32DisDataABC):
         """
         return ProcessorType.N32
 
+    @override
+    def has_data(self) -> bool:
+        """Return if this file has data present.
+
+        :return: file has data
+        :rtype: bool
+        """
+        return len(self.data) > 0
+
+    @override
+    def add_data(self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        """Add a data file to memory.
+
+        Either data or file_path should be provided, not both.
+
+        :param base: load offset of data
+        :type base: int
+        :param data: bytes to use as data
+        :type data: bytes, optional
+        :param file_path: filename to read data from
+        :type file_path: Path|str, optional
+        """
+        msg: str = "add_data not supported for AOF files."
+        raise NotImplementedError(msg)
+
     def write(self, stream: BinaryStream) -> int:
         """Write all commands in module to given stream.
 
@@ -266,20 +292,6 @@ class Module(N32DisDataABC):
             msg = f"Address invalid: {end - 1}"
             raise IndexError(msg)
         self.label_regions = merge_regions([*self.label_regions, (address, address + count)])
-
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of data.
-
-        :return: data length
-        :rtype: int
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        return len(self.data)
 
     @override
     def update_references(self, d: DisRefABC) -> None:

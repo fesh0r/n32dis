@@ -128,12 +128,12 @@ class Dis(DisRefABC):
                     new_entry_points: list[int | None] = o.next_pc(address, self)
                     next_pc: int | None = new_entry_points.pop(0)
                     for a in new_entry_points:
-                        if a is not None:
+                        if a is not None and self.data_address_valid(a):
                             self.add_entry(a)
-                    if next_pc is not None:
+                    if next_pc is not None and self.data_address_valid(next_pc):
                         self.entry_points.append(next_pc)
-                except (UndError, CfError) as exc:
-                    # stop on bad opcode or already classified
+                except (UndError, CfError, MemError) as exc:
+                    # stop on bad opcode, flow outside data memory, or already classified
                     self.add_note(address, note=f"{cn(exc)}: {exc}")
         self._traced = True
 
@@ -599,7 +599,7 @@ class Dis(DisRefABC):
         try:
             return self.dc.get_byte(address)
         except IndexError as exc:
-            msg = f"Outside memory: 0x{address:04X}"
+            msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg) from exc
 
     @override
@@ -617,10 +617,10 @@ class Dis(DisRefABC):
         try:
             val: bytes = self.dc.get_bytes(address, count)
         except IndexError as exc:
-            msg = f"Outside memory: 0x{address:04X}:0x{address + count:04X}"
+            msg = f"Outside data: 0x{address:04X}:0x{address + count:04X}"
             raise MemError(msg) from exc
         if len(val) < count:
-            msg = f"Outside memory: 0x{address:04X}:{address + count:04X}"
+            msg = f"Outside data: 0x{address:04X}:0x{address + count:04X}"
             raise MemError(msg)
         return val
 
@@ -708,7 +708,7 @@ class Dis(DisRefABC):
         """
         msg: str
         if not self.data_address_valid(address):
-            msg = f"Outside memory: 0x{address:04X}"
+            msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg)
         return self.cf.get(address)
 
@@ -725,7 +725,7 @@ class Dis(DisRefABC):
             msg = f"Invalid classification: {c}"
             raise CfError(msg)
         if not self.data_address_valid(address):
-            msg = f"Outside memory: 0x{address:04X}"
+            msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg)
         self.cf[address] = c
 
@@ -744,7 +744,7 @@ class Dis(DisRefABC):
             msg = f"Bad count: {count}"
             raise MemError(msg)
         if not self.data_address_valid(address):
-            msg = f"Outside memory: 0x{address:04X}"
+            msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg)
         return any(self.cf.get(address + i) is not None for i in range(count))
 
@@ -759,7 +759,7 @@ class Dis(DisRefABC):
         try:
             return MemTypeFlag.INIT in self.dc.get_memtype(address)
         except IndexError as exc:
-            msg = f"Outside memory: 0x{address:04X}"
+            msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg) from exc
 
     def is_code(self, address: int) -> bool:
@@ -773,7 +773,7 @@ class Dis(DisRefABC):
         try:
             return MemTypeFlag.CODE in self.dc.get_memtype(address)
         except IndexError as exc:
-            msg = f"Outside memory: 0x{address:04X}"
+            msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg) from exc
 
     @override
@@ -830,6 +830,9 @@ class Dis(DisRefABC):
         msg: str
         if isinstance(sub, str):
             sub = sub.upper()
+        elif not self.label_address_valid(sub):
+            msg = f"Address invalid: 0x{sub:04X}"
+            raise DisError(msg)
         if sub in self._sub_callbacks:
             msg = f"Duplicate callback subroutine: {sub!r}"
             raise DisError(msg)
@@ -863,7 +866,7 @@ class Dis(DisRefABC):
         :type auto: bool, optional
         """
         msg: str
-        if not self.data_address_valid(address):
+        if not self.label_address_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
         if name == "":
@@ -894,7 +897,7 @@ class Dis(DisRefABC):
         :type ref_address: int, optional
         """
         msg: str
-        if not self.data_address_valid(address):
+        if not self.label_address_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
         if address not in self.labels:
@@ -923,7 +926,7 @@ class Dis(DisRefABC):
         :return: label exists
         :rtype: bool
         """
-        if not self.data_address_valid(address):
+        if not self.label_address_valid(address):
             return False
         return address in self.labels
 
@@ -936,7 +939,7 @@ class Dis(DisRefABC):
         :return: first label at address
         :rtype: str|None
         """
-        if not self.data_address_valid(address):
+        if not self.label_address_valid(address):
             return None
         try:
             return self.labels[address].get_label()
@@ -951,7 +954,7 @@ class Dis(DisRefABC):
         :return: list of labels at address
         :rtype: list[str]
         """
-        if not self.data_address_valid(address):
+        if not self.label_address_valid(address):
             return []
         try:
             return self.labels[address].get_all_labels()

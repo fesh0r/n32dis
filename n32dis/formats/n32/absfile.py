@@ -32,11 +32,11 @@ class ABSFile(N32DisDataABC):
         :param base: load offset of data
         :type base: int
         :param entry: entry point
-        :type entry:int
+        :type entry: int
         :param data: bytes to use as data
         :type data: bytes, optional
         :param file_path: filename to read data from
-        :type file_path: Path | str, optional
+        :type file_path: Path|str, optional
         :param extra_size: extra trailing bytes
         :type extra_size: int, optional
         """
@@ -54,11 +54,14 @@ class ABSFile(N32DisDataABC):
             with file_path.open("rb") as file_handle:
                 data = file_handle.read()
         assert data is not None
+        if not data:
+            msg = "Data empty"
+            raise ValueError(msg)
         if base < 0 or base + len(data) >= 0x1_0000_0000:
-            msg = f"Invalid base: {base}"
+            msg = f"Invalid base: 0x{base:04X}"
             raise ABSError(msg)
         if entry - base < 0 or entry - base >= len(data):
-            msg = f"Invalid entry point: {entry}"
+            msg = f"Invalid entry point: 0x{entry:04X}"
             raise ABSError(msg)
         self.orig_size: int = len(data)
         """Size of provided data."""
@@ -96,15 +99,30 @@ class ABSFile(N32DisDataABC):
         """
         return ProcessorType.N32
 
-    @property
     @override
-    def length(self) -> int:
-        """Get length of data.
+    def has_data(self) -> bool:
+        """Return if this file has data present.
 
-        :return: data length
-        :rtype: int
+        :return: file has data
+        :rtype: bool
         """
-        return len(self.data)
+        return True
+
+    @override
+    def add_data(self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        """Add a data file to memory.
+
+        Either data or file_path should be provided, not both.
+
+        :param base: load offset of data
+        :type base: int
+        :param data: bytes to use as data
+        :type data: bytes, optional
+        :param file_path: filename to read data from
+        :type file_path: Path|str, optional
+        """
+        msg: str = "add_data not supported for ABS files."
+        raise NotImplementedError(msg)
 
     @override
     def get_regions(self) -> list[tuple[int, int]]:
@@ -128,11 +146,11 @@ class ABSFile(N32DisDataABC):
             msg = f"Bad count: {count}"
             raise IndexError(msg)
         if not self.address_valid(address):
-            msg = f"Address invalid: {address}"
+            msg = f"Address invalid: 0x{address:04X}"
             raise IndexError(msg)
         end: int = address + count
         if not self.address_valid(end - 1):
-            msg = f"Address invalid: {end - 1}"
+            msg = f"Address invalid: 0x{end - 1:04X}"
             raise IndexError(msg)
         r: list[tuple[int, int]] = merge_regions([*self.regions, (address, end)])
         if len(r) > 1:
@@ -155,11 +173,11 @@ class ABSFile(N32DisDataABC):
             msg = f"Bad count: {count}"
             raise IndexError(msg)
         if not self.address_valid(address):
-            msg = f"Address invalid: {address}"
+            msg = f"Address invalid: 0x{address:04X}"
             raise IndexError(msg)
         end: int = address + count
         if not self.address_valid(end - 1):
-            msg = f"Address invalid: {end - 1}"
+            msg = f"Address invalid: 0x{end - 1:04X}"
             raise IndexError(msg)
         self.label_regions = merge_regions(merge_regions([*self.label_regions, (address, end)]))
 
@@ -229,8 +247,14 @@ class ABSFile(N32DisDataABC):
         :param offset: offset
         :type offset: int
         """
-        _ = self._data_offset(address)
-        _ = self._data_offset(address + offset)
+        msg: str
+        if not self.data_address_valid(address):
+            msg = f"Address outside data: 0x{address:04X}"
+            raise IndexError(msg)
+        target: int = address + offset
+        if not self.data_address_valid(target):
+            msg = f"Address outside data: 0x{target:04X}"
+            raise IndexError(msg)
         self.offset_constants[address].add(offset)
 
     @override
@@ -281,7 +305,7 @@ class ABSFile(N32DisDataABC):
         msg: str
         offset: int = address - self._base
         if offset < 0 or offset >= len(self.data):
-            msg = f"Address outside data: {address}"
+            msg = f"Address outside data: 0x{address:04X}"
             raise IndexError(msg)
         return offset
 

@@ -2,6 +2,7 @@
 
 import enum
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Protocol, override
 
 from n32dis.util import cn
@@ -509,13 +510,27 @@ class DisDataABC(ABC):
         """
         ...
 
-    @property
     @abstractmethod
-    def length(self) -> int:
-        """Get length of data.
+    def has_data(self) -> bool:
+        """Return if this file has data present.
 
-        :return: data length
-        :rtype: int
+        :return: file has data
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
+    def add_data(self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+        """Add a data file to memory.
+
+        Either data or file_path should be provided, not both.
+
+        :param base: load offset of data
+        :type base: int
+        :param data: bytes to use as data
+        :type data: bytes, optional
+        :param file_path: filename to read data from
+        :type file_path: Path|str, optional
         """
         ...
 

@@ -126,7 +126,7 @@ class Operand:
         """
         target: int | None
         target = self.target(address, d)
-        if target is not None and d.data_address_valid(target):
+        if target is not None and d.label_address_valid(target):
             ref_type: RefType
             if self.is_jump_target and self.type == OperandType.ADDRESS:
                 ref_type = RefType.JUMP
@@ -134,7 +134,7 @@ class Operand:
                 ref_type = RefType.DATA
             d.add_reference(target, ref_type, address)
         target = self.target_indirect(address, d)
-        if target is not None and d.data_address_valid(target):
+        if target is not None and d.label_address_valid(target):
             d.add_reference(target, RefType.DATA, address)
 
 

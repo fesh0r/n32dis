@@ -72,7 +72,7 @@ def main() -> None:
     aof.split_modules(out_dir)
 
     for mod in aof.modules.values():
-        if mod.length:
+        if mod.has_data():
             print(mod.name)
 
             d: N32Dis = N32Dis(mod)

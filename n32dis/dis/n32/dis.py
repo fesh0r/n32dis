@@ -553,7 +553,7 @@ class N32Dis(Dis, N32DisRefABC):
                 disp2 = self._disp()
                 op[i] = SBRelGenOperand(m.size, disp1, disp2)
             elif m.gen == 19:
-                msg = "Reserved mode"
+                msg = f"Reserved mode: {m.gen}"
                 raise GenError(i, self.pc, msg)
             elif m.gen == 20:
                 b: bytes = self.fetch_bytes(REG_SIZE[m.size])
