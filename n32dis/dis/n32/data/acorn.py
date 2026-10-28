@@ -45,6 +45,16 @@ PANDORA_NORETURN: list[str] = [
 PANDORA_PSTRING: list[str] = [
     "OS_INLINE",
 ]
+PANDORA_IO: dict[int, str] = {
+    0xFFFF_FFF0: "TUBE_R1S",
+    0xFFFF_FFF2: "TUBE_R1D",
+    0xFFFF_FFF4: "TUBE_R2S",
+    0xFFFF_FFF6: "TUBE_R2D",
+    0xFFFF_FFF8: "TUBE_R3S",
+    0xFFFF_FFFA: "TUBE_R3D",
+    0xFFFF_FFFC: "TUBE_R4S",
+    0xFFFF_FFFE: "TUBE_R4D",
+}
 PANOS_NORETURN: list[str] = [
     "_F_HANDLER",
     "_F_ZSTP",
@@ -53,11 +63,13 @@ PANOS_NORETURN: list[str] = [
 ]
 
 
-def data_pandora(d: DisRefABC) -> None:
+def data_pandora(d: DisRefABC, *, include_io: bool = True) -> None:
     """Pandora platform data.
 
     :param d: disassembler instance
     :type d: DisRefABC
+    :param include_io: Include MMIO regions
+    :type include_io: bool, optional
     """
     assert isinstance(d, N32DisRefABC)
     svc: int
@@ -68,16 +80,23 @@ def data_pandora(d: DisRefABC) -> None:
         d.add_sub_callback(name, noreturn_sub)
     for name in PANDORA_PSTRING:
         d.add_sub_callback(name, pstring_sub)
+    if include_io:
+        d.add_label_region(0xFFFF_FFF0, 16)
+        address: int
+        for address, name in PANDORA_IO.items():
+            d.add_label(address, name)
 
 
-def data_panos(d: DisRefABC) -> None:
+def data_panos(d: DisRefABC, *, include_io: bool = False) -> None:
     """Panos platform data.
 
     :param d: disassembler instance
     :type d: DisRefABC
+    :param include_io: Include MMIO regions
+    :type include_io: bool, optional
     """
     assert isinstance(d, N32DisRefABC)
-    data_pandora(d)
+    data_pandora(d, include_io=include_io)
     name: str
     for name in PANOS_NORETURN:
         d.add_sub_callback(name, noreturn_sub)

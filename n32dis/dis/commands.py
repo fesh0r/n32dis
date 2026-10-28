@@ -81,6 +81,30 @@ def make_label(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None
     d.add_reference(address, RefType.DATA)
 
 
+def make_optional_label(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:
+    """Add an optional label.
+
+    Will only be included if referenced.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param address: address or tuple
+    :type address: Cmd2Args
+    :param name: entry name
+    :type name: str
+    """
+    if isinstance(address, tuple):
+        if len(address) == 2:
+            address, name = address
+        else:
+            (address,) = address
+    msg: str
+    if name is None:
+        msg = "Name required for make_optional_label"
+        raise CfError(msg)
+    d.add_label(address, name)
+
+
 def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> int:
     """Make a byte classification.
 
