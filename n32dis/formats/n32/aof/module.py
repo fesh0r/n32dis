@@ -131,13 +131,13 @@ class Module(N32DisDataABC):
 
     @property
     @override
-    def processor(self) -> ProcessorType:
-        """Get processor type for data.
+    def processors(self) -> list[ProcessorType]:
+        """Get supported processors for data.
 
-        :return: processor
-        :rtype: ProcessorType
+        :return: list of processors
+        :rtype: list[ProcessorType]
         """
-        return ProcessorType.N32
+        return [ProcessorType.N32]
 
     @override
     def has_data(self) -> bool:

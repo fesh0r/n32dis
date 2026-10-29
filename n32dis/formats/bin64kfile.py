@@ -1,4 +1,4 @@
-"""Plain binary file."""
+"""Plain binary file, with 16 bit address space."""
 
 from collections import defaultdict
 from pathlib import Path
@@ -8,15 +8,22 @@ from n32dis.dis.base import DisDataABC, DisDataError, DisRefABC, MemTypeFlag, Pr
 from n32dis.util import emit, merge_regions, offset_label, offset_sign
 
 
-class BinError(DisDataError):
+class Bin64KError(DisDataError):
     """Exception for bin file format errors."""
 
 
-class BinFile(DisDataABC):
-    """Plain binary file class."""
+class Bin64KFile(DisDataABC):
+    """Plain binary file class, with 16 bit address space."""
 
-    def __init__(self, base: int | None, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
-        """Initialise BinFile, optionally providing initial data or file to read from.
+    def __init__(
+        self,
+        base: int | None,
+        *,
+        data: bytes | None = None,
+        file_path: Path | str | None = None,
+        name: str | None = None,
+    ) -> None:
+        """Initialise Bin64KFile, optionally providing initial data or file to read from.
 
         Either data or file_path should be provided, not both.
 
@@ -26,6 +33,8 @@ class BinFile(DisDataABC):
         :type data: bytes, optional
         :param file_path: filename to read data from
         :type file_path: Path|str, optional
+        :param name: binary name
+        :type name: str, optional
         """
         self.data: bytearray = bytearray(0x1_0000)
         """Entire memory data."""
@@ -45,17 +54,17 @@ class BinFile(DisDataABC):
         """List of valid label regions."""
         self.add_label_region(0, 0x1_0000)
         if base is not None and (data is not None or file_path is not None):
-            self.add_data(base, data=data, file_path=file_path)
+            self.add_data(base, data=data, file_path=file_path, name=name)
 
     @property
     @override
-    def processor(self) -> ProcessorType:
-        """Get processor type for data.
+    def processors(self) -> list[ProcessorType]:
+        """Get supported processors for data.
 
-        :return: processor
-        :rtype: ProcessorType
+        :return: list of processors
+        :rtype: list[ProcessorType]
         """
-        return ProcessorType.M6502
+        return [ProcessorType.M6502]
 
     @override
     def has_data(self) -> bool:
@@ -67,7 +76,9 @@ class BinFile(DisDataABC):
         return self._has_data
 
     @override
-    def add_data(self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+    def add_data(
+        self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None, name: str | None = None
+    ) -> None:
         """Add a data file to memory.
 
         Either data or file_path should be provided, not both.
@@ -78,6 +89,8 @@ class BinFile(DisDataABC):
         :type data: bytes, optional
         :param file_path: filename to read data from
         :type file_path: Path|str, optional
+        :param name: binary name
+        :type name: str, optional
         """
         msg: str
         if data is not None and file_path is not None:
@@ -99,13 +112,16 @@ class BinFile(DisDataABC):
         end: int = base + len(data)
         if base < 0 or end >= 0x1_0000:
             msg = f"Invalid base: 0x{base:04X}"
-            raise BinError(msg)
+            raise Bin64KError(msg)
         self.data[base:end] = data
         for i in range(base, end):
             self.data_type[i] |= MemTypeFlag.INIT | MemTypeFlag.CODE
         self._add_region(base, len(data))
-        if self.name is None and file_path is not None:
-            self.name = file_path.name
+        if self.name is None:
+            if name is not None:
+                self.name = name
+            elif file_path is not None:
+                self.name = file_path.name
         self._has_data = True
 
     @override

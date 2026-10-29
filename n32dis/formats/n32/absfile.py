@@ -23,6 +23,7 @@ class ABSFile(N32DisDataABC):
         *,
         data: bytes | None = None,
         file_path: Path | str | None = None,
+        name: str | None = None,
         extra_size: int = 0,
     ) -> None:
         """Initialise ABSFile, providing initial data or file to read from.
@@ -37,6 +38,8 @@ class ABSFile(N32DisDataABC):
         :type data: bytes, optional
         :param file_path: filename to read data from
         :type file_path: Path|str, optional
+        :param name: binary name
+        :type name: str, optional
         :param extra_size: extra trailing bytes
         :type extra_size: int, optional
         """
@@ -75,7 +78,9 @@ class ABSFile(N32DisDataABC):
         """Entry point."""
         self.name: str | None = None
         """File name."""
-        if file_path is not None:
+        if name is not None:
+            self.name = name
+        elif file_path is not None:
             self.name = file_path.name
         self.constants: dict[str, str] = {}
         """Dict of constants in module, keyed by name."""
@@ -89,13 +94,13 @@ class ABSFile(N32DisDataABC):
 
     @property
     @override
-    def processor(self) -> ProcessorType:
-        """Get processor type for data.
+    def processors(self) -> list[ProcessorType]:
+        """Get supported processors for data.
 
-        :return: processor
-        :rtype: ProcessorType
+        :return: list of processors
+        :rtype: list[ProcessorType]
         """
-        return ProcessorType.N32
+        return [ProcessorType.N32]
 
     @override
     def has_data(self) -> bool:

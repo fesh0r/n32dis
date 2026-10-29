@@ -68,8 +68,8 @@ class M6502Dis(Dis):
         :type variant: M6502Variant, optional
         """
         msg: str
-        if dc.processor != ProcessorType.M6502:
-            msg = f"Invalid processor: {dc.processor.name}"
+        if ProcessorType.M6502 not in dc.processors:
+            msg = "M6502 not supported by data class"
             raise DisError(msg)
         super().__init__(dc)
         self._variant: M6502Variant = variant

@@ -513,11 +513,11 @@ class DisDataABC(ABC):
 
     @property
     @abstractmethod
-    def processor(self) -> ProcessorType:
-        """Get processor type for data.
+    def processors(self) -> list[ProcessorType]:
+        """Get supported processors for data.
 
-        :return: processor
-        :rtype: ProcessorType
+        :return: list of processors
+        :rtype: list[ProcessorType]
         """
         ...
 

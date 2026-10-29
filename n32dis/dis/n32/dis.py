@@ -161,8 +161,8 @@ class N32Dis(Dis, N32DisRefABC):
         if not isinstance(dc, N32DisDataABC):
             msg = "Invalid data class"
             raise DisError(msg)
-        if dc.processor != ProcessorType.N32:
-            msg = f"Invalid processor: {dc.processor.name}"
+        if ProcessorType.N32 not in dc.processors:
+            msg = "N32 not supported by data class"
             raise DisError(msg)
         super().__init__(dc)
         self.cfg_F: bool = True

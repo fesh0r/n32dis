@@ -18,7 +18,12 @@ class AOF:
     """:class:`AOF` file reader."""
 
     def __init__(
-        self, *, data: bytes | None = None, file_path: Path | str | None = None, force_fortran: bool = False
+        self,
+        *,
+        data: bytes | None = None,
+        file_path: Path | str | None = None,
+        name: str | None = None,
+        force_fortran: bool = False,
     ) -> None:
         """Initialise :class:`AOF`, optionally providing initial data or file to read from.
 
@@ -28,17 +33,21 @@ class AOF:
         :type data: bytes, optional
         :param file_path: filename to read aof content from
         :type file_path: Path | str, optional
+        :param name: binary name
+        :type name: str, optional
         :param force_fortran: Force Fortran style aof file output
         :type force_fortran: bool, optional
         """
         self.modules: dict[str, Module] = {}
         """Dict of all modules in aof file, keyed by module name."""
+        self.name: str | None = None
+        """File name."""
         self.fortran_udisp_bug: bool = False
         """When True Fortran udisp bug has been found in aof file."""
         self.force_fortran: bool = force_fortran
         """If True force Fortran style aof file output."""
         if data is not None or file_path is not None:
-            self.read(data=data, file_path=file_path)
+            self.read(data=data, file_path=file_path, name=name)
 
     @override
     def __str__(self) -> str:
@@ -84,7 +93,7 @@ class AOF:
                 file_path: Path = out_path / (m.name + AOF_EXT)
                 _ = stream.write_file(file_path)
 
-    def read(self, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
+    def read(self, *, data: bytes | None = None, file_path: Path | str | None = None, name: str | None = None) -> None:
         """Read and parse all modules in aof file.
 
         Either data or file_path should be provided, not both.
@@ -94,8 +103,20 @@ class AOF:
         :type data: bytes, optional
         :param file_path: filename to read aof content from
         :type file_path: Path | str, optional
+        :param name: binary name
+        :type name: str, optional
         """
         msg: str
+        if data is not None and file_path is not None:
+            msg = "Data and file_path both provided"
+            raise ValueError(msg)
+        if data is None and file_path is None:
+            msg = "Neither data or file_path provided"
+            raise ValueError(msg)
+        if file_path is not None:
+            if isinstance(file_path, str):
+                file_path = Path(file_path)
+            assert isinstance(file_path, Path)
         stream: BinaryStream = BinaryStream(data=data, file_path=file_path)
         sig: bytes = stream.peek(len(AOF_FULL_SIG))
         if sig != AOF_FULL_SIG:
@@ -105,15 +126,20 @@ class AOF:
         while not eof:
             cur_module: Module = Module()
             eof = cur_module.read(stream)
-            name: str = cur_module.name
-            if len(name) == 0 or len(name) > 16:
-                name = f"module_{len(self.modules)}"
-            if name in self.modules:
-                msg = f"Duplicate module name: {name!r}"
+            module_name: str = cur_module.name
+            if len(module_name) == 0 or len(module_name) > 16:
+                module_name = f"module_{len(self.modules)}"
+            if module_name in self.modules:
+                msg = f"Duplicate module name: {module_name!r}"
                 raise AOFError(msg)
-            self.modules[name] = cur_module
+            self.modules[module_name] = cur_module
         if stream.oversize_disp_found:
             self.fortran_udisp_bug = True
+        if self.name is None:
+            if name is not None:
+                self.name = name
+            elif file_path is not None:
+                self.name = file_path.name
 
     def parse(self) -> None:
         """Parse all modules in aof file."""
