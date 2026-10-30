@@ -327,6 +327,7 @@ class N32Dis(Dis, N32DisRefABC):
                 if not self.has_cf(address + old_c.length, c.length - old_c.length):
                     # extend array if extra bytes not in use
                     self.set_cf(address, c)
+                    i: int
                     for i in range(1, c.length):
                         self.set_cf(address + i, INSIDE_CF)
                     msg = f"Extend array: 0x{address:04X} {old_c} {c}"
@@ -500,6 +501,8 @@ class N32Dis(Dis, N32DisRefABC):
         indexed: dict[int, GenIndex] = {}
         disp1: int
         disp2: int
+        i: int
+        m: GenMode
         for i, m in enumerate(gen):
             if m.gen >= 28:
                 index8: int = self.fetch_byte()

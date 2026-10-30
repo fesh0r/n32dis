@@ -183,6 +183,7 @@ def is_printable(c: int) -> bool:
 def _make_ascii_trans() -> bytes:
     a: list[int] = list(range(256))
     b: list[int] = []
+    v: int
     for v in range(256):
         if is_printable(v):
             b.append(v)
@@ -362,6 +363,8 @@ def merge_regions(regions: list[tuple[int, int]]) -> list[tuple[int, int]]:
     :rtype: list[tuple[int, int]]
     """
     m: list[tuple[int, int]] = []
+    start: int
+    end: int
     for start, end in sorted(regions):
         if m and start <= m[-1][1] + 1:
             m[-1] = (m[-1][0], max(m[-1][1], end))

@@ -428,6 +428,8 @@ class ABSFile(N32DisDataABC):
         out.append(d.format_header(line))
         if self.constants:
             out.append(";")
+            k: str
+            v: str
             for k, v in self.constants.items():
                 line = self.emit_constant(d, k, v)
                 out.append(d.format_header(line))
@@ -496,6 +498,7 @@ class ABSFile(N32DisDataABC):
         out: list[str] = []
         line: str
         if address in self.offset_constants:
+            offset: int
             for offset in sorted(self.offset_constants[address]):
                 line = self.emit_offset_constant(d, address, offset)
                 out.append(d.format_header(line))

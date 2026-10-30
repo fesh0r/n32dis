@@ -177,6 +177,7 @@ class Module(N32DisDataABC):
             msg = "Not yet parsed"
             raise AOFError(msg)
         bytes_written: int = 0
+        c: BaseCmd
         for c in self.commands:
             bytes_written += c.write(stream)
         return bytes_written
@@ -317,6 +318,7 @@ class Module(N32DisDataABC):
             link.update_references(d)
         if self.sb is not None:
             self.sb.update_references(d)
+        n: str
         for n in self.constants:
             d.add_name(n)
         for n in self.imports:
@@ -399,6 +401,7 @@ class Module(N32DisDataABC):
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
+        area_tag: int
         for area_tag in self.area_order:
             area: Area = self.areas[area_tag]
             offset: int | None = area.offset(address)
@@ -631,6 +634,7 @@ class Module(N32DisDataABC):
         :rtype: list[str]
         """
         out: list[str] = []
+        area_tag: int
         for area_tag in self.area_order:
             area = self.areas[area_tag]
             if area.size == 0:
@@ -723,6 +727,7 @@ class Module(N32DisDataABC):
     def _process_header(self) -> None:
         msg: str
         seen_header: bool = False
+        cmd: BaseCmd
         for cmd in filter(lambda c: c.command == Cmd.MODULE_HEADER, self.commands):
             assert isinstance(cmd, ModuleHeaderCmd)
             if seen_header:
@@ -746,10 +751,13 @@ class Module(N32DisDataABC):
 
     def _process_areas(self) -> None:
         msg: str
+        area: Area
+        i: int
+        area_tag: int
+        cmd: BaseCmd
         for area_tag, cmd in enumerate(filter(lambda c: c.command == Cmd.AREA, self.commands), start=1):
             assert isinstance(cmd, AreaCmd)
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
-            area: Area
             if AreaFlag.CODE in flags:
                 area = CodeArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
                 assert isinstance(area, CodeArea)
@@ -785,18 +793,20 @@ class Module(N32DisDataABC):
         self.data_type = bytearray(total_size)
         if total_size:
             self._add_region(self._base, total_size)
+        r: range
         for r in align_ranges:
             for i in r:
                 self.data_type[i - self._base] |= MemTypeFlag.ALIGN
-        if ca := self.code_area:
-            data_offset: int = self._data_offset(ca.address(0))
-            for i in range(data_offset, data_offset + ca.size):
+        if self.code_area is not None:
+            data_offset: int = self._data_offset(self.code_area.address(0))
+            for i in range(data_offset, data_offset + self.code_area.size):
                 self.data_type[i] |= MemTypeFlag.CODE
 
     def _process_full(self) -> None:
         msg: str
         cur_area: Area | None = self.areas.get(1)
         cur_offset: int = 0
+        cmd: BaseCmd
         for cmd in self.commands:
             match cmd:
                 case EntryCmd():
@@ -856,6 +866,7 @@ class Module(N32DisDataABC):
             raise AOFError(msg)
         data_offset: int = self._data_offset(area.address(offset))
         self.data[data_offset : data_offset + len(data)] = data
+        i: int
         for i in range(data_offset, data_offset + len(data)):
             self.data_type[i] |= MemTypeFlag.INIT | type_
 

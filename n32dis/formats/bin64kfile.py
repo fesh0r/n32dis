@@ -114,8 +114,9 @@ class Bin64KFile(DisDataABC):
             msg = f"Invalid base: 0x{base:04X}"
             raise Bin64KError(msg)
         self.data[base:end] = data
-        for i in range(base, end):
-            self.data_type[i] |= MemTypeFlag.INIT | MemTypeFlag.CODE
+        address: int
+        for address in range(base, end):
+            self.data_type[address] |= MemTypeFlag.INIT | MemTypeFlag.CODE
         self._add_region(base, len(data))
         if self.name is None:
             if name is not None:
@@ -348,6 +349,8 @@ class Bin64KFile(DisDataABC):
             out.append(f"; {self.name}")
         if self.constants:
             out.append(";")
+            k: str
+            v: str
             for k, v in self.constants.items():
                 line = self.emit_constant(d, k, v)
                 out.append(d.format_header(line))
@@ -408,6 +411,7 @@ class Bin64KFile(DisDataABC):
         out: list[str] = []
         line: str
         if address in self.offset_constants:
+            offset: int
             for offset in sorted(self.offset_constants[address]):
                 line = self.emit_offset_constant(d, address, offset)
                 out.append(d.format_header(line))

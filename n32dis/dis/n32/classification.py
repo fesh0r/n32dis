@@ -1318,6 +1318,8 @@ class CaseDataCf(DataCf):
             raise DisError(msg)
         case_label: str | None = d.get_label(self.case_address)
         assert case_label is not None
+        i: int
+        b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
             label: str | None = d.get_label(self.targets[i])
             assert label is not None
@@ -1340,6 +1342,7 @@ class CaseDataCf(DataCf):
         _ = address
         _ = d
         assert self.case_address is not None
+        b: bytes
         for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
             val: int = int.from_bytes(b, byteorder="little", signed=True)
             target: int = val + self.case_address

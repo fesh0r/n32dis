@@ -127,6 +127,7 @@ class Dis(DisRefABC):
                     self.add_cf(address, o)
                     new_entry_points: list[int | None] = o.next_pc(address, self)
                     next_pc: int | None = new_entry_points.pop(0)
+                    a: int | None
                     for a in new_entry_points:
                         if a is not None and self.data_address_valid(a):
                             self.add_entry(a)
@@ -139,6 +140,8 @@ class Dis(DisRefABC):
 
     def classify_align(self) -> None:
         """Classify alignments."""
+        start_address: int
+        end_address: int
         for start_address, end_address in self.dc.get_regions():
             address: int = start_address
             while address < end_address:
@@ -158,6 +161,8 @@ class Dis(DisRefABC):
         :param allow_cstring: check for cstring
         :type allow_cstring: bool, optional
         """
+        start_address: int
+        end_address: int
         for start_address, end_address in self.dc.get_regions():
             address: int = start_address
             while address < end_address:
@@ -195,6 +200,8 @@ class Dis(DisRefABC):
         :param allow_cstring: check for cstring
         :type allow_cstring: bool, optional
         """
+        start_address: int
+        end_address: int
         for start_address, end_address in self.dc.get_regions():
             address: int = start_address
             while address < end_address:
@@ -226,6 +233,8 @@ class Dis(DisRefABC):
         :param allow_multibyte: allow multibyte classifications
         :type allow_multibyte: bool, optional
         """
+        start_address: int
+        end_address: int
         for start_address, end_address in self.dc.get_regions():
             address: int = start_address
             while address < end_address:
@@ -254,6 +263,8 @@ class Dis(DisRefABC):
         :param allow_multibyte: allow multibyte classifications
         :type allow_multibyte: bool, optional
         """
+        start_address: int
+        end_address: int
         for start_address, end_address in self.dc.get_regions():
             address: int = start_address
             while address < end_address:
@@ -281,6 +292,8 @@ class Dis(DisRefABC):
 
     def add_interior_labels(self) -> None:
         """Add inner labels for all labels inside another classification."""
+        start_address: int
+        end_address: int
         for start_address, end_address in self.dc.get_regions():
             address: int = start_address
             while address < end_address:
@@ -292,8 +305,9 @@ class Dis(DisRefABC):
                     base: int = address
                     if isinstance(c, SkipCf):
                         base = address + c.length
-                    for i in range(1, c.length):
-                        target: int = address + i
+                    offset: int
+                    for offset in range(1, c.length):
+                        target: int = address + offset
                         if self.has_label(target):
                             self.make_offset_constant(base, target - base)
                             if isinstance(c, SkipCf):
@@ -311,10 +325,13 @@ class Dis(DisRefABC):
     def emit(self) -> str:
         """Emit disassembly for all bytes."""
         msg: str
+        address: int
         out: list[str] = []
         out.extend(self.dc.header_lines(self))
+        start_address: int
+        end_address: int
         for start_address, end_address in self.dc.get_regions():
-            address: int = start_address
+            address = start_address
             was_data: bool = False
             while address < end_address:
                 c: CfABC | int | None = self.get_cf(address)
@@ -335,6 +352,7 @@ class Dis(DisRefABC):
                 if self.include_notes and address in self.notes:
                     out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
                 if c.length > 1:
+                    a: int
                     for a in range(address + 1, address + c.length):
                         if self.include_notes and a in self.notes:
                             out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
@@ -371,8 +389,9 @@ class Dis(DisRefABC):
         :rtype: str
         """
         out: list[str] = []
-        for a in sorted(self.notes.keys()):
-            out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
+        address: int
+        for address in sorted(self.notes.keys()):
+            out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
         result: str = "\n".join(out)
         return result
 
@@ -447,6 +466,7 @@ class Dis(DisRefABC):
         out: list[str] = []
         in_string: bool = False
         cur_string: str = quote
+        i: int
         c: int
         for i, c in enumerate(b):
             if (is_pstring and i == 0) or not is_printable(c):
@@ -667,6 +687,7 @@ class Dis(DisRefABC):
         :type c: CfABC
         """
         msg: str
+        i: int
         if self.has_cf(address, c.length):
             old_c: CfABC | int | None = self.get_cf(address)
             if isinstance(old_c, CfABC):

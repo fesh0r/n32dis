@@ -70,6 +70,7 @@ class AOF:
         if self.fortran_udisp_bug or self.force_fortran:
             stream.force_sdisp_write = True
         bytes_written: int = 0
+        m: Module
         for m in self.modules.values():
             bytes_written += m.write(stream)
         _ = stream.write_file(file_path)
@@ -86,6 +87,7 @@ class AOF:
         if isinstance(out_path, str):
             out_path = Path(out_path)
         assert isinstance(out_path, Path)
+        m: Module
         for m in self.modules.values():
             if len(m.areas) > 0:
                 stream: BinaryStream = BinaryStream()
@@ -143,5 +145,6 @@ class AOF:
 
     def parse(self) -> None:
         """Parse all modules in aof file."""
+        m: Module
         for m in self.modules.values():
             m.parse()

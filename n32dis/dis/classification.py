@@ -515,6 +515,8 @@ class DataCf(CfABC):
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
+        i: int
+        b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), 8)):
             vals: list[int] = [int.from_bytes(v, byteorder="little") for v in chunk_bytes(b, self.width)]
             line = emit(directive, ", ".join(f"{v:3}" for v in vals))
@@ -593,6 +595,8 @@ class BaseFloatCf(DataCf):
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
+        i: int
+        b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), 8)):
             vals: list[float] = [float_from_bytes(v) for v in chunk_bytes(b, self.width)]
             line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
@@ -1120,6 +1124,8 @@ class OffsetDataCf(DataCf):
             raise DisError(msg)
         base_label: str | None = d.get_label(self.base)
         assert base_label is not None
+        i: int
+        b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
             val: int = int.from_bytes(b, byteorder="little", signed=True)
             target: int = val + self.base
@@ -1145,6 +1151,7 @@ class OffsetDataCf(DataCf):
         _ = d
         assert self.base is not None
         d.add_reference(self.base, RefType.DATA, address)
+        b: bytes
         for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
             val: int = int.from_bytes(b, byteorder="little", signed=True)
             target: int = val + self.base
@@ -1187,6 +1194,8 @@ class AddressCf(DataCf):
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
+        i: int
+        b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
             target: int = int.from_bytes(b, byteorder="little", signed=True)
             label: str | None = d.get_label(target)
@@ -1209,6 +1218,7 @@ class AddressCf(DataCf):
         """
         _ = address
         _ = d
+        b: bytes
         for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
             target: int = int.from_bytes(b, byteorder="little", signed=True)
             d.add_reference(target, RefType.DATA, address)
