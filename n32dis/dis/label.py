@@ -64,6 +64,14 @@ class Label:
         self.references.add(LabelRef(a, t))
         self.ref_types.add(t)
 
+    def is_referenced(self) -> bool:
+        """Return if this label is referenced.
+
+        :return: label has references
+        :rtype: bool
+        """
+        return len(self.references) > 0
+
     def add_name(self, n: str, *, auto: bool = False) -> None:
         """Add explict name to label.
 

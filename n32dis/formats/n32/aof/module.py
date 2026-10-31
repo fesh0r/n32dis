@@ -10,7 +10,7 @@ from n32dis.binstream import BinaryStream
 from n32dis.dis.base import DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.dis.commands import make_reloc
 from n32dis.dis.n32.base import N32DisDataABC
-from n32dis.util import emit, merge_regions, round_up
+from n32dis.util import emit, merge_regions, offset_sign, round_up
 
 from .area import (
     AddressOffsetConstant,
@@ -709,6 +709,58 @@ class Module(N32DisDataABC):
         else:
             out.extend(area.post_lines(offset, d))
         return out
+
+    @override
+    def emit_constant(self, d: DisRefABC, name: str, value: str) -> str:
+        """Emit constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :return: constant string
+        :rtype: str
+        """
+        _ = d
+        return emit("EQU", value, name)
+
+    @override
+    def emit_offset_constant(self, d: DisRefABC, address: int, offset: int) -> str:
+        """Emit offset constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param address: base address
+        :type address: int
+        :param offset: constant offset
+        :type offset: int
+        :return: constant string
+        :rtype: str
+        """
+        base_label: str | None = d.get_label(address)
+        label: str | None = d.get_label(address + offset)
+        assert base_label is not None
+        assert label is not None
+        return emit("EQU", f"{base_label}{offset_sign(offset)}", label)
+
+    @override
+    def emit_label_constant(self, d: DisRefABC, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        _ = d
+        value: str = f":{address:04X}"
+        return emit("EQU", value, name)
 
     def parse(self) -> None:
         """Parse all commands from command list in module.

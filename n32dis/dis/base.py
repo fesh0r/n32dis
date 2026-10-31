@@ -741,3 +741,48 @@ class DisDataABC(ABC):
         :rtype: list[str]
         """
         ...
+
+    @abstractmethod
+    def emit_constant(self, d: DisRefABC, name: str, value: str) -> str:
+        """Emit constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :return: constant string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def emit_offset_constant(self, d: DisRefABC, address: int, offset: int) -> str:
+        """Emit offset constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param address: base address
+        :type address: int
+        :param offset: constant offset
+        :type offset: int
+        :return: constant string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def emit_label_constant(self, d: DisRefABC, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        ...

@@ -504,6 +504,7 @@ class ABSFile(N32DisDataABC):
                 out.append(d.format_header(line))
         return out
 
+    @override
     def emit_constant(self, d: DisRefABC, name: str, value: str) -> str:
         """Emit constant.
 
@@ -519,6 +520,7 @@ class ABSFile(N32DisDataABC):
         _ = d
         return emit("EQU", value, name)
 
+    @override
     def emit_offset_constant(self, d: DisRefABC, address: int, offset: int) -> str:
         """Emit offset constant.
 
@@ -536,3 +538,20 @@ class ABSFile(N32DisDataABC):
         assert base_label is not None
         assert label is not None
         return emit("EQU", f"{base_label}{offset_sign(offset)}", label)
+
+    @override
+    def emit_label_constant(self, d: DisRefABC, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        _ = d
+        value: str = f":{address:04X}"
+        return emit("EQU", value, name)

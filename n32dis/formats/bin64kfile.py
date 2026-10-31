@@ -417,6 +417,7 @@ class Bin64KFile(DisDataABC):
                 out.append(d.format_header(line))
         return out
 
+    @override
     def emit_constant(self, d: DisRefABC, name: str, value: str) -> str:
         """Emit constant.
 
@@ -432,6 +433,7 @@ class Bin64KFile(DisDataABC):
         _ = d
         return emit("=", value, name)
 
+    @override
     def emit_offset_constant(self, d: DisRefABC, address: int, offset: int) -> str:
         """Emit offset constant.
 
@@ -449,3 +451,24 @@ class Bin64KFile(DisDataABC):
         assert base_label is not None
         assert label is not None
         return emit("=", f"{base_label}{offset_sign(offset)}", label)
+
+    @override
+    def emit_label_constant(self, d: DisRefABC, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        _ = d
+        value: str
+        if address < 0x100:
+            value = f"&{address:02X}"
+        else:
+            value = f"&{address:04X}"
+        return emit("=", value, name)

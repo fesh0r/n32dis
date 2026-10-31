@@ -326,8 +326,20 @@ class Dis(DisRefABC):
         """Emit disassembly for all bytes."""
         msg: str
         address: int
+        line: str
         out: list[str] = []
         out.extend(self.dc.header_lines(self))
+        has_label_constants: bool = False
+        for address in sorted(self.labels):
+            label: Label = self.labels[address]
+            if label.is_referenced() and not self.data_address_valid(address):
+                name: str
+                for name in label.get_all_labels():
+                    has_label_constants = True
+                    line = self.dc.emit_label_constant(self, name, address)
+                    out.append(self.format_header(line, label))
+        if has_label_constants:
+            out.append(";")
         start_address: int
         end_address: int
         for start_address, end_address in self.dc.get_regions():
