@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from n32dis.data.n32 import acorn
 from n32dis.dis import (
     Cmd2Args,
     Cmd3Args,
@@ -22,7 +23,6 @@ from n32dis.dis import (
     make_string,
     make_word,
 )
-from n32dis.dis.n32.data import acorn
 from n32dis.formats.n32 import AOF
 
 o_entries: dict[str, list[Cmd2Args]] = {}

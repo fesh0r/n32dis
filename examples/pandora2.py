@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from n32dis.data.n32 import acorn
 from n32dis.dis import (
     Cmd2Args,
     Cmd3Args,
@@ -21,7 +22,6 @@ from n32dis.dis import (
     pstring_sub,
 )
 from n32dis.dis.n32.classification import CaseDataCf, make_case_data
-from n32dis.dis.n32.data import acorn
 from n32dis.formats.n32 import ABSFile
 
 o_entries: list[Cmd2Args] = [

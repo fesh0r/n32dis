@@ -2,6 +2,7 @@
 
 from pathlib import Path
 
+from n32dis.data.n32 import acorn
 from n32dis.dis import (
     Cmd2Args,
     Cmd3Args,
@@ -19,7 +20,6 @@ from n32dis.dis import (
     make_word,
     noreturn_sub,
 )
-from n32dis.dis.n32.data import acorn
 from n32dis.formats.n32 import ABSFile
 
 o_entries: list[Cmd2Args] = [(0xFCE, "entry_mod"), 0x10F3]
