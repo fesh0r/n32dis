@@ -1,9 +1,7 @@
 """Disassembly commands."""
 
-from n32dis.util import round_up
-
-from .base import DisRefABC, RefType, RelocABC
-from .classification import (
+from n32dis.dis.base import DisRefABC, RefType, RelocABC
+from n32dis.dis.classification import (
     AddressCf,
     AlignCf,
     ByteCf,
@@ -23,6 +21,7 @@ from .classification import (
     WordCf,
     WordUninitCf,
 )
+from n32dis.util import round_up
 
 type Cmd2Args = int | tuple[int, str] | tuple[int]
 type Cmd3Args = int | tuple[int, int, str] | tuple[int, int] | tuple[int]

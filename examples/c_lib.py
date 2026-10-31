@@ -3,11 +3,10 @@
 from pathlib import Path
 
 from n32dis.data.n32 import acorn
-from n32dis.dis import (
+from n32dis.dis.commands import (
     Cmd2Args,
     Cmd3Args,
     Cmd4Args,
-    N32Dis,
     make_align,
     make_byte,
     make_cstring,
@@ -15,15 +14,15 @@ from n32dis.dis import (
     make_dword,
     make_entry,
     make_float,
-    make_indexdata,
-    make_indextarget,
     make_label,
     make_nonentry,
     make_pstring,
     make_string,
     make_word,
 )
-from n32dis.formats.n32 import AOF
+from n32dis.dis.n32.commands import make_indexdata, make_indextarget
+from n32dis.dis.n32.dis import N32Dis
+from n32dis.formats.n32.aof.aof import AOF
 
 o_entries: dict[str, list[Cmd2Args]] = {
     "C_ALLOC": [0x1091],

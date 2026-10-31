@@ -3,10 +3,9 @@
 from typing import override
 
 from n32dis.dis.base import DisRefABC, RefType
+from n32dis.formats.n32.aof.area import Area, BaseConstant, Import, ValueConstant
+from n32dis.formats.n32.aof.util import full_sym
 from n32dis.util import cn, emit, offset_sign
-
-from .area import Area, BaseConstant, Import, ValueConstant
-from .util import full_sym
 
 
 class BaseSB:

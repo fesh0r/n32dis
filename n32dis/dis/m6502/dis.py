@@ -6,9 +6,7 @@ from typing import override
 from n32dis.dis.base import DataDir, DisDataABC, DisError, ProcessorType
 from n32dis.dis.classification import CondJumpOpcode, JsrOpcode, JumpOpcode, Opcode, Operand, StopOpcode
 from n32dis.dis.dis import Dis, UndError
-from n32dis.util import is_printable, sign_extend8
-
-from .classification import (
+from n32dis.dis.m6502.classification import (
     AbsOperand,
     AbsXOperand,
     AbsYOperand,
@@ -24,6 +22,7 @@ from .classification import (
     ZpXOperand,
     ZpYOperand,
 )
+from n32dis.util import is_printable, sign_extend8
 
 _OP01: dict[int, str] = {
     0x00: "ORA",

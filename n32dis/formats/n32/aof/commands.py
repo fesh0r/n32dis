@@ -6,9 +6,8 @@ from enum import IntEnum, IntFlag
 from typing import ClassVar, Self, override
 
 from n32dis.binstream import BinaryStream
+from n32dis.formats.n32.aof.util import AOFError, full_sym
 from n32dis.util import cn
-
-from .util import AOFError, full_sym
 
 AOF_SIG: bytes = b"PbE2"
 """Header bytes for AOF file."""

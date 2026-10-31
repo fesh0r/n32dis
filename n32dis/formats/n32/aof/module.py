@@ -10,9 +10,7 @@ from n32dis.binstream import BinaryStream
 from n32dis.dis.base import DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.dis.commands import make_reloc
 from n32dis.dis.n32.base import N32DisDataABC
-from n32dis.util import emit, merge_regions, offset_sign, round_up
-
-from .area import (
+from n32dis.formats.n32.aof.area import (
     AddressOffsetConstant,
     Area,
     BaseConstant,
@@ -21,7 +19,7 @@ from .area import (
     Import,
     ValueConstant,
 )
-from .commands import (
+from n32dis.formats.n32.aof.commands import (
     AreaCmd,
     AreaFlag,
     BaseCmd,
@@ -42,8 +40,17 @@ from .commands import (
     SymbolCmd,
     SymbolType,
 )
-from .link import AreaEndLink, AreaLenLink, AreaLink, BaseLink, ConstLink, GlobalCodeLink, LocalCodeLink, SymbolLink
-from .reloc import (
+from n32dis.formats.n32.aof.link import (
+    AreaEndLink,
+    AreaLenLink,
+    AreaLink,
+    BaseLink,
+    ConstLink,
+    GlobalCodeLink,
+    LocalCodeLink,
+    SymbolLink,
+)
+from n32dis.formats.n32.aof.reloc import (
     AreaEndReloc,
     AreaLenReloc,
     AreaReloc,
@@ -53,9 +60,10 @@ from .reloc import (
     LocalCodeReloc,
     SymbolReloc,
 )
-from .sb import AbsoluteSB, AreaSB, BaseSB, SymbolSB
-from .symbol import AbsoluteSymbol, BaseSymbol, CodeSymbol, DataSymbol
-from .util import AOFError
+from n32dis.formats.n32.aof.sb import AbsoluteSB, AreaSB, BaseSB, SymbolSB
+from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, BaseSymbol, CodeSymbol, DataSymbol
+from n32dis.formats.n32.aof.util import AOFError
+from n32dis.util import emit, merge_regions, offset_sign, round_up
 
 RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 """Reloc placeholder bytes."""

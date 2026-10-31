@@ -3,9 +3,7 @@
 from typing import override
 
 from n32dis.dis.base import DisRefABC, RefType
-from n32dis.util import cn
-
-from .area import (
+from n32dis.formats.n32.aof.area import (
     Area,
     AreaEndConstant,
     AreaLenConstant,
@@ -17,7 +15,8 @@ from .area import (
     OffsetConstant,
     ValueConstant,
 )
-from .util import full_sym
+from n32dis.formats.n32.aof.util import full_sym
+from n32dis.util import cn
 
 
 class BaseLink:

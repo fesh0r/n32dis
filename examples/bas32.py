@@ -3,19 +3,18 @@
 from pathlib import Path
 
 from n32dis.data.n32 import acorn
-from n32dis.dis import (
+from n32dis.dis.base import DisRefABC
+from n32dis.dis.classification import CfError, StringCf
+from n32dis.dis.commands import (
     Cmd2Args,
     Cmd3Args,
     Cmd4Args,
-    DisRefABC,
-    N32Dis,
     make_address,
     make_align,
     make_byte,
     make_cstring,
     make_dword,
     make_entry,
-    make_indexdata,
     make_label,
     make_nonentry,
     make_offset_data,
@@ -23,8 +22,9 @@ from n32dis.dis import (
     make_string,
     make_word,
 )
-from n32dis.dis.classification import CfError, StringCf
-from n32dis.formats.n32 import ABSFile
+from n32dis.dis.n32.commands import make_indexdata
+from n32dis.dis.n32.dis import N32Dis
+from n32dis.formats.n32.absfile import ABSFile
 
 o_entries: list[Cmd2Args] = [
     0x21B2,

@@ -3,9 +3,7 @@
 from typing import override
 
 from n32dis.dis.base import DisRefABC, RefType, RelocABC
-from n32dis.util import cn, emit, offset_sign
-
-from .area import (
+from n32dis.formats.n32.aof.area import (
     Area,
     AreaEndConstant,
     AreaLenConstant,
@@ -14,7 +12,8 @@ from .area import (
     CodeImport,
     Import,
 )
-from .util import full_sym
+from n32dis.formats.n32.aof.util import full_sym
+from n32dis.util import cn, emit, offset_sign
 
 
 class BaseReloc(RelocABC):

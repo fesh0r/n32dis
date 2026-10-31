@@ -23,16 +23,17 @@ from n32dis.dis.classification import (
     WordCf,
 )
 from n32dis.dis.dis import INSIDE_CF, Dis, UndError
-from n32dis.util import (
-    is_printable,
-    sign_extend4,
-    sign_extend7,
-    sign_extend14,
-    sign_extend30,
+from n32dis.dis.n32.base import (
+    ALIGN_STR,
+    INDEXSCALE_STR,
+    MMUREG_STR,
+    PROCREG_STR,
+    REG_SIZE,
+    IndexData,
+    N32DisDataABC,
+    N32DisRefABC,
 )
-
-from .base import ALIGN_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, IndexData, N32DisDataABC, N32DisRefABC
-from .classification import (
+from n32dis.dis.n32.classification import (
     AbsGenOperand,
     CaseOpcode,
     CfgListOperand,
@@ -64,6 +65,13 @@ from .classification import (
     StrOperand,
     SvcOpcode,
     TOSGenOperand,
+)
+from n32dis.util import (
+    is_printable,
+    sign_extend4,
+    sign_extend7,
+    sign_extend14,
+    sign_extend30,
 )
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
