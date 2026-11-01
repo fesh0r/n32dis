@@ -3,7 +3,7 @@
 from operator import itemgetter
 from typing import NamedTuple, override
 
-from n32dis.dis.base import DisError, DisRefABC, RefType
+from n32dis.base import DisError, DisRefABC, RefType
 
 _REF_PRIORITY: dict[RefType, int] = {
     RefType.JSR: 100,

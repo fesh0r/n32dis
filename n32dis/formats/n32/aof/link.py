@@ -2,7 +2,7 @@
 
 from typing import override
 
-from n32dis.dis.base import DisRefABC, RefType
+from n32dis.base import DisRefABC, RefType
 from n32dis.formats.n32.aof.area import (
     Area,
     AreaEndConstant,

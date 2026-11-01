@@ -2,8 +2,8 @@
 
 from typing import override
 
-from n32dis.dis.base import DisRefABC
-from n32dis.dis.classification import Operand, OperandType
+from n32dis.base import DisRefABC
+from n32dis.classification import Operand, OperandType
 from n32dis.util import cn, offset_sign_pc
 
 

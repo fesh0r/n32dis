@@ -4,10 +4,10 @@ import re
 from collections import defaultdict
 from typing import override
 
-from n32dis.dis.base import CfABC, DataDir, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
-from n32dis.dis.classification import CfError, Opcode, SkipCf
-from n32dis.dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
-from n32dis.dis.label import Label
+from n32dis.base import CfABC, DataDir, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
+from n32dis.classification import CfError, Opcode, SkipCf
+from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
+from n32dis.label import Label
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 
 INSIDE_CF: int = 0

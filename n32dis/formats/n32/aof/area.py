@@ -2,10 +2,10 @@
 
 from typing import override
 
-from n32dis.dis.base import DisDataError, DisRefABC, RefType
-from n32dis.dis.n32.base import ALIGN_STR
+from n32dis.base import DisDataError, DisRefABC, RefType
 from n32dis.formats.n32.aof.commands import AreaFlag
 from n32dis.formats.n32.aof.util import AOFError, full_sym
+from n32dis.n32.base import ALIGN_STR
 from n32dis.util import cn, emit, offset_label, offset_sign
 
 

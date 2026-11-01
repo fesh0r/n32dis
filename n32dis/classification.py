@@ -3,7 +3,7 @@
 import enum
 from typing import override
 
-from n32dis.dis.base import CfABC, DataDir, DisError, DisRefABC, RefType, RelocABC
+from n32dis.base import CfABC, DataDir, DisError, DisRefABC, RefType, RelocABC
 from n32dis.util import chunk_bytes, cn, emit, float_from_bytes
 
 
@@ -494,11 +494,12 @@ class DataCf(CfABC):
         """
         msg: str
         directive: str | None
+        b: bytes
         line: str
         out: list[str] = []
         cnt: int = self.length // self.width
         if d.repeat_data_threshold is not None and cnt >= d.repeat_data_threshold:
-            b: bytes = d.get_bytes(address, self.length)
+            b = d.get_bytes(address, self.length)
             if directive := d.get_data_directive(DataDir.REPEATD, self.width):
                 v: bytes = b[: self.width]
                 if b.count(b[: self.width]) == cnt:
@@ -515,7 +516,6 @@ class DataCf(CfABC):
             msg = "Invalid data directive"
             raise DisError(msg)
         i: int
-        b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), 8)):
             vals: list[int] = [int.from_bytes(v, byteorder="little") for v in chunk_bytes(b, self.width)]
             line = emit(directive, ", ".join(f"{v:3}" for v in vals))

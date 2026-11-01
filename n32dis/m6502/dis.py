@@ -3,10 +3,10 @@
 import enum
 from typing import override
 
-from n32dis.dis.base import DataDir, DisDataABC, DisError, ProcessorType
-from n32dis.dis.classification import CondJumpOpcode, JsrOpcode, JumpOpcode, Opcode, Operand, StopOpcode
-from n32dis.dis.dis import Dis, UndError
-from n32dis.dis.m6502.classification import (
+from n32dis.base import DataDir, DisDataABC, DisError, ProcessorType
+from n32dis.classification import CondJumpOpcode, JsrOpcode, JumpOpcode, Opcode, Operand, StopOpcode
+from n32dis.dis import Dis, UndError
+from n32dis.m6502.classification import (
     AbsOperand,
     AbsXOperand,
     AbsYOperand,

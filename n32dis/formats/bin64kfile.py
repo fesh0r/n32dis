@@ -4,7 +4,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import override
 
-from n32dis.dis.base import DisDataABC, DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
+from n32dis.base import DisDataABC, DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.util import emit, merge_regions, offset_label, offset_sign
 
 

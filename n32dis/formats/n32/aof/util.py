@@ -1,6 +1,6 @@
 """AOF utils."""
 
-from n32dis.dis.base import DisDataError
+from n32dis.base import DisDataError
 
 
 class AOFError(DisDataError):

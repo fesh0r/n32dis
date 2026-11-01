@@ -1,8 +1,8 @@
 """Acorn N32 platform data."""
 
-from n32dis.dis.base import DisRefABC
-from n32dis.dis.callbacks import noreturn_sub, pstring_sub
-from n32dis.dis.n32.base import N32DisRefABC
+from n32dis.base import DisRefABC
+from n32dis.callbacks import noreturn_sub, pstring_sub
+from n32dis.n32.base import N32DisRefABC
 
 PANDORA_SVC: dict[int, str] = {
     0: "OS_INDIR",

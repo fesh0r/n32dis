@@ -2,9 +2,8 @@
 
 from pathlib import Path
 
-from n32dis.data.n32 import acorn
-from n32dis.dis.callbacks import noreturn_sub
-from n32dis.dis.commands import (
+from n32dis.callbacks import noreturn_sub
+from n32dis.commands import (
     Cmd2Args,
     Cmd3Args,
     Cmd4Args,
@@ -18,9 +17,10 @@ from n32dis.dis.commands import (
     make_string,
     make_word,
 )
-from n32dis.dis.n32.commands import make_indexdata
-from n32dis.dis.n32.dis import N32Dis
+from n32dis.data.n32 import acorn
 from n32dis.formats.n32.absfile import ABSFile
+from n32dis.n32.commands import make_indexdata
+from n32dis.n32.dis import N32Dis
 
 o_entries: list[Cmd2Args] = [(0xFCE, "entry_mod"), 0x10F3]
 o_nonentries: list[int] = []

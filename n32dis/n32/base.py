@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from typing import NamedTuple
 
-from n32dis.dis.base import DisDataABC, DisRefABC
+from n32dis.base import DisDataABC, DisRefABC
 
 ALIGN_STR: dict[int, str] = {
     1: "BYTE",

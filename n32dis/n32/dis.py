@@ -2,8 +2,8 @@
 
 from typing import NamedTuple, override
 
-from n32dis.dis.base import CfABC, DataDir, DisDataABC, DisError, ProcessorType
-from n32dis.dis.classification import (
+from n32dis.base import CfABC, DataDir, DisDataABC, DisError, ProcessorType
+from n32dis.classification import (
     AddressCf,
     ByteCf,
     CfError,
@@ -22,8 +22,8 @@ from n32dis.dis.classification import (
     StopOpcode,
     WordCf,
 )
-from n32dis.dis.dis import INSIDE_CF, Dis, UndError
-from n32dis.dis.n32.base import (
+from n32dis.dis import INSIDE_CF, Dis, UndError
+from n32dis.n32.base import (
     ALIGN_STR,
     INDEXSCALE_STR,
     MMUREG_STR,
@@ -33,7 +33,7 @@ from n32dis.dis.n32.base import (
     N32DisDataABC,
     N32DisRefABC,
 )
-from n32dis.dis.n32.classification import (
+from n32dis.n32.classification import (
     AbsGenOperand,
     CaseOpcode,
     CfgListOperand,

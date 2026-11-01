@@ -6,10 +6,9 @@ from operator import attrgetter
 from pathlib import Path
 from typing import ClassVar, override
 
+from n32dis.base import DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.binstream import BinaryStream
-from n32dis.dis.base import DisRefABC, MemTypeFlag, ProcessorType, RefType
-from n32dis.dis.commands import make_reloc
-from n32dis.dis.n32.base import N32DisDataABC
+from n32dis.commands import make_reloc
 from n32dis.formats.n32.aof.area import (
     AddressOffsetConstant,
     Area,
@@ -63,6 +62,7 @@ from n32dis.formats.n32.aof.reloc import (
 from n32dis.formats.n32.aof.sb import AbsoluteSB, AreaSB, BaseSB, SymbolSB
 from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, BaseSymbol, CodeSymbol, DataSymbol
 from n32dis.formats.n32.aof.util import AOFError
+from n32dis.n32.base import N32DisDataABC
 from n32dis.util import emit, merge_regions, offset_sign, round_up
 
 RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
