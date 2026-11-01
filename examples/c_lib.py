@@ -20,7 +20,7 @@ from n32dis.commands import (
     make_word,
 )
 from n32dis.data.n32 import acorn
-from n32dis.formats.n32.aof.aof import AOF
+from n32dis.formats.n32.aof.aoffile import AOFFile
 from n32dis.n32.commands import make_indexdata, make_indextarget
 from n32dis.n32.dis import N32Dis
 
@@ -67,7 +67,7 @@ def main() -> None:
     out_dir: Path = root / "out" / in_file.replace(".", "_")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    aof: AOF = AOF(file_path=root / in_file)
+    aof: AOFFile = AOFFile(file_path=root / in_file)
     aof.split_modules(out_dir)
 
     for mod in aof.modules.values():

@@ -13,8 +13,8 @@ AOF_FULL_SIG: bytes = b"\x01PbE2"
 """Header bytes for AOF file including HeaderCmd byte."""
 
 
-class AOF:
-    """:class:`AOF` file reader."""
+class AOFFile:
+    """:class:`AOFFile` file reader."""
 
     def __init__(
         self,
@@ -24,7 +24,7 @@ class AOF:
         name: str | None = None,
         force_fortran: bool = False,
     ) -> None:
-        """Initialise :class:`AOF`, optionally providing initial data or file to read from.
+        """Initialise :class:`AOFFile`, optionally providing initial data or file to read from.
 
         Either data or file_path should be provided, not both.
 
