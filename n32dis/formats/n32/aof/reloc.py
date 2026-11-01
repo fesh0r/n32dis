@@ -2,12 +2,11 @@
 
 from typing import override
 
-from n32dis.base import DisRefABC, RefType, RelocABC
+from n32dis.base import ConstantABC, DisRefABC, RefType, RelocABC
 from n32dis.formats.n32.aof.area import (
     Area,
     AreaEndConstant,
     AreaLenConstant,
-    BaseConstant,
     CodeArea,
     CodeImport,
     Import,
@@ -37,7 +36,7 @@ class BaseReloc(RelocABC):
         """Entry offset."""
         self.import_: Import | None = None
         """Reloc required import."""
-        self.constant: BaseConstant | None = None
+        self.constant: ConstantABC | None = None
         """Reloc required constant."""
 
     @override
@@ -375,7 +374,7 @@ class AreaLenReloc(BaseReloc):
         super().__init__(r_area, r_offset, offset)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.constant: BaseConstant | None = AreaLenConstant(offset=0, area=area)
+        self.constant: ConstantABC | None = AreaLenConstant(value=0, area=area)
         """Reloc required constant."""
 
     @override
@@ -417,7 +416,7 @@ class AreaEndReloc(BaseReloc):
         super().__init__(r_area, r_offset, offset)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.constant: BaseConstant | None = AreaEndConstant(offset=0, area=area)
+        self.constant: ConstantABC | None = AreaEndConstant(value=0, area=area)
         """Reloc required constant."""
 
     @override

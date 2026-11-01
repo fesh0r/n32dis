@@ -22,7 +22,7 @@ from n32dis.m6502.classification import (
     ZpXOperand,
     ZpYOperand,
 )
-from n32dis.util import is_printable, sign_extend8
+from n32dis.util import emit, is_printable, sign_extend8
 
 _OP01: dict[int, str] = {
     0x00: "ORA",
@@ -133,6 +133,41 @@ class M6502Dis(Dis):
             substring.append(quote)
             out.append("".join(substring))
         return ", ".join(out)
+
+    @override
+    def emit_constant(self, name: str, value: str, *, directive: str = "=") -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :param directive: directive for constant
+        :type directive: str, optional
+        :return: constant string
+        :rtype: str
+        """
+        operand: str = f"{name} {directive}"
+        return emit(operand, value)
+
+    @override
+    def emit_label_constant(self, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        value: str
+        if address < 0x100:
+            value = f"&{address:02X}"
+        else:
+            value = f"&{address:04X}"
+        operand: str = f"{name} ="
+        return emit(operand, value)
 
     @override
     def disassemble_single(self, pc: int) -> Opcode:

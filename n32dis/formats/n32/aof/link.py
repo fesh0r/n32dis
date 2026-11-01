@@ -2,18 +2,17 @@
 
 from typing import override
 
-from n32dis.base import DisRefABC, RefType
+from n32dis.base import ConstantABC, DisRefABC, RefType
+from n32dis.constant import Constant
 from n32dis.formats.n32.aof.area import (
     Area,
     AreaEndConstant,
     AreaLenConstant,
-    BaseConstant,
     CodeArea,
     CodeImport,
     Import,
     ImportOffsetConstant,
     OffsetConstant,
-    ValueConstant,
 )
 from n32dis.formats.n32.aof.util import full_sym
 from n32dis.util import cn
@@ -36,7 +35,7 @@ class BaseLink:
         """Entry offset."""
         self.import_: Import | None = None
         """Link required import."""
-        self.constant: BaseConstant | None = None
+        self.constant: ConstantABC | None = None
         """Link required constant."""
 
     @override
@@ -103,7 +102,7 @@ class ConstLink(BaseLink):
         :type offset: int
         """
         super().__init__(ext_no, offset)
-        self.constant: BaseConstant | None = ValueConstant(offset)
+        self.constant: ConstantABC | None = Constant(offset)
         """Link required constant."""
 
     @override
@@ -136,7 +135,7 @@ class AreaLink(BaseLink):
         self.area: Area = area
         """Entry :class:`Area`."""
         if not self.area.offset_valid(offset):
-            self.constant: BaseConstant | None = OffsetConstant(offset, base=self.area.label)
+            self.constant: ConstantABC | None = OffsetConstant(offset, base=self.area.label)
             """Link required constant."""
 
     @override
@@ -216,7 +215,7 @@ class SymbolLink(BaseLink):
         """Link required import."""
         if offset != 0:
             assert self.import_ is not None
-            self.constant: BaseConstant | None = ImportOffsetConstant(offset, import_=self.import_)
+            self.constant: ConstantABC | None = ImportOffsetConstant(offset, import_=self.import_)
             """Link required constant."""
 
     @override
@@ -367,7 +366,7 @@ class AreaLenLink(BaseLink):
         super().__init__(ext_no, offset)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.constant: BaseConstant | None = AreaLenConstant(self.offset, area=self.area)
+        self.constant: ConstantABC | None = AreaLenConstant(self.offset, area=self.area)
         """Link required constant."""
 
     @override
@@ -407,7 +406,7 @@ class AreaEndLink(BaseLink):
         super().__init__(ext_no, offset)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.constant: BaseConstant | None = AreaEndConstant(self.offset, area=self.area)
+        self.constant: ConstantABC | None = AreaEndConstant(self.offset, area=self.area)
         """Link required constant."""
 
     @override

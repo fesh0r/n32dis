@@ -2,8 +2,9 @@
 
 from typing import override
 
-from n32dis.base import DisRefABC, RefType
-from n32dis.formats.n32.aof.area import Area, BaseConstant, Import, ValueConstant
+from n32dis.base import ConstantABC, DisRefABC, RefType
+from n32dis.constant import Constant
+from n32dis.formats.n32.aof.area import Area, Import
 from n32dis.formats.n32.aof.util import full_sym
 from n32dis.util import cn, emit, offset_sign
 
@@ -21,7 +22,7 @@ class BaseSB:
         """SB offset."""
         self.import_: Import | None = None
         """SB required import."""
-        self.constant: BaseConstant | None = None
+        self.constant: ConstantABC | None = None
         """SB required constant."""
 
     @override
@@ -81,7 +82,7 @@ class AbsoluteSB(BaseSB):
         :type offset: int
         """
         super().__init__(offset)
-        self.constant: BaseConstant | None = ValueConstant(offset)
+        self.constant: ConstantABC | None = Constant(offset)
         """SB required constant."""
 
     @override

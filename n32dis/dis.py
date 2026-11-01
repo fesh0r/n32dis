@@ -2,11 +2,13 @@
 
 import re
 from collections import defaultdict
+from operator import attrgetter
 from typing import override
 
-from n32dis.base import CfABC, DataDir, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
+from n32dis.base import CfABC, ConstantABC, DataDir, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
 from n32dis.classification import CfError, Opcode, SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
+from n32dis.constant import AddressOffsetConstant, Constant
 from n32dis.label import Label
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 
@@ -78,6 +80,10 @@ class Dis(DisRefABC):
         """Dict of labels per address."""
         self._label_address: dict[str, int] = {}
         """Dict of label addresses keyed by name, used for exact duplicate check."""
+        self.constants: dict[str, ConstantABC] = {}
+        """Dict of constants in module, keyed by name."""
+        self.offset_constants: dict[int, list[ConstantABC]] = defaultdict(list)
+        """Dict of offset constants keyed by address."""
         self._names: set[str] = set()
         """Set of used names."""
         self.entry_points: list[int] = []
@@ -328,6 +334,9 @@ class Dis(DisRefABC):
         line: str
         out: list[str] = []
         out.extend(self.dc.header_lines(self))
+        if self.constants:
+            out.append(";")
+            out.extend(constant.emit(self) for constant in self.constants.values())
         has_label_constants: bool = False
         for address in sorted(self.labels):
             label: Label = self.labels[address]
@@ -335,7 +344,7 @@ class Dis(DisRefABC):
                 name: str
                 for name in label.get_all_labels():
                     has_label_constants = True
-                    line = self.dc.emit_label_constant(self, name, address)
+                    line = self.emit_label_constant(name, address)
                     out.append(self.format_header(line, label))
         if has_label_constants:
             out.append(";")
@@ -360,6 +369,11 @@ class Dis(DisRefABC):
                 out.extend(self.dc.mid_lines(address, self))
                 out.extend(c.emit(address, self))
                 out.extend(self.dc.post_lines(address, self))
+                if address in self.offset_constants:
+                    out.extend(
+                        constant.emit(self)
+                        for constant in sorted(self.offset_constants[address], key=attrgetter("value"))
+                    )
                 if self.include_notes and address in self.notes:
                     out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
                 if c.length > 1:
@@ -428,9 +442,7 @@ class Dis(DisRefABC):
         :return: assembler directive
         :rtype: str|None
         """
-        _ = data_type
-        _ = width
-        return None
+        raise NotImplementedError
 
     @property
     @override
@@ -547,6 +559,34 @@ class Dis(DisRefABC):
                 # noinspection PyStringConversionWithoutDunderMethod
                 line = f"{line:60}; {d}"
         return line
+
+    @override
+    def emit_constant(self, name: str, value: str, *, directive: str = "") -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :param directive: directive for constant
+        :type directive: str, optional
+        :return: constant string
+        :rtype: str
+        """
+        raise NotImplementedError
+
+    @override
+    def emit_label_constant(self, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        raise NotImplementedError
 
     def disassemble_single(self, pc: int) -> Opcode:
         """Disassemble single instruction at given address.
@@ -1015,7 +1055,13 @@ class Dis(DisRefABC):
         :return: new constant
         :rtype: str
         """
-        return self.dc.make_constant(self, value, name=name)
+        constant: ConstantABC = Constant(value, label=name)
+        label: str | None = constant.label
+        assert label is not None
+        if label not in self.constants:
+            self.add_name(label)
+            self.constants[label] = constant
+        return label
 
     @override
     def make_offset_constant(self, address: int, offset: int) -> None:
@@ -1026,5 +1072,26 @@ class Dis(DisRefABC):
         :param offset: offset
         :type offset: int
         """
-        self.add_reference(address, RefType.DATA, address + offset)
-        return self.dc.make_offset_constant(address, offset)
+        msg: str
+        if not self.data_address_valid(address):
+            msg = f"Address outside data: 0x{address:04X}"
+            raise IndexError(msg)
+        target: int = address + offset
+        if not self.data_address_valid(target):
+            msg = f"Address outside data: 0x{target:04X}"
+            raise IndexError(msg)
+        self.add_reference(address, RefType.DATA, target)
+        constant: ConstantABC = AddressOffsetConstant(offset, base=address)
+        self.offset_constants[address].append(constant)
+
+    @override
+    def add_constant(self, constant: ConstantABC) -> None:
+        """Add existing constant.
+
+        :param constant: constant instance to add
+        :type constant: ConstantABC
+        """
+        label: str | None = constant.label
+        assert label is not None
+        self.add_name(label)
+        self.constants[label] = constant

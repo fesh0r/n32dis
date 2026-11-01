@@ -1,22 +1,18 @@
 """AOF module."""
 
 import datetime as dt
-from collections import defaultdict
 from operator import attrgetter
 from pathlib import Path
 from typing import ClassVar, override
 
-from n32dis.base import DisRefABC, MemTypeFlag, ProcessorType, RefType
+from n32dis.base import ConstantABC, DisRefABC, MemTypeFlag, ProcessorType, RefType
 from n32dis.binstream import BinaryStream
 from n32dis.commands import make_reloc
 from n32dis.formats.n32.aof.area import (
-    AddressOffsetConstant,
     Area,
-    BaseConstant,
     CodeArea,
     CommonArea,
     Import,
-    ValueConstant,
 )
 from n32dis.formats.n32.aof.commands import (
     AreaCmd,
@@ -63,7 +59,7 @@ from n32dis.formats.n32.aof.sb import AbsoluteSB, AreaSB, BaseSB, SymbolSB
 from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, BaseSymbol, CodeSymbol, DataSymbol
 from n32dis.formats.n32.aof.util import AOFError
 from n32dis.n32.base import N32DisDataABC
-from n32dis.util import emit, merge_regions, offset_sign, round_up
+from n32dis.util import emit, merge_regions, round_up
 
 RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 """Reloc placeholder bytes."""
@@ -114,10 +110,8 @@ class Module(N32DisDataABC):
         """Dict of link and reloc imports in module, keyed by import name."""
         self.sb: BaseSB | None = None
         """SB type for module."""
-        self.constants: dict[str, BaseConstant] = {}
+        self.constants: dict[str, ConstantABC] = {}
         """Dict of constants in module, keyed by name."""
-        self.offset_constants: dict[int, list[BaseConstant]] = defaultdict(list)
-        """Dict of offset constants keyed by address."""
         self.data: bytearray = bytearray()
         """Module data."""
         self.data_type: bytearray = bytearray()
@@ -214,11 +208,11 @@ class Module(N32DisDataABC):
         self.parse()
         return stream.eof() or c == Cmd.FILE_END
 
-    def _add_constant(self, constant: BaseConstant | None) -> None:
+    def _add_constant(self, constant: ConstantABC | None) -> None:
         """Add constant to module.
 
         :param constant: constant class to add
-        :type constant: BaseConstant
+        :type constant: ConstantABC
         """
         if constant is None:
             return
@@ -326,9 +320,10 @@ class Module(N32DisDataABC):
             link.update_references(d)
         if self.sb is not None:
             self.sb.update_references(d)
+        c: ConstantABC
+        for c in self.constants.values():
+            d.add_constant(c)
         n: str
-        for n in self.constants:
-            d.add_name(n)
         for n in self.imports:
             d.add_name(n)
         address: int
@@ -359,43 +354,6 @@ class Module(N32DisDataABC):
             return f"l_{address:04X}"
         else:
             return area.generate_label(offset, ref_type)
-
-    @override
-    def make_constant(self, d: DisRefABC, value: int, *, name: str | None = None) -> str:
-        """Make a constant with given value.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param value: constant value
-        :type value: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        constant: BaseConstant = ValueConstant(value, label=name)
-        label: str | None = constant.label
-        assert label is not None
-        if label not in self.constants:
-            d.add_name(label)
-            self.constants[label] = constant
-        return label
-
-    @override
-    def make_offset_constant(self, address: int, offset: int) -> None:
-        """Make an offset constant for given address.
-
-        :param address: base address
-        :type address: int
-        :param offset: offset
-        :type offset: int
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        constant: BaseConstant = AddressOffsetConstant(offset, base=address)
-        self.offset_constants[address].append(constant)
 
     def area_address(self, address: int) -> tuple[Area, int]:
         """Return tuple of Area and offset for given absolute address.
@@ -627,9 +585,6 @@ class Module(N32DisDataABC):
             out.append(";")
             out.append("; link table")
             out.extend(self.linktable[i].emit(d) for i in sorted(self.linktable))
-        if self.constants:
-            out.append(";")
-            out.extend(i.emit(d) for i in self.constants.values())
         return out
 
     @override
@@ -706,8 +661,6 @@ class Module(N32DisDataABC):
         :rtype: list[str]
         """
         out: list[str] = []
-        if address in self.offset_constants:
-            out.extend(c.emit(d) for c in sorted(self.offset_constants[address], key=attrgetter("offset")))
         area: Area
         offset: int
         try:
@@ -717,58 +670,6 @@ class Module(N32DisDataABC):
         else:
             out.extend(area.post_lines(offset, d))
         return out
-
-    @override
-    def emit_constant(self, d: DisRefABC, name: str, value: str) -> str:
-        """Emit constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param name: constant name
-        :type name: str
-        :param value: constant value
-        :type value: str
-        :return: constant string
-        :rtype: str
-        """
-        _ = d
-        return emit("EQU", value, name)
-
-    @override
-    def emit_offset_constant(self, d: DisRefABC, address: int, offset: int) -> str:
-        """Emit offset constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param address: base address
-        :type address: int
-        :param offset: constant offset
-        :type offset: int
-        :return: constant string
-        :rtype: str
-        """
-        base_label: str | None = d.get_label(address)
-        label: str | None = d.get_label(address + offset)
-        assert base_label is not None
-        assert label is not None
-        return emit("EQU", f"{base_label}{offset_sign(offset)}", label)
-
-    @override
-    def emit_label_constant(self, d: DisRefABC, name: str, address: int) -> str:
-        """Emit constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param name: constant name
-        :type name: str
-        :param address: constant value
-        :type address: int
-        :return: constant string
-        :rtype: str
-        """
-        _ = d
-        value: str = f":{address:04X}"
-        return emit("EQU", value, name)
 
     def parse(self) -> None:
         """Parse all commands from command list in module.

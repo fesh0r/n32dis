@@ -2,8 +2,9 @@
 
 from typing import override
 
-from n32dis.base import DisRefABC, RefType
-from n32dis.formats.n32.aof.area import Area, BaseConstant, CodeArea, ValueConstant
+from n32dis.base import ConstantABC, DisRefABC, RefType
+from n32dis.constant import Constant
+from n32dis.formats.n32.aof.area import Area, CodeArea
 from n32dis.util import cn, emit
 
 
@@ -26,7 +27,7 @@ class BaseSymbol:
         """Symbol name."""
         self.type_info: bytes | None = type_info
         """Type description."""
-        self.constant: BaseConstant | None = None
+        self.constant: ConstantABC | None = None
         """Symbol required constant."""
 
     @override
@@ -79,7 +80,7 @@ class AbsoluteSymbol(BaseSymbol):
         :type type_info: bytes, optional
         """
         super().__init__(offset, name, type_info=type_info)
-        self.constant: BaseConstant | None = ValueConstant(offset, label=name)
+        self.constant: ConstantABC | None = Constant(offset, label=name)
         """Symbol required constant."""
 
 

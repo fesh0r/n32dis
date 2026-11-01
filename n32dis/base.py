@@ -474,6 +474,43 @@ class DisRefABC(ABC):
         """
         ...
 
+    @abstractmethod
+    def add_constant(self, constant: "ConstantABC") -> None:
+        """Add existing constant.
+
+        :param constant: constant instance to add
+        :type constant: ConstantABC
+        """
+        ...
+
+    @abstractmethod
+    def emit_constant(self, name: str, value: str, *, directive: str = "") -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :param directive: directive for constant
+        :type directive: str, optional
+        :return: constant string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def emit_label_constant(self, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        ...
+
 
 class SubCB(Protocol):
     """Subroutine callback protocol."""
@@ -584,32 +621,6 @@ class DisDataABC(ABC):
         :type ref_type: RefType
         :return: label name
         :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def make_constant(self, d: DisRefABC, value: int, *, name: str | None = None) -> str:
-        """Make a constant with given value.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param value: constant value
-        :type value: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def make_offset_constant(self, address: int, offset: int) -> None:
-        """Make an offset constant for given address.
-
-        :param address: base address
-        :type address: int
-        :param offset: offset
-        :type offset: int
         """
         ...
 
@@ -742,47 +753,27 @@ class DisDataABC(ABC):
         """
         ...
 
-    @abstractmethod
-    def emit_constant(self, d: DisRefABC, name: str, value: str) -> str:
-        """Emit constant.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param name: constant name
-        :type name: str
-        :param value: constant value
-        :type value: str
-        :return: constant string
-        :rtype: str
+class ConstantABC(ABC):
+    """Constant abstract base class."""
+
+    @property
+    @abstractmethod
+    def label(self) -> str | None:
+        """Get label for Constant.
+
+        :return: label
+        :rtype: str|None
         """
         ...
 
     @abstractmethod
-    def emit_offset_constant(self, d: DisRefABC, address: int, offset: int) -> str:
-        """Emit offset constant.
+    def emit(self, d: DisRefABC) -> str:
+        """Emit string for constant.
 
         :param d: disassembler instance
         :type d: DisRefABC
-        :param address: base address
-        :type address: int
-        :param offset: constant offset
-        :type offset: int
-        :return: constant string
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def emit_label_constant(self, d: DisRefABC, name: str, address: int) -> str:
-        """Emit constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param name: constant name
-        :type name: str
-        :param address: constant value
-        :type address: int
-        :return: constant string
+        :return: constant line
         :rtype: str
         """
         ...

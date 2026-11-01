@@ -1,11 +1,10 @@
 """Plain binary file, with 16 bit address space."""
 
-from collections import defaultdict
 from pathlib import Path
 from typing import override
 
 from n32dis.base import DisDataABC, DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
-from n32dis.util import emit, merge_regions, offset_label, offset_sign
+from n32dis.util import merge_regions
 
 
 class Bin64KError(DisDataError):
@@ -44,10 +43,6 @@ class Bin64KFile(DisDataABC):
         """File name."""
         self._has_data: bool = False
         """Does this file have data?"""
-        self.constants: dict[str, str] = {}
-        """Dict of constants in module, keyed by name."""
-        self.offset_constants: dict[int, set[int]] = defaultdict(set)
-        """Dict of offset constants keyed by address."""
         self.regions: list[tuple[int, int]] = []
         """List of data regions."""
         self.label_regions: list[tuple[int, int]] = []
@@ -213,47 +208,6 @@ class Bin64KFile(DisDataABC):
                 raise DisDataError(msg)
 
     @override
-    def make_constant(self, d: DisRefABC, value: int, *, name: str | None = None) -> str:
-        """Make a constant with given value.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param value: constant value
-        :type value: int
-        :param name: constant name or None to generate name
-        :type name: str, optional
-        :return: new constant
-        :rtype: str
-        """
-        if name is None:
-            name = f"const{offset_label(value, include_zero=True)}"
-        v: str = str(value)
-        if name in self.constants and self.constants[name] == v:
-            return name
-        d.add_name(name)
-        self.constants[name] = v
-        return name
-
-    @override
-    def make_offset_constant(self, address: int, offset: int) -> None:
-        """Make an offset constant for given address.
-
-        :param address: base address
-        :type address: int
-        :param offset: offset
-        :type offset: int
-        """
-        msg: str
-        if not self.data_address_valid(address):
-            msg = f"Address outside data: 0x{address:04X}"
-            raise IndexError(msg)
-        target: int = address + offset
-        if not self.data_address_valid(target):
-            msg = f"Address outside data: 0x{target:04X}"
-            raise IndexError(msg)
-        self.offset_constants[address].add(offset)
-
-    @override
     def address_valid(self, address: int) -> bool:
         """Check if address is valid for processor.
 
@@ -344,16 +298,8 @@ class Bin64KFile(DisDataABC):
         :rtype: list[str]
         """
         out: list[str] = []
-        line: str
         if self.name:
             out.append(f"; {self.name}")
-        if self.constants:
-            out.append(";")
-            k: str
-            v: str
-            for k, v in self.constants.items():
-                line = self.emit_constant(d, k, v)
-                out.append(d.format_header(line))
         out.append(";")
         # line = emit("ORG", f"&{self._base:04X}")
         # out.append(d.format_header(line))
@@ -408,67 +354,4 @@ class Bin64KFile(DisDataABC):
         :return: list of postfix lines
         :rtype: list[str]
         """
-        out: list[str] = []
-        line: str
-        if address in self.offset_constants:
-            offset: int
-            for offset in sorted(self.offset_constants[address]):
-                line = self.emit_offset_constant(d, address, offset)
-                out.append(d.format_header(line))
-        return out
-
-    @override
-    def emit_constant(self, d: DisRefABC, name: str, value: str) -> str:
-        """Emit constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param name: constant name
-        :type name: str
-        :param value: constant value
-        :type value: str
-        :return: constant string
-        :rtype: str
-        """
-        _ = d
-        return emit("=", value, name)
-
-    @override
-    def emit_offset_constant(self, d: DisRefABC, address: int, offset: int) -> str:
-        """Emit offset constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param address: base address
-        :type address: int
-        :param offset: constant offset
-        :type offset: int
-        :return: constant string
-        :rtype: str
-        """
-        base_label: str | None = d.get_label(address)
-        label: str | None = d.get_label(address + offset)
-        assert base_label is not None
-        assert label is not None
-        return emit("=", f"{base_label}{offset_sign(offset)}", label)
-
-    @override
-    def emit_label_constant(self, d: DisRefABC, name: str, address: int) -> str:
-        """Emit constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :param name: constant name
-        :type name: str
-        :param address: constant value
-        :type address: int
-        :return: constant string
-        :rtype: str
-        """
-        _ = d
-        value: str
-        if address < 0x100:
-            value = f"&{address:02X}"
-        else:
-            value = f"&{address:04X}"
-        return emit("=", value, name)
+        return []

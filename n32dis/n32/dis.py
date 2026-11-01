@@ -67,6 +67,7 @@ from n32dis.n32.classification import (
     TOSGenOperand,
 )
 from n32dis.util import (
+    emit,
     is_printable,
     sign_extend4,
     sign_extend7,
@@ -250,6 +251,35 @@ class N32Dis(Dis, N32DisRefABC):
         if is_cstring:
             out.append(", 0")
         return "".join(out)
+
+    @override
+    def emit_constant(self, name: str, value: str, *, directive: str = "EQU") -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :param directive: directive for constant
+        :type directive: str, optional
+        :return: constant string
+        :rtype: str
+        """
+        return emit(directive, value, name)
+
+    @override
+    def emit_label_constant(self, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        value: str = f":{address:04X}"
+        return emit("EQU", value, name)
 
     @override
     def add_indexdata(self, address: int, size: int, offset: int) -> None:
