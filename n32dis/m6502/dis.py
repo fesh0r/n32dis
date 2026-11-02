@@ -1,9 +1,9 @@
 """M6502 Disassembler."""
 
 import enum
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import DataDir, DisDataABC, DisError, ProcessorType
+from n32dis.base import DataDir, DisError, ProcessorType
 from n32dis.classifications import CondJumpOpcode, JsrOpcode, JumpOpcode, Opcode, Operand, StopOpcode
 from n32dis.dis import Dis, UndError
 from n32dis.m6502.classifications import (
@@ -23,6 +23,9 @@ from n32dis.m6502.classifications import (
     ZpYOperand,
 )
 from n32dis.util import emit, is_printable, sign_extend8
+
+if TYPE_CHECKING:
+    from n32dis.base import DisDataABC
 
 _OP01: dict[int, str] = {
     0x00: "ORA",

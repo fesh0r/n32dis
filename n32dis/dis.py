@@ -3,26 +3,19 @@
 import re
 from collections import defaultdict
 from operator import attrgetter
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import (
-    CfABC,
-    ConstantABC,
-    DataDir,
-    DisDataABC,
-    DisError,
-    DisRefABC,
-    InsideCf,
-    MemTypeFlag,
-    RefType,
-    SubCB,
-)
+from n32dis.base import CfABC, DataDir, DisError, DisRefABC, MemTypeFlag, RefType
 from n32dis.classification import CfError, CfStore
-from n32dis.classifications import Opcode, SkipCf
+from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.constant import AddressOffsetConstant, Constant
 from n32dis.label import Label
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
+
+if TYPE_CHECKING:
+    from n32dis.base import ConstantABC, DisDataABC, InsideCf, SubCB
+    from n32dis.classifications import Opcode
 
 
 class UndError(DisError):

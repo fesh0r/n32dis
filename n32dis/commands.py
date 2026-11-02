@@ -1,6 +1,8 @@
 """Disassembly commands."""
 
-from n32dis.base import DisRefABC, RefType, RelocABC
+from typing import TYPE_CHECKING
+
+from n32dis.base import RefType
 from n32dis.classification import CfError
 from n32dis.classifications import (
     AddressCf,
@@ -23,9 +25,12 @@ from n32dis.classifications import (
 )
 from n32dis.util import round_up
 
-type Cmd2Args = int | tuple[int, str] | tuple[int]
-type Cmd3Args = int | tuple[int, int, str] | tuple[int, int] | tuple[int]
-type Cmd4Args = int | tuple[int, int, int, str] | tuple[int, int, int] | tuple[int, int] | tuple[int]
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC, RelocABC
+
+    type Cmd2Args = int | tuple[int, str] | tuple[int]
+    type Cmd3Args = int | tuple[int, int, str] | tuple[int, int] | tuple[int]
+    type Cmd4Args = int | tuple[int, int, int, str] | tuple[int, int, int] | tuple[int, int] | tuple[int]
 
 
 def make_entry(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> None:

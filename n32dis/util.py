@@ -1,7 +1,10 @@
 """General utility functions."""
 
 from struct import Struct
-from typing import ClassVar, Self, cast, override
+from typing import TYPE_CHECKING, cast, override
+
+if TYPE_CHECKING:
+    from typing import ClassVar, Self
 
 _FLT_s: Struct = Struct("<f")
 _DBL_s: Struct = Struct("<d")

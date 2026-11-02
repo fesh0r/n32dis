@@ -1,14 +1,11 @@
 """Disassembler test."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from n32dis.base import DisRefABC
 from n32dis.classification import CfError
 from n32dis.classifications import StringCf
 from n32dis.commands import (
-    Cmd2Args,
-    Cmd3Args,
-    Cmd4Args,
     make_address,
     make_align,
     make_byte,
@@ -26,6 +23,10 @@ from n32dis.data.n32 import acorn
 from n32dis.formats.n32.absfile import ABSFile
 from n32dis.n32.commands import make_indexdata
 from n32dis.n32.dis import N32Dis
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC
+    from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
 
 o_entries: list[Cmd2Args] = [
     0x21B2,

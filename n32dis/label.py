@@ -1,9 +1,12 @@
 """Label classes."""
 
 from operator import itemgetter
-from typing import NamedTuple, override
+from typing import TYPE_CHECKING, NamedTuple, override
 
-from n32dis.base import DisError, DisRefABC, RefType
+from n32dis.base import DisError, RefType
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC
 
 _REF_PRIORITY: dict[RefType, int] = {
     RefType.JSR: 100,

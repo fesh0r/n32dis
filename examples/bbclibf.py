@@ -1,11 +1,9 @@
 """Disassemble c.lib."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from n32dis.commands import (
-    Cmd2Args,
-    Cmd3Args,
-    Cmd4Args,
     make_align,
     make_byte,
     make_cstring,
@@ -23,6 +21,9 @@ from n32dis.data.n32 import acorn
 from n32dis.formats.n32.aof.aoffile import AOFFile
 from n32dis.n32.commands import make_indexdata, make_indextarget
 from n32dis.n32.dis import N32Dis
+
+if TYPE_CHECKING:
+    from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
 
 o_entries: list[Cmd2Args] = []
 o_nonentries: list[int] = []

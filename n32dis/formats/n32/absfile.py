@@ -1,11 +1,14 @@
 """Absolute/plain binary file."""
 
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
+from n32dis.base import DisDataError, MemTypeFlag, ProcessorType, RefType
 from n32dis.n32.base import N32DisDataABC
 from n32dis.util import emit, merge_regions
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC
 
 
 class ABSError(DisDataError):

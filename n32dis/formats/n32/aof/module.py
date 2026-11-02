@@ -2,18 +2,11 @@
 
 import datetime as dt
 from operator import attrgetter
-from pathlib import Path
-from typing import ClassVar, override
+from typing import TYPE_CHECKING, ClassVar, override
 
-from n32dis.base import ConstantABC, DisRefABC, MemTypeFlag, ProcessorType, RefType
-from n32dis.binstream import BinaryStream
+from n32dis.base import MemTypeFlag, ProcessorType
 from n32dis.commands import make_reloc
-from n32dis.formats.n32.aof.area import (
-    Area,
-    CodeArea,
-    CommonArea,
-    Import,
-)
+from n32dis.formats.n32.aof.area import Area, CodeArea, CommonArea
 from n32dis.formats.n32.aof.commands import (
     AreaCmd,
     AreaFlag,
@@ -55,11 +48,20 @@ from n32dis.formats.n32.aof.reloc import (
     LocalCodeReloc,
     SymbolReloc,
 )
-from n32dis.formats.n32.aof.sb import AbsoluteSB, AreaSB, BaseSB, SymbolSB
-from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, BaseSymbol, CodeSymbol, DataSymbol
+from n32dis.formats.n32.aof.sb import AbsoluteSB, AreaSB, SymbolSB
+from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, CodeSymbol, DataSymbol
 from n32dis.formats.n32.aof.util import AOFError
 from n32dis.n32.base import N32DisDataABC
 from n32dis.util import emit, merge_regions, round_up
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from n32dis.base import ConstantABC, DisRefABC, RefType
+    from n32dis.binstream import BinaryStream
+    from n32dis.formats.n32.aof.area import Import
+    from n32dis.formats.n32.aof.sb import BaseSB
+    from n32dis.formats.n32.aof.symbol import BaseSymbol
 
 RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 """Reloc placeholder bytes."""

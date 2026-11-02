@@ -3,13 +3,7 @@
 import io
 from pathlib import Path
 
-from n32dis.util import (
-    float_from_bytes,
-    float_to_bytes,
-    sign_extend7,
-    sign_extend14,
-    sign_extend29,
-)
+from n32dis.util import float_from_bytes, float_to_bytes, sign_extend7, sign_extend14, sign_extend29
 
 
 class BinaryStream(io.BytesIO):

@@ -1,7 +1,11 @@
 """Callbacks for subroutine classification."""
 
-from n32dis.base import DisRefABC
+from typing import TYPE_CHECKING
+
 from n32dis.commands import make_pstring
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC
 
 
 def noreturn_sub(address: int, d: DisRefABC) -> int | None:

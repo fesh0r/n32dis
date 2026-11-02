@@ -1,13 +1,10 @@
 """Disassemble PandoraV2_00.rom."""
 
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from n32dis.base import DisRefABC
 from n32dis.callbacks import pstring_sub
 from n32dis.commands import (
-    Cmd2Args,
-    Cmd3Args,
-    Cmd4Args,
     make_align,
     make_byte,
     make_dword,
@@ -23,6 +20,10 @@ from n32dis.formats.n32.absfile import ABSFile
 from n32dis.n32.classifications import CaseDataCf, make_case_data
 from n32dis.n32.commands import make_indexdata
 from n32dis.n32.dis import N32Dis
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC
+    from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
 
 o_entries: list[Cmd2Args] = [
     0xF00219,

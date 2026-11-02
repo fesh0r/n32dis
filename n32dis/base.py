@@ -2,10 +2,12 @@
 
 import enum
 from abc import ABC, abstractmethod
-from pathlib import Path
-from typing import Protocol, override
+from typing import TYPE_CHECKING, Protocol, override
 
 from n32dis.util import Sentinel, cn
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 class DisError(Exception):
@@ -47,7 +49,7 @@ class CfABC(ABC):
         ...
 
     @abstractmethod
-    def emit(self, address: int, d: "DisRefABC") -> list[str]:
+    def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
         :param address: address
@@ -59,7 +61,7 @@ class CfABC(ABC):
         """
         ...
 
-    def update_references(self, address: int, d: "DisRefABC") -> None:
+    def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
 
         :param address: address of classification
@@ -102,7 +104,7 @@ class RelocABC(ABC):
         ...
 
     @abstractmethod
-    def emit(self, address: int, d: "DisRefABC") -> str:
+    def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string for reloc.
 
         :param address: address
@@ -114,7 +116,7 @@ class RelocABC(ABC):
         """
         ...
 
-    def update_references(self, address: int, d: "DisRefABC") -> None:
+    def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for reloc.
 
         :param address: address of classification
@@ -374,7 +376,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def add_sub_callback(self, sub: str | int, func: "SubCB") -> None:
+    def add_sub_callback(self, sub: str | int, func: SubCB) -> None:
         """Add a subroutine callback.
 
         :param sub: subroutine name or address
@@ -479,7 +481,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def add_constant(self, constant: "ConstantABC") -> None:
+    def add_constant(self, constant: ConstantABC) -> None:
         """Add existing constant.
 
         :param constant: constant instance to add

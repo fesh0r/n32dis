@@ -1,18 +1,15 @@
 """Module reloc classes."""
 
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import ConstantABC, DisRefABC, RefType, RelocABC
-from n32dis.formats.n32.aof.area import (
-    Area,
-    AreaEndConstant,
-    AreaLenConstant,
-    CodeArea,
-    CodeImport,
-    Import,
-)
+from n32dis.base import RefType, RelocABC
+from n32dis.formats.n32.aof.area import AreaEndConstant, AreaLenConstant, CodeImport, Import
 from n32dis.formats.n32.aof.util import full_sym
 from n32dis.util import cn, emit, offset_sign
+
+if TYPE_CHECKING:
+    from n32dis.base import ConstantABC, DisRefABC
+    from n32dis.formats.n32.aof.area import Area, CodeArea
 
 
 class BaseReloc(RelocABC):

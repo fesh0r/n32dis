@@ -1,10 +1,12 @@
 """M6502 Classification classes."""
 
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import DisRefABC
 from n32dis.classifications import Operand, OperandType
 from n32dis.util import cn, offset_sign_pc
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC
 
 
 class AccOperand(Operand):

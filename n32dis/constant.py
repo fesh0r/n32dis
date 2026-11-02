@@ -1,9 +1,12 @@
 """Constant classes."""
 
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import ConstantABC, DisRefABC
+from n32dis.base import ConstantABC
 from n32dis.util import cn, offset_label, offset_sign
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC
 
 
 class Constant(ConstantABC):

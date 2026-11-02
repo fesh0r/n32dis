@@ -1,10 +1,13 @@
 """Plain binary file, with 16 bit address space."""
 
 from pathlib import Path
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import DisDataABC, DisDataError, DisRefABC, MemTypeFlag, ProcessorType, RefType
+from n32dis.base import DisDataABC, DisDataError, MemTypeFlag, ProcessorType, RefType
 from n32dis.util import merge_regions
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC
 
 
 class Bin64KError(DisDataError):

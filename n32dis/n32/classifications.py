@@ -1,21 +1,17 @@
 """N32 Classification classes."""
 
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import CfABC, DataDir, DisError, DisRefABC, InsideCf, RefType
+from n32dis.base import CfABC, DataDir, DisError, RefType
 from n32dis.classification import CfError
-from n32dis.classifications import (
-    DataCf,
-    JsrOpcode,
-    JumpOpcode,
-    Opcode,
-    Operand,
-    OperandType,
-    StopOpcode,
-)
+from n32dis.classifications import DataCf, JsrOpcode, JumpOpcode, Opcode, Operand, OperandType, StopOpcode
 from n32dis.commands import make_byte, make_double, make_dword, make_float, make_word
-from n32dis.n32.base import GENPR_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, IndexData, N32DisRefABC
+from n32dis.n32.base import GENPR_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, N32DisRefABC
 from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, offset_sign_pc, to_unsigned32
+
+if TYPE_CHECKING:
+    from n32dis.base import DisRefABC, InsideCf
+    from n32dis.n32.base import IndexData
 
 
 def make_gen_data(d: DisRefABC, size: str, address: int, count: int = 1) -> int:

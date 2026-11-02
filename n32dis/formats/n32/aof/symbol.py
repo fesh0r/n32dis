@@ -1,11 +1,14 @@
 """Module symbol classes."""
 
-from typing import override
+from typing import TYPE_CHECKING, override
 
-from n32dis.base import ConstantABC, DisRefABC, RefType
+from n32dis.base import RefType
 from n32dis.constant import Constant
-from n32dis.formats.n32.aof.area import Area, CodeArea
 from n32dis.util import cn, emit
+
+if TYPE_CHECKING:
+    from n32dis.base import ConstantABC, DisRefABC
+    from n32dis.formats.n32.aof.area import Area, CodeArea
 
 
 class BaseSymbol:

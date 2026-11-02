@@ -1,8 +1,8 @@
 """N32 disassembler."""
 
-from typing import NamedTuple, override
+from typing import TYPE_CHECKING, NamedTuple, override
 
-from n32dis.base import CfABC, DataDir, DisDataABC, DisError, ProcessorType
+from n32dis.base import DataDir, DisError, ProcessorType
 from n32dis.classification import CfError
 from n32dis.classifications import (
     AddressCf,
@@ -66,14 +66,11 @@ from n32dis.n32.classifications import (
     SvcOpcode,
     TOSGenOperand,
 )
-from n32dis.util import (
-    emit,
-    is_printable,
-    sign_extend4,
-    sign_extend7,
-    sign_extend14,
-    sign_extend30,
-)
+from n32dis.util import emit, is_printable, sign_extend4, sign_extend7, sign_extend14, sign_extend30
+
+if TYPE_CHECKING:
+    from n32dis.base import CfABC, DisDataABC
+
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
