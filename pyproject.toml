@@ -5,7 +5,7 @@ description = "NS32000 Acorn file parsers and utilities"
 authors = [
     { name = "Andrew McRae", email = "dev@fesh.geek.nz" }
 ]
-requires-python = ">= 3.12"
+requires-python = ">= 3.14"
 license = "MIT"
 license-files = ["LICENSE.txt"]
 readme = "README.md"
@@ -43,5 +43,5 @@ ignore = [
 convention = "pep257"
 
 [tool.basedpyright]
-pythonVersion = "3.12"
+pythonVersion = "3.14"
 reportIncompatibleUnannotatedOverride = true
