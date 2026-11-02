@@ -154,7 +154,7 @@ class CodeSymbol(BaseSymbol):
         :param type_info: type description
         :type type_info: bytes, optional
         :param skip_entry: skip entry point for symbol
-        :type: skip_entry: bool, optional
+        :type skip_entry: bool, optional
         """
         super().__init__(offset, name, type_info=type_info)
         self.area: CodeArea = area

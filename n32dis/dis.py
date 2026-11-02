@@ -787,7 +787,7 @@ class Dis(DisRefABC):
         :param address: address of classification
         :type address: int
         :return: classification
-        :type: CfABC|int|None
+        :rtype: CfABC|int|None
         """
         msg: str
         if not self.data_address_valid(address):

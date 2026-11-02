@@ -334,7 +334,7 @@ class DisRefABC(ABC):
         :param address: address of classification
         :type address: int
         :return: classification
-        :type: CfABC|int|None
+        :rtype: CfABC|int|None
         """
         ...
 
