@@ -3,7 +3,7 @@
 from typing import NamedTuple, override
 
 from n32dis.base import CfABC, DataDir, DisDataABC, DisError, ProcessorType
-from n32dis.classification import (
+from n32dis.classifications import (
     AddressCf,
     ByteCf,
     CfError,
@@ -33,7 +33,7 @@ from n32dis.n32.base import (
     N32DisDataABC,
     N32DisRefABC,
 )
-from n32dis.n32.classification import (
+from n32dis.n32.classifications import (
     AbsGenOperand,
     CaseOpcode,
     CfgListOperand,

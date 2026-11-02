@@ -6,7 +6,7 @@ from operator import attrgetter
 from typing import override
 
 from n32dis.base import CfABC, ConstantABC, DataDir, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
-from n32dis.classification import CfError, Opcode, SkipCf
+from n32dis.classifications import CfError, Opcode, SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.constant import AddressOffsetConstant, Constant
 from n32dis.label import Label

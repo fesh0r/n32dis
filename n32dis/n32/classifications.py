@@ -3,7 +3,7 @@
 from typing import override
 
 from n32dis.base import CfABC, DataDir, DisError, DisRefABC, RefType
-from n32dis.classification import (
+from n32dis.classifications import (
     CfError,
     DataCf,
     JsrOpcode,

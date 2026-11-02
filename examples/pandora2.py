@@ -20,7 +20,7 @@ from n32dis.commands import (
 )
 from n32dis.data.n32 import acorn
 from n32dis.formats.n32.absfile import ABSFile
-from n32dis.n32.classification import CaseDataCf, make_case_data
+from n32dis.n32.classifications import CaseDataCf, make_case_data
 from n32dis.n32.commands import make_indexdata
 from n32dis.n32.dis import N32Dis
 
