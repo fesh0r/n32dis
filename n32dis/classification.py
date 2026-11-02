@@ -72,7 +72,7 @@ class CfStore:
         :param address: start address
         :type address: int
         :param count: count of addresses to check
-        :type count: int,optional
+        :type count: int, optional
         :return: status of range of addresses
         :rtype: bool
         """
@@ -88,7 +88,7 @@ class CfStore:
         :param address: start address
         :type address: int
         :param count: count of addresses to return
-        :type count: int,optional
+        :type count: int, optional
         :return: string representation of Cfs in range
         :rtype: str
         """

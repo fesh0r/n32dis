@@ -788,7 +788,7 @@ class Dis(DisRefABC):
         :param address: start address
         :type address: int
         :param count: count of addresses to check
-        :type count: int,optional
+        :type count: int, optional
         :return: status of range of addresses
         :rtype: bool
         """
@@ -851,7 +851,7 @@ class Dis(DisRefABC):
         :param address: start address
         :type address: int
         :param count: count of addresses to check
-        :type count: int,optional
+        :type count: int, optional
         :return: range of addresses all are init
         :rtype: bool
         """
