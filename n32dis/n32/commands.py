@@ -1,7 +1,8 @@
 """N32 Disassembly commands."""
 
 from n32dis.base import CfABC, DisRefABC, InsideCf, RefType
-from n32dis.classifications import CfError, DWordRelocCf
+from n32dis.classification import CfError
+from n32dis.classifications import DWordRelocCf
 from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args, make_dword, make_string
 from n32dis.n32.base import N32DisRefABC
 

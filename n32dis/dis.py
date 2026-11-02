@@ -6,7 +6,6 @@ from operator import attrgetter
 from typing import override
 
 from n32dis.base import (
-    INSIDE_CF,
     CfABC,
     ConstantABC,
     DataDir,
@@ -18,7 +17,8 @@ from n32dis.base import (
     RefType,
     SubCB,
 )
-from n32dis.classifications import CfError, Opcode, SkipCf
+from n32dis.classification import CfError, CfStore
+from n32dis.classifications import Opcode, SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.constant import AddressOffsetConstant, Constant
 from n32dis.label import Label
@@ -68,8 +68,8 @@ class Dis(DisRefABC):
         """
         self.dc: DisDataABC = dc
         """Data provider instance."""
-        self.cf: dict[int, CfABC | InsideCf] = {}
-        """Dict of classifications."""
+        self.cf: CfStore = CfStore()
+        """Classification store instance."""
         self.pc: int = 0
         """Current program counter."""
         self.offset: int = 0
@@ -748,7 +748,6 @@ class Dis(DisRefABC):
         :type c: CfABC
         """
         msg: str
-        i: int
         if self.has_cf(address, c.length):
             old_c: CfABC | InsideCf | None = self.get_cf(address)
             if isinstance(old_c, CfABC):
@@ -757,21 +756,54 @@ class Dis(DisRefABC):
                     return
                 if self.change_cf(address, c, old_c):
                     return
-            c_list: list[str] = []
-            for i in range(c.length):
-                old_c = self.get_cf(address + i)
-                if old_c is None:
-                    c_list.append("")
-                elif old_c is INSIDE_CF:
-                    c_list.append("I")
-                else:
-                    c_list.append(str(old_c))
+            c_list: str = self.cf.get_cf_str(address, c.length)
             msg = f"Already classified: 0x{address:04X} {c_list} {c}"
             raise CfError(msg)
-        self.set_cf(address, c)
-        for i in range(1, c.length):
-            self.set_cf(address + i, INSIDE_CF)
+        self.cf.add_cf(address, c)
         c.update_references(address, self)
+
+    def remove_cf(self, address: int) -> None:
+        """Remove classification at given address.
+
+        :param address: address of classification
+        :type address: int
+        """
+        msg: str
+        if not self.data_address_valid(address):
+            msg = f"Outside data: 0x{address:04X}"
+            raise MemError(msg)
+        self.cf.remove_cf(address)
+
+    @override
+    def get_cf(self, address: int) -> CfABC | InsideCf | None:
+        """Get classification of given address.
+
+        :param address: address of classification
+        :type address: int
+        :return: classification
+        :rtype: CfABC|InsideCf|None
+        """
+        msg: str
+        if not self.data_address_valid(address):
+            msg = f"Outside data: 0x{address:04X}"
+            raise MemError(msg)
+        return self.cf.get_cf(address)
+
+    def has_cf(self, address: int, count: int = 1) -> bool:
+        """Check if any addresses in range are classified.
+
+        :param address: start address
+        :type address: int
+        :param count: count of addresses to check
+        :type count: int,optional
+        :return: status of range of addresses
+        :rtype: bool
+        """
+        msg: str
+        if count <= 0:
+            msg = f"Bad count: {count}"
+            raise MemError(msg)
+        return any(self.get_cf(address + i) is not None for i in range(count))
 
     def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
         """Change Cf if able.
@@ -789,54 +821,6 @@ class Dis(DisRefABC):
         _ = c
         _ = old_c
         return False
-
-    @override
-    def get_cf(self, address: int) -> CfABC | InsideCf | None:
-        """Get classification of given address.
-
-        :param address: address of classification
-        :type address: int
-        :return: classification
-        :rtype: CfABC|InsideCf|None
-        """
-        msg: str
-        if not self.data_address_valid(address):
-            msg = f"Outside data: 0x{address:04X}"
-            raise MemError(msg)
-        return self.cf.get(address)
-
-    def set_cf(self, address: int, c: CfABC | InsideCf) -> None:
-        """Set classification of given address.
-
-        :param address: address of classification
-        :type address: int
-        :param c: classification
-        :type c: CfABC|InsideCf
-        """
-        msg: str
-        if not self.data_address_valid(address):
-            msg = f"Outside data: 0x{address:04X}"
-            raise MemError(msg)
-        self.cf[address] = c
-
-    def has_cf(self, address: int, count: int = 1) -> bool:
-        """Check if any addresses in range are classified.
-
-        :param address: start address
-        :type address: int
-        :param count: count of addresses to check
-        :type count: int,optional
-        :return: status of range of addresses
-        :rtype: bool
-        """
-        msg: str
-        if count <= 0:
-            msg = f"Bad count: {count}"
-            raise MemError(msg)
-        if not self.data_address_valid(address):
-            msg = f"Outside data: 0x{address:04X}"
-            raise MemError(msg)
-        return any(self.cf.get(address + i) is not None for i in range(count))
 
     def is_init(self, address: int) -> bool:
         """Check if address is init or noninit.

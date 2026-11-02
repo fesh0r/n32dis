@@ -3,7 +3,8 @@
 from pathlib import Path
 
 from n32dis.base import DisRefABC
-from n32dis.classifications import CfError, StringCf
+from n32dis.classification import CfError
+from n32dis.classifications import StringCf
 from n32dis.commands import (
     Cmd2Args,
     Cmd3Args,

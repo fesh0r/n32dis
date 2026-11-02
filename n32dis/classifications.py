@@ -4,11 +4,8 @@ import enum
 from typing import override
 
 from n32dis.base import CfABC, DataDir, DisError, DisRefABC, RefType, RelocABC
+from n32dis.classification import CfError
 from n32dis.util import chunk_bytes, cn, emit, float_from_bytes
-
-
-class CfError(DisError):
-    """Classification exception."""
 
 
 class OperandType(enum.Enum):

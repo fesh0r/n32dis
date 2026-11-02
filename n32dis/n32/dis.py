@@ -2,11 +2,11 @@
 
 from typing import NamedTuple, override
 
-from n32dis.base import INSIDE_CF, CfABC, DataDir, DisDataABC, DisError, ProcessorType
+from n32dis.base import CfABC, DataDir, DisDataABC, DisError, ProcessorType
+from n32dis.classification import CfError
 from n32dis.classifications import (
     AddressCf,
     ByteCf,
-    CfError,
     CondJumpOpcode,
     DoubleUninitCf,
     DWordCf,
@@ -343,13 +343,15 @@ class N32Dis(Dis, N32DisRefABC):
         if isinstance(c, FloatUninitCf) and c.length == 4:
             if isinstance(old_c, DoubleUninitCf) and old_c.length == 8:
                 # split Uninit Double, this happens with F77 COMPLEX
-                self.set_cf(address, c)
-                self.set_cf(address + c.length, c)
+                self.remove_cf(address)
+                self.add_cf(address, c)
+                self.add_cf(address + c.length, c)
                 msg = f"Split UNINIT Double: 0x{address:04X}"
                 raise CfError(msg)
             if isinstance(old_c, DWordUninitCf) and old_c.length == 4:
                 # promote Uninit DWord to Float, this happens with F77 COMPLEX
-                self.set_cf(address, c)
+                self.remove_cf(address)
+                self.add_cf(address, c)
                 msg = f"Promote UNINIT DWord to Float: 0x{address:04X}"
                 raise CfError(msg)
         elif isinstance(c, (ByteCf, WordCf, DWordCf)) and isinstance(old_c, OffsetDataCf):
@@ -364,10 +366,8 @@ class N32Dis(Dis, N32DisRefABC):
             if c.length > old_c.length:
                 if not self.has_cf(address + old_c.length, c.length - old_c.length):
                     # extend array if extra bytes not in use
-                    self.set_cf(address, c)
-                    i: int
-                    for i in range(1, c.length):
-                        self.set_cf(address + i, INSIDE_CF)
+                    self.remove_cf(address)
+                    self.add_cf(address, c)
                     msg = f"Extend array: 0x{address:04X} {old_c} {c}"
                     raise CfError(msg)
         elif isinstance(c, DWordUninitCf) and c.length == 4:

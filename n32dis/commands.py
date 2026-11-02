@@ -1,12 +1,12 @@
 """Disassembly commands."""
 
 from n32dis.base import DisRefABC, RefType, RelocABC
+from n32dis.classification import CfError
 from n32dis.classifications import (
     AddressCf,
     AlignCf,
     ByteCf,
     ByteUninitCf,
-    CfError,
     DoubleCf,
     DoubleUninitCf,
     DWordCf,

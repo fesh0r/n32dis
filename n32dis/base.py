@@ -20,10 +20,6 @@ class InsideCf(Sentinel):
     """Sentinel for flagging we are inside a Cf."""
 
 
-INSIDE_CF: InsideCf = InsideCf("INSIDE_CF")
-"""Sentinel value for flagging we are inside a Cf."""
-
-
 class CfABC(ABC):
     """Cf abstract base class."""
 
