@@ -2,7 +2,7 @@
 
 from typing import override
 
-from n32dis.base import CfABC, DataDir, DisError, DisRefABC, RefType
+from n32dis.base import CfABC, DataDir, DisError, DisRefABC, InsideCf, RefType
 from n32dis.classifications import (
     CfError,
     DataCf,
@@ -1115,7 +1115,7 @@ class SvcOpcode(StopOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        cf: CfABC | int | None = d.get_cf(address + self.length)
+        cf: CfABC | InsideCf | None = d.get_cf(address + self.length)
         assert isinstance(cf, SvcNumCf)
         return cf.next_pc(address, d)
 
@@ -1168,7 +1168,7 @@ class CaseOpcode(JumpOpcode):
             if isinstance(o, IndexGenOperand):
                 target: int | None = o.target_indirect(address, d)
                 if target is not None:
-                    cf: CfABC | int | None = d.get_cf(target)
+                    cf: CfABC | InsideCf | None = d.get_cf(target)
                     if isinstance(cf, CaseDataCf):
                         return cf.next_pc(address, d)
         return super().next_pc(address, d)

@@ -1,7 +1,7 @@
 """General utility functions."""
 
 from struct import Struct
-from typing import cast
+from typing import ClassVar, Self, cast, override
 
 _FLT_s: Struct = Struct("<f")
 _DBL_s: Struct = Struct("<d")
@@ -371,3 +371,35 @@ def merge_regions(regions: list[tuple[int, int]]) -> list[tuple[int, int]]:
         else:
             m.append((start, end))
     return m
+
+
+class Sentinel:
+    """Sentinel placeholder class."""
+
+    _existing_instances: ClassVar[dict[str, Self]] = {}
+
+    def __init__(self, name: str) -> None:
+        """Initialise Sentinel object.
+
+        :param name: name of sentinel
+        :type name: str
+        """
+        super().__init__()
+        self._name: str = name
+
+    def __new__(cls, name: str) -> Self:
+        """Return existing instance of Sentinel if exists.
+
+        :param name: name of sentinel
+        :type name: str
+        :return: existing or new sentinel
+        :rtype: Self
+        """
+        existing_instance: Self | None = cls._existing_instances.get(name)
+        if existing_instance is not None:
+            return existing_instance
+        return super().__new__(cls)
+
+    @override
+    def __repr__(self) -> str:
+        return f"<{self._name}>"

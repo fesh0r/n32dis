@@ -2,7 +2,7 @@
 
 from typing import NamedTuple, override
 
-from n32dis.base import CfABC, DataDir, DisDataABC, DisError, ProcessorType
+from n32dis.base import INSIDE_CF, CfABC, DataDir, DisDataABC, DisError, ProcessorType
 from n32dis.classifications import (
     AddressCf,
     ByteCf,
@@ -22,7 +22,7 @@ from n32dis.classifications import (
     StopOpcode,
     WordCf,
 )
-from n32dis.dis import INSIDE_CF, Dis, UndError
+from n32dis.dis import Dis, UndError
 from n32dis.n32.base import (
     ALIGN_STR,
     INDEXSCALE_STR,

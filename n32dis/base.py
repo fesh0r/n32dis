@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Protocol, override
 
-from n32dis.util import cn
+from n32dis.util import Sentinel, cn
 
 
 class DisError(Exception):
@@ -14,6 +14,14 @@ class DisError(Exception):
 
 class DisDataError(Exception):
     """DisData error exception."""
+
+
+class InsideCf(Sentinel):
+    """Sentinel for flagging we are inside a Cf."""
+
+
+INSIDE_CF: InsideCf = InsideCf("INSIDE_CF")
+"""Sentinel value for flagging we are inside a Cf."""
 
 
 class CfABC(ABC):
@@ -328,13 +336,13 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def get_cf(self, address: int) -> CfABC | int | None:
+    def get_cf(self, address: int) -> CfABC | InsideCf | None:
         """Get classification of given address.
 
         :param address: address of classification
         :type address: int
         :return: classification
-        :rtype: CfABC|int|None
+        :rtype: CfABC|InsideCf|None
         """
         ...
 

@@ -1,6 +1,6 @@
 """N32 Disassembly commands."""
 
-from n32dis.base import CfABC, DisRefABC, RefType
+from n32dis.base import CfABC, DisRefABC, InsideCf, RefType
 from n32dis.classifications import CfError, DWordRelocCf
 from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args, make_dword, make_string
 from n32dis.n32.base import N32DisRefABC
@@ -25,7 +25,7 @@ def make_fstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
             (address,) = address
     assert isinstance(d, N32DisRefABC)
     msg: str
-    cfa: CfABC | int | None = d.get_cf(address)
+    cfa: CfABC | InsideCf | None = d.get_cf(address)
     if not isinstance(cfa, DWordRelocCf):
         msg = f"Missing address Reloc in fstring: 0x{address:04X}"
         raise CfError(msg)

@@ -5,14 +5,24 @@ from collections import defaultdict
 from operator import attrgetter
 from typing import override
 
-from n32dis.base import CfABC, ConstantABC, DataDir, DisDataABC, DisError, DisRefABC, MemTypeFlag, RefType, SubCB
+from n32dis.base import (
+    INSIDE_CF,
+    CfABC,
+    ConstantABC,
+    DataDir,
+    DisDataABC,
+    DisError,
+    DisRefABC,
+    InsideCf,
+    MemTypeFlag,
+    RefType,
+    SubCB,
+)
 from n32dis.classifications import CfError, Opcode, SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.constant import AddressOffsetConstant, Constant
 from n32dis.label import Label
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
-
-INSIDE_CF: int = 0
 
 
 class UndError(DisError):
@@ -58,7 +68,7 @@ class Dis(DisRefABC):
         """
         self.dc: DisDataABC = dc
         """Data provider instance."""
-        self.cf: dict[int, CfABC | int | None] = {}
+        self.cf: dict[int, CfABC | InsideCf] = {}
         """Dict of classifications."""
         self.pc: int = 0
         """Current program counter."""
@@ -302,7 +312,7 @@ class Dis(DisRefABC):
         for start_address, end_address in self.dc.get_regions():
             address: int = start_address
             while address < end_address:
-                c: CfABC | int | None = self.get_cf(address)
+                c: CfABC | InsideCf | None = self.get_cf(address)
                 if not isinstance(c, CfABC):
                     address += 1
                     continue
@@ -354,7 +364,7 @@ class Dis(DisRefABC):
             address = start_address
             was_data: bool = False
             while address < end_address:
-                c: CfABC | int | None = self.get_cf(address)
+                c: CfABC | InsideCf | None = self.get_cf(address)
                 if not isinstance(c, CfABC):
                     msg = f"Unclassified address: 0x{address:04X}"
                     raise DisError(msg)
@@ -426,7 +436,7 @@ class Dis(DisRefABC):
         :param address: address
         :type address: int
         """
-        c: CfABC | int | None = self.get_cf(address)
+        c: CfABC | InsideCf | None = self.get_cf(address)
         if not isinstance(c, CfABC):
             return
         c.update_references(address, self)
@@ -740,7 +750,7 @@ class Dis(DisRefABC):
         msg: str
         i: int
         if self.has_cf(address, c.length):
-            old_c: CfABC | int | None = self.get_cf(address)
+            old_c: CfABC | InsideCf | None = self.get_cf(address)
             if isinstance(old_c, CfABC):
                 if c == old_c:
                     # duplicate classification, ignore
@@ -752,7 +762,7 @@ class Dis(DisRefABC):
                 old_c = self.get_cf(address + i)
                 if old_c is None:
                     c_list.append("")
-                elif old_c == INSIDE_CF:
+                elif old_c is INSIDE_CF:
                     c_list.append("I")
                 else:
                     c_list.append(str(old_c))
@@ -781,13 +791,13 @@ class Dis(DisRefABC):
         return False
 
     @override
-    def get_cf(self, address: int) -> CfABC | int | None:
+    def get_cf(self, address: int) -> CfABC | InsideCf | None:
         """Get classification of given address.
 
         :param address: address of classification
         :type address: int
         :return: classification
-        :rtype: CfABC|int|None
+        :rtype: CfABC|InsideCf|None
         """
         msg: str
         if not self.data_address_valid(address):
@@ -795,18 +805,15 @@ class Dis(DisRefABC):
             raise MemError(msg)
         return self.cf.get(address)
 
-    def set_cf(self, address: int, c: CfABC | int) -> None:
+    def set_cf(self, address: int, c: CfABC | InsideCf) -> None:
         """Set classification of given address.
 
         :param address: address of classification
         :type address: int
         :param c: classification
-        :type c: CfABC|int
+        :type c: CfABC|InsideCf
         """
         msg: str
-        if isinstance(c, int) and c != INSIDE_CF:
-            msg = f"Invalid classification: {c}"
-            raise CfError(msg)
         if not self.data_address_valid(address):
             msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg)
