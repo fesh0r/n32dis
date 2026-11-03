@@ -731,6 +731,16 @@ class MemorySpaceABC(ABC):
 
     @property
     @abstractmethod
+    def address_bits(self) -> int:
+        """Get size of address space in bits.
+
+        :return: address space bits
+        :rtype: int
+        """
+        ...
+
+    @property
+    @abstractmethod
     def address_space(self) -> int:
         """Get full address space for memory space.
 
@@ -742,6 +752,17 @@ class MemorySpaceABC(ABC):
     @abstractmethod
     def set_read_only(self) -> None:
         """Set read-only flag for memory space, disallowing further add_data calls."""
+        ...
+
+    @abstractmethod
+    def mask_address(self, address: int) -> int:
+        """Mask address to address space size.
+
+        :param address: address
+        :type address: int
+        :return: masked address
+        :rtype: int
+        """
         ...
 
     @abstractmethod

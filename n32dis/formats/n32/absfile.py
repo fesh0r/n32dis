@@ -3,8 +3,9 @@
 from typing import TYPE_CHECKING, override
 
 from n32dis.base import DisDataError, ProcessorType, RefType
-from n32dis.memory import MemorySpace32
+from n32dis.memory import MemorySpaceSparse
 from n32dis.n32.base import N32DisDataABC
+from n32dis.n32.dis import ADDRESS_BITS
 from n32dis.util import emit
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ class ABSFile(N32DisDataABC):
         :param extra_size: extra trailing bytes
         :type extra_size: int, optional
         """
-        self._mem: MemorySpaceABC = MemorySpace32()
+        self._mem: MemorySpaceABC = MemorySpaceSparse(ADDRESS_BITS)
         end: int
         _, end = self._mem.add_data(address=base, data=data, file_path=file_path)
         if not self._mem.data_valid(entry):

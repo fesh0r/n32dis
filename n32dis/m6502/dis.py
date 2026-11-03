@@ -22,11 +22,14 @@ from n32dis.m6502.classifications import (
     ZpXOperand,
     ZpYOperand,
 )
-from n32dis.memory import ADDRESS_SPACE_16, MemorySpace16
+from n32dis.memory import MemorySpaceFull
 from n32dis.util import emit, is_printable, sign_extend8
 
 if TYPE_CHECKING:
     from n32dis.base import DisDataABC
+
+ADDRESS_BITS: int = 16
+"""Size of address space in bits."""
 
 _OP01: dict[int, str] = {
     0x00: "ORA",
@@ -81,13 +84,14 @@ class M6502Dis(Dis):
         if mem is None:
             mem = dc.mem
         if mem is None:
-            mem = MemorySpace16()
-        if mem.address_space > ADDRESS_SPACE_16:
-            msg = "Invalid address space"
+            mem = MemorySpaceFull(ADDRESS_BITS)
+        if mem.address_bits > ADDRESS_BITS:
+            msg = f"Invalid address space: {mem.address_bits} > {ADDRESS_BITS} bits"
             raise DisError(msg)
         super().__init__(dc, mem=mem)
         self._variant: M6502Variant = variant
         """Processor variant."""
+        mem.add_label_region(address=0, count=mem.address_space)
 
     @property
     def variant(self) -> M6502Variant:

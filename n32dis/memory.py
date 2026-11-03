@@ -6,12 +6,6 @@ from typing import override
 
 from n32dis.base import DisError, MemorySpaceABC, MemTypeFlag
 
-ADDRESS_SPACE_16: int = 0x1_0000
-"""Address space for 16 bit."""
-
-ADDRESS_SPACE_32: int = 0x1_0000_0000
-"""Address space for 32 bit."""
-
 
 class MemError(DisError):
     """Exception for memory space errors."""
@@ -20,20 +14,34 @@ class MemError(DisError):
 class MemorySpaceBase(MemorySpaceABC, ABC):
     """Base memory space class."""
 
-    def __init__(self, address_space: int) -> None:
+    def __init__(self, address_bits: int) -> None:
         """Initialise MemorySpaceBase.
 
-        :param address_space: size of address space
-        :type address_space: int
+        :param address_bits: size of address space in bits
+        :type address_bits: int
         """
-        self._address_space: int = address_space
+        self._address_bits: int = address_bits
+        """Size of address space in bits."""
+        self._address_space: int = 1 << address_bits
         """Size of address space."""
+        self._address_mask: int = (1 << address_bits) - 1
+        """Bit mask of address space."""
         self._read_only: bool = False
         """Memory space is read-only."""
         self._regions: list[tuple[int, int]] = []
         """List of data regions."""
         self._label_regions: list[tuple[int, int]] = []
         """List of valid label regions."""
+
+    @property
+    @override
+    def address_bits(self) -> int:
+        """Get size of address space in bits.
+
+        :return: address space bits
+        :rtype: int
+        """
+        return self._address_bits
 
     @property
     @override
@@ -49,6 +57,17 @@ class MemorySpaceBase(MemorySpaceABC, ABC):
     def set_read_only(self) -> None:
         """Set read-only flag for memory space, disallowing further add_data calls."""
         self._read_only = True
+
+    @override
+    def mask_address(self, address: int) -> int:
+        """Mask address to address space size.
+
+        :param address: address
+        :type address: int
+        :return: masked address
+        :rtype: int
+        """
+        return address & self._address_mask
 
     @override
     def address_valid(self, address: int) -> bool:
@@ -187,21 +206,20 @@ class MemorySpaceBase(MemorySpaceABC, ABC):
         self._label_regions = _merge_regions([*self._label_regions, (address, end)])
 
 
-class MemorySpace16(MemorySpaceBase):
-    """64 Kbyte full memory space class."""
+class MemorySpaceFull(MemorySpaceBase):
+    """Full memory space class."""
 
-    def __init__(self, address_space: int = ADDRESS_SPACE_16) -> None:
-        """Initialise MemorySpace16Bit.
+    def __init__(self, address_bits: int) -> None:
+        """Initialise MemorySpaceFull.
 
-        :param address_space: size of address space
-        :type address_space: int, optional
+        :param address_bits: size of address space in bits
+        :type address_bits: int
         """
-        super().__init__(address_space)
+        super().__init__(address_bits)
         self._data: bytearray = bytearray(self._address_space)
         """Entire memory data."""
         self._data_type: bytearray = bytearray(self._address_space)
         """bytearray of memory data type."""
-        self.add_label_region(address=0, count=self._address_space)
 
     @override
     def add_data(
@@ -314,16 +332,16 @@ class MemorySpace16(MemorySpaceBase):
         return MemTypeFlag(self._data_type[address])
 
 
-class MemorySpace32(MemorySpaceBase):
-    """4 Gbyte sparse memory space class."""
+class MemorySpaceSparse(MemorySpaceBase):
+    """Sparse memory space class."""
 
-    def __init__(self, address_space: int = ADDRESS_SPACE_32) -> None:
-        """Initialise MemorySpace32 class.
+    def __init__(self, address_bits: int) -> None:
+        """Initialise MemorySpaceSparse class.
 
-        :param address_space: size of address space
-        :type address_space: int, optional
+        :param address_bits: size of address space in bits
+        :type address_bits: int
         """
-        super().__init__(address_space)
+        super().__init__(address_bits)
         self._data: dict[int, int] = {}
         """Loaded data."""
         self._data_type: dict[int, int] = {}

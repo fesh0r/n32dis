@@ -51,8 +51,9 @@ from n32dis.formats.n32.aof.reloc import (
 from n32dis.formats.n32.aof.sb import AbsoluteSB, AreaSB, SymbolSB
 from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, CodeSymbol, DataSymbol
 from n32dis.formats.n32.aof.util import AOFError
-from n32dis.memory import MemorySpace32
+from n32dis.memory import MemorySpaceSparse
 from n32dis.n32.base import N32DisDataABC
+from n32dis.n32.dis import ADDRESS_BITS
 from n32dis.util import emit, round_up
 
 if TYPE_CHECKING:
@@ -153,7 +154,7 @@ class Module(N32DisDataABC):
             msg = "Not yet parsed"
             raise AOFError(msg)
         if self._mem is None:
-            self._mem = MemorySpace32()
+            self._mem = MemorySpaceSparse(ADDRESS_BITS)
             assert self._mem is not None
             _ = self._mem.add_data(self._base, data=bytes(self.data), data_type=bytes(self.data_type))
             self._mem.set_read_only()

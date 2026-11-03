@@ -23,7 +23,7 @@ from n32dis.classifications import (
     WordCf,
 )
 from n32dis.dis import Dis, UndError
-from n32dis.memory import ADDRESS_SPACE_32, MemorySpace32
+from n32dis.memory import MemorySpaceSparse
 from n32dis.n32.base import (
     ALIGN_STR,
     INDEXSCALE_STR,
@@ -72,6 +72,8 @@ from n32dis.util import emit, is_printable, sign_extend4, sign_extend7, sign_ext
 if TYPE_CHECKING:
     from n32dis.base import CfABC, DisDataABC, MemorySpaceABC
 
+ADDRESS_BITS: int = 32
+"""Size of address space in bits."""
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
 _FLT_STR: list[str] = ["L", "F"]
@@ -176,9 +178,9 @@ class N32Dis(Dis, N32DisRefABC):
         if mem is None:
             mem = dc.mem
         if mem is None:
-            mem = MemorySpace32()
-        if mem.address_space > ADDRESS_SPACE_32:
-            msg = "Invalid address space"
+            mem = MemorySpaceSparse(ADDRESS_BITS)
+        if mem.address_bits > ADDRESS_BITS:
+            msg = f"Invalid address space: {mem.address_bits} > {ADDRESS_BITS} bits"
             raise DisError(msg)
         super().__init__(dc, mem=mem)
         self.cfg_F: bool = True
