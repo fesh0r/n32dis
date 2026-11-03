@@ -64,7 +64,7 @@ class Dis(DisRefABC):
         """Data provider instance."""
         self._mem: MemorySpaceABC = mem
         """Memory space instance."""
-        self.cf: CfStore = CfStore()
+        self._cf: CfStore = CfStore(mem=mem)
         """Classification store instance."""
         self.pc: int = 0
         """Current program counter."""
@@ -299,7 +299,7 @@ class Dis(DisRefABC):
                     address += 1
 
     def _cf_check(self, address: int, *, is_init: bool = True) -> bool:
-        return self._mem.data_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
+        return self._mem.data_valid(address) and not self._cf.has_cf(address) and self.is_init(address) == is_init
 
     def add_interior_labels(self) -> None:
         """Add inner labels for all labels inside another classification."""
@@ -308,7 +308,7 @@ class Dis(DisRefABC):
         for start_address, end_address in self._mem.get_regions():
             address: int = start_address
             while address < end_address:
-                c: CfABC | InsideCf | None = self.get_cf(address)
+                c: CfABC | InsideCf | None = self._cf.get_cf(address)
                 if not isinstance(c, CfABC):
                     address += 1
                     continue
@@ -360,7 +360,7 @@ class Dis(DisRefABC):
             address = start_address
             was_data: bool = False
             while address < end_address:
-                c: CfABC | InsideCf | None = self.get_cf(address)
+                c: CfABC | InsideCf | None = self._cf.get_cf(address)
                 if not isinstance(c, CfABC):
                     msg = f"Unclassified address: 0x{address:04X}"
                     raise DisError(msg)
@@ -432,7 +432,7 @@ class Dis(DisRefABC):
         :param address: address
         :type address: int
         """
-        c: CfABC | InsideCf | None = self.get_cf(address)
+        c: CfABC | InsideCf | None = self._cf.get_cf(address)
         if not isinstance(c, CfABC):
             return
         c.update_references(address, self)
@@ -773,31 +773,19 @@ class Dis(DisRefABC):
         :type c: CfABC
         """
         msg: str
-        if self.has_cf(address, c.length):
-            old_c: CfABC | InsideCf | None = self.get_cf(address)
+        if self._cf.has_cf(address, c.length):
+            old_c: CfABC | InsideCf | None = self._cf.get_cf(address)
             if isinstance(old_c, CfABC):
                 if c == old_c:
                     # duplicate classification, ignore
                     return
-                if self.change_cf(address, c, old_c):
+                if self._change_cf(address, c, old_c):
                     return
-            c_list: str = self.cf.get_cf_str(address, c.length)
+            c_list: str = self._cf.get_cf_str(address, c.length)
             msg = f"Already classified: 0x{address:04X} {c_list} {c}"
             raise CfError(msg)
-        self.cf.add_cf(address, c)
+        self._cf.add_cf(address, c)
         c.update_references(address, self)
-
-    def remove_cf(self, address: int) -> None:
-        """Remove classification at given address.
-
-        :param address: address of classification
-        :type address: int
-        """
-        msg: str
-        if not self._mem.data_valid(address):
-            msg = f"Outside data: 0x{address:04X}"
-            raise MemError(msg)
-        self.cf.remove_cf(address)
 
     @override
     def get_cf(self, address: int) -> CfABC | InsideCf | None:
@@ -808,29 +796,9 @@ class Dis(DisRefABC):
         :return: classification
         :rtype: CfABC|InsideCf|None
         """
-        msg: str
-        if not self._mem.data_valid(address):
-            msg = f"Outside data: 0x{address:04X}"
-            raise MemError(msg)
-        return self.cf.get_cf(address)
+        return self._cf.get_cf(address)
 
-    def has_cf(self, address: int, count: int = 1) -> bool:
-        """Check if any addresses in range are classified.
-
-        :param address: start address
-        :type address: int
-        :param count: count of addresses to check
-        :type count: int, optional
-        :return: status of range of addresses
-        :rtype: bool
-        """
-        msg: str
-        if count <= 0:
-            msg = f"Bad count: {count}"
-            raise MemError(msg)
-        return any(self.get_cf(address + i) is not None for i in range(count))
-
-    def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
+    def _change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
         """Change Cf if able.
 
         :param address: address of classification

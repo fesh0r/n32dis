@@ -335,7 +335,7 @@ class N32Dis(Dis, N32DisRefABC):
         return self.indextarget.get(address)
 
     @override
-    def change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
+    def _change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:
         """Change Cf if able.
 
         :param address: address of classification
@@ -350,15 +350,15 @@ class N32Dis(Dis, N32DisRefABC):
         if isinstance(c, FloatUninitCf) and c.length == 4:
             if isinstance(old_c, DoubleUninitCf) and old_c.length == 8:
                 # split Uninit Double, this happens with F77 COMPLEX
-                self.remove_cf(address)
-                self.add_cf(address, c)
-                self.add_cf(address + c.length, c)
+                self._cf.remove_cf(address)
+                self._cf.add_cf(address, c)
+                self._cf.add_cf(address + c.length, c)
                 msg = f"Split UNINIT Double: 0x{address:04X}"
                 raise CfError(msg)
             if isinstance(old_c, DWordUninitCf) and old_c.length == 4:
                 # promote Uninit DWord to Float, this happens with F77 COMPLEX
-                self.remove_cf(address)
-                self.add_cf(address, c)
+                self._cf.remove_cf(address)
+                self._cf.add_cf(address, c)
                 msg = f"Promote UNINIT DWord to Float: 0x{address:04X}"
                 raise CfError(msg)
         elif isinstance(c, (ByteCf, WordCf, DWordCf)) and isinstance(old_c, OffsetDataCf):
@@ -371,10 +371,10 @@ class N32Dis(Dis, N32DisRefABC):
                 return True
         elif isinstance(c, (ByteCf, WordCf, DWordCf)) and type(c) is type(old_c):
             if c.length > old_c.length:
-                if not self.has_cf(address + old_c.length, c.length - old_c.length):
+                if not self._cf.has_cf(address + old_c.length, c.length - old_c.length):
                     # extend array if extra bytes not in use
-                    self.remove_cf(address)
-                    self.add_cf(address, c)
+                    self._cf.remove_cf(address)
+                    self._cf.add_cf(address, c)
                     msg = f"Extend array: 0x{address:04X} {old_c} {c}"
                     raise CfError(msg)
         elif isinstance(c, DWordUninitCf) and c.length == 4:
