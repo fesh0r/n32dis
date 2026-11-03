@@ -252,7 +252,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def data_address_valid(self, address: int) -> bool:
+    def data_valid(self, address: int) -> bool:
         """Check if address is valid for data.
 
         :param address: address to check
@@ -263,7 +263,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def label_address_valid(self, address: int) -> bool:
+    def label_valid(self, address: int) -> bool:
         """Check if address is valid for label.
 
         :param address: address to check
@@ -281,6 +281,49 @@ class DisRefABC(ABC):
         :type address: int
         :param count: length of region
         :type count: int
+        """
+        ...
+
+    @abstractmethod
+    def add_data(
+        self,
+        address: int,
+        *,
+        data: bytes | None = None,
+        file_path: Path | str | None = None,
+        has_code: bool = True,
+        data_type: bytes | None = None,
+    ) -> tuple[int, int]:
+        """Add a data file to memory.
+
+        Either data or file_path should be provided, not both.
+
+        :param address: load offset of data
+        :type address: int
+        :param data: bytes to use as data
+        :type data: bytes, optional
+        :param file_path: filename to read data from
+        :type file_path: Path|str, optional
+        :param has_code: data file contains code
+        :type has_code: bool, optional
+        :param data_type: bytes array of memory type
+        :type data_type: bytes, optional
+        :return: tuple of address range loaded
+        :rtype: tuple[int,int]
+        """
+        ...
+
+    @abstractmethod
+    def add_uninit_data(self, address: int, count: int) -> tuple[int, int]:
+        """Add uninit data range to memory.
+
+        Will zero existing data in range, and set to UNINIT.
+
+        :param address: load offset of data
+        :type address: int
+        :param count: size of uninit data
+        :return: tuple of address range loaded
+        :rtype: tuple[int,int]
         """
         ...
 
@@ -564,47 +607,13 @@ class DisDataABC(ABC):
         """
         ...
 
+    @property
     @abstractmethod
-    def has_data(self) -> bool:
-        """Return if this file has data present.
+    def mem(self) -> MemorySpaceABC | None:
+        """Get memory space for data.
 
-        :return: file has data
-        :rtype: bool
-        """
-        ...
-
-    @abstractmethod
-    def add_data(self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
-        """Add a data file to memory.
-
-        Either data or file_path should be provided, not both.
-
-        :param base: load offset of data
-        :type base: int
-        :param data: bytes to use as data
-        :type data: bytes, optional
-        :param file_path: filename to read data from
-        :type file_path: Path|str, optional
-        """
-        ...
-
-    @abstractmethod
-    def get_regions(self) -> list[tuple[int, int]]:
-        """Get non-overlapping list of regions to disassemble.
-
-        :return: list of regions
-        :rtype: list[tuple[int,int]]
-        """
-        ...
-
-    @abstractmethod
-    def add_label_region(self, address: int, count: int) -> None:
-        """Add valid label region.
-
-        :param address: start address
-        :type address: int
-        :param count: length of region
-        :type count: int
+        :return: memory space instance if used
+        :rtype: MemorySpaceABC|None
         """
         ...
 
@@ -627,74 +636,6 @@ class DisDataABC(ABC):
         :type ref_type: RefType
         :return: label name
         :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def address_valid(self, address: int) -> bool:
-        """Check if address is valid for processor.
-
-        :param address: address to check
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        ...
-
-    @abstractmethod
-    def data_address_valid(self, address: int) -> bool:
-        """Check if address is valid for data.
-
-        :param address: address to check
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        ...
-
-    @abstractmethod
-    def label_address_valid(self, address: int) -> bool:
-        """Check if address is valid for label.
-
-        :param address: address to check
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        ...
-
-    @abstractmethod
-    def get_byte(self, address: int) -> int:
-        """Get single byte of data.
-
-        :param address: address to read
-        :type address: int
-        :return: data at address
-        :rtype: int
-        """
-        ...
-
-    @abstractmethod
-    def get_bytes(self, address: int, count: int) -> bytes:
-        """Get range of bytes of data.
-
-        :param address: address to start read
-        :type address: int
-        :param count: count of bytes to read
-        :type count: int
-        :return: data at address
-        :rtype: bytes
-        """
-        ...
-
-    @abstractmethod
-    def get_memtype(self, address: int) -> MemTypeFlag:
-        """Get memory type for address.
-
-        :param address: address
-        :type address: int
-        :return: memory type
-        :rtype: MemTypeFlag
         """
         ...
 
@@ -781,5 +722,199 @@ class ConstantABC(ABC):
         :type d: DisRefABC
         :return: constant line
         :rtype: str
+        """
+        ...
+
+
+class MemorySpaceABC(ABC):
+    """Memory space abstract base class."""
+
+    @property
+    @abstractmethod
+    def address_space(self) -> int:
+        """Get full address space for memory space.
+
+        :return: address space
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def set_read_only(self) -> None:
+        """Set read-only flag for memory space, disallowing further add_data calls."""
+        ...
+
+    @abstractmethod
+    def address_valid(self, address: int) -> bool:
+        """Check if address is valid for memory space.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
+    def data_valid(self, address: int) -> bool:
+        """Check if address is valid for data.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
+    def label_valid(self, address: int) -> bool:
+        """Check if address is valid for label.
+
+        :param address: address to check
+        :type address: int
+        :return: address is valid
+        :rtype: bool
+        """
+        ...
+
+    @abstractmethod
+    def check_address_valid(self, address: int) -> None:
+        """Throw MemError if address is invalid.
+
+        :param address: start address
+        :type address: int
+        """
+        ...
+
+    @abstractmethod
+    def check_data_valid(self, address: int) -> None:
+        """Throw MemError if address is invalid for data.
+
+        :param address: start address
+        :type address: int
+        """
+        ...
+
+    @abstractmethod
+    def check_range_valid(self, address: int, count: int) -> int:
+        """Throw MemError if address range is invalid.
+
+        :param address: start address
+        :type address: int
+        :param count: length of range
+        :type count: int
+        :return: end address of range
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def check_data_range_valid(self, address: int, count: int) -> int:
+        """Throw MemError if address range is invalid for data.
+
+        :param address: start address
+        :type address: int
+        :param count: length of range
+        :type count:
+        :return: end address of range
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def get_regions(self) -> list[tuple[int, int]]:
+        """Get non-overlapping list of regions to disassemble.
+
+        :return: list of regions
+        :rtype: list[tuple[int,int]]
+        """
+        ...
+
+    @abstractmethod
+    def add_label_region(self, address: int, count: int) -> None:
+        """Add valid label region.
+
+        :param address: start address
+        :type address: int
+        :param count: length of region
+        :type count: int
+        """
+        ...
+
+    @abstractmethod
+    def add_data(
+        self,
+        address: int,
+        *,
+        data: bytes | None = None,
+        file_path: Path | str | None = None,
+        has_code: bool = True,
+        data_type: bytes | None = None,
+    ) -> tuple[int, int]:
+        """Add a data file to memory.
+
+        Either data or file_path should be provided, not both.
+
+        :param address: load offset of data
+        :type address: int
+        :param data: bytes to use as data
+        :type data: bytes, optional
+        :param file_path: filename to read data from
+        :type file_path: Path|str, optional
+        :param has_code: data file contains code
+        :type has_code: bool, optional
+        :param data_type: bytes array of memory type
+        :type data_type: bytes, optional
+        :return: tuple of address range loaded
+        :rtype: tuple[int,int]
+        """
+        ...
+
+    @abstractmethod
+    def add_uninit_data(self, address: int, count: int) -> tuple[int, int]:
+        """Add uninit data range to memory.
+
+        Will zero existing data in range, and set to UNINIT.
+
+        :param address: load offset of data
+        :type address: int
+        :param count: size of uninit data
+        :return: tuple of address range loaded
+        :rtype: tuple[int,int]
+        """
+        ...
+
+    @abstractmethod
+    def get_byte(self, address: int) -> int:
+        """Get single byte of data.
+
+        :param address: address to read
+        :type address: int
+        :return: data at address
+        :rtype: int
+        """
+        ...
+
+    @abstractmethod
+    def get_bytes(self, address: int, count: int) -> bytes:
+        """Get range of bytes of data.
+
+        :param address: address to start read
+        :type address: int
+        :param count: count of bytes to read
+        :type count: int
+        :return: data at address
+        :rtype: bytes
+        """
+        ...
+
+    @abstractmethod
+    def get_memtype(self, address: int) -> MemTypeFlag:
+        """Get memory type for address.
+
+        :param address: address
+        :type address: int
+        :return: memory type
+        :rtype: MemTypeFlag
         """
         ...

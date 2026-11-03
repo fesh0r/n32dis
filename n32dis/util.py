@@ -355,27 +355,6 @@ def offset_sign_pc(offset: int, *, include_zero: bool = False) -> str:
     return offset_sign(offset, include_zero=include_zero).replace("+", " + ").replace("-", " - ")
 
 
-def merge_regions(regions: list[tuple[int, int]]) -> list[tuple[int, int]]:
-    """Sort and merge list of regions.
-
-    Each region is a tuple consisting of an inclusive start address, and exclusive end address.
-
-    :param regions: list of regions
-    :type regions: list[tuple[int, int]]
-    :return: sorted and merged list of regions
-    :rtype: list[tuple[int, int]]
-    """
-    m: list[tuple[int, int]] = []
-    start: int
-    end: int
-    for start, end in sorted(regions):
-        if m and start <= m[-1][1] + 1:
-            m[-1] = (m[-1][0], max(m[-1][1], end))
-        else:
-            m.append((start, end))
-    return m
-
-
 class Sentinel:
     """Sentinel placeholder class."""
 

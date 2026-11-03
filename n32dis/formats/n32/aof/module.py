@@ -51,13 +51,12 @@ from n32dis.formats.n32.aof.reloc import (
 from n32dis.formats.n32.aof.sb import AbsoluteSB, AreaSB, SymbolSB
 from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, CodeSymbol, DataSymbol
 from n32dis.formats.n32.aof.util import AOFError
+from n32dis.memory import MemorySpace32
 from n32dis.n32.base import N32DisDataABC
-from n32dis.util import emit, merge_regions, round_up
+from n32dis.util import emit, round_up
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
-    from n32dis.base import ConstantABC, DisRefABC, RefType
+    from n32dis.base import ConstantABC, DisRefABC, MemorySpaceABC, RefType
     from n32dis.binstream import BinaryStream
     from n32dis.formats.n32.aof.area import Import
     from n32dis.formats.n32.aof.sb import BaseSB
@@ -114,6 +113,8 @@ class Module(N32DisDataABC):
         """SB type for module."""
         self.constants: dict[str, ConstantABC] = {}
         """Dict of constants in module, keyed by name."""
+        self._mem: MemorySpaceABC | None = None
+        """Memory space instance for module, lazily constructed."""
         self.data: bytearray = bytearray()
         """Module data."""
         self.data_type: bytearray = bytearray()
@@ -124,10 +125,6 @@ class Module(N32DisDataABC):
         """Array of area tags in order of areas in memory."""
         self._base: int = _MODULE_BASE
         """Base of module data."""
-        self.regions: list[tuple[int, int]] = []
-        """List of data regions."""
-        self.label_regions: list[tuple[int, int]] = []
-        """List of valid label regions."""
 
     @override
     def __str__(self) -> str:
@@ -143,30 +140,32 @@ class Module(N32DisDataABC):
         """
         return [ProcessorType.N32]
 
+    @property
     @override
-    def has_data(self) -> bool:
-        """Return if this file has data present.
+    def mem(self) -> MemorySpaceABC | None:
+        """Get memory space for data, if used.
 
-        :return: file has data
+        :return: memory space instance
+        :rtype: MemorySpaceABC|None
+        """
+        msg: str
+        if not self.parsed:
+            msg = "Not yet parsed"
+            raise AOFError(msg)
+        if self._mem is None:
+            self._mem = MemorySpace32()
+            assert self._mem is not None
+            _ = self._mem.add_data(self._base, data=bytes(self.data), data_type=bytes(self.data_type))
+            self._mem.set_read_only()
+        return self._mem
+
+    def has_data(self) -> bool:
+        """Return if this module has data present.
+
+        :return: module has data
         :rtype: bool
         """
         return len(self.data) > 0
-
-    @override
-    def add_data(self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
-        """Add a data file to memory.
-
-        Either data or file_path should be provided, not both.
-
-        :param base: load offset of data
-        :type base: int
-        :param data: bytes to use as data
-        :type data: bytes, optional
-        :param file_path: filename to read data from
-        :type file_path: Path|str, optional
-        """
-        msg: str = "add_data not supported for AOF files."
-        raise NotImplementedError(msg)
 
     def write(self, stream: BinaryStream) -> int:
         """Write all commands in module to given stream.
@@ -234,66 +233,41 @@ class Module(N32DisDataABC):
         if import_.label not in self.imports:
             self.imports[import_.label] = import_
 
-    @override
-    def get_regions(self) -> list[tuple[int, int]]:
-        """Get non-overlapping list of regions to disassemble.
+    def _area_address(self, address: int) -> tuple[Area, int]:
+        """Return tuple of Area and offset for given absolute address.
 
-        :return: list of regions
-        :rtype: list[tuple[int,int]]
+        :param address: absolute address
+        :type address: int
+        :return: tuple of Area and offset
+        :rtype: (Area, int)
         """
         msg: str
         if not self.parsed:
             msg = "Not yet parsed"
             raise AOFError(msg)
-        return self.regions
+        area_tag: int
+        for area_tag in self.area_order:
+            area: Area = self.areas[area_tag]
+            offset: int | None = area.offset(address)
+            if offset is not None:
+                return area, offset
+        msg = f"Area not found for address: {address}"
+        raise IndexError(msg)
 
-    def _add_region(self, address: int, count: int) -> None:
-        """Add disassembly region.
+    def _data_offset(self, address: int) -> int:
+        """Return offset of address in data.
 
-        :param address: start address
+        :param address: absolute address
         :type address: int
-        :param count: length of region
-        :type count: int
+        :return: data offset
+        :rtype: int
         """
         msg: str
-        if count <= 0:
-            msg = f"Bad count: {count}"
+        offset: int = address - self._base
+        if offset < 0 or offset >= len(self.data):
+            msg = f"Address outside data: {address}"
             raise IndexError(msg)
-        end: int = address + count
-        if not self.address_valid(address):
-            msg = f"Address invalid: {address}"
-            raise IndexError(msg)
-        if not self.address_valid(end - 1):
-            msg = f"Address invalid: {end - 1}"
-            raise IndexError(msg)
-        r: list[tuple[int, int]] = merge_regions([*self.regions, (address, end)])
-        if len(r) > 1:
-            msg = "Multiple disassembly regions not supported for AOF files"
-            raise AOFError(msg)
-        self.regions = r
-        self.add_label_region(address, count)
-
-    @override
-    def add_label_region(self, address: int, count: int) -> None:
-        """Add valid label region.
-
-        :param address: start address
-        :type address: int
-        :param count: length of region
-        :type count: int
-        """
-        msg: str
-        if count <= 0:
-            msg = f"Bad count: {count}"
-            raise IndexError(msg)
-        end: int = address + count
-        if not self.address_valid(address):
-            msg = f"Address invalid: {address}"
-            raise IndexError(msg)
-        if not self.address_valid(end - 1):
-            msg = f"Address invalid: {end - 1}"
-            raise IndexError(msg)
-        self.label_regions = merge_regions([*self.label_regions, (address, address + count)])
+        return offset
 
     @override
     def update_references(self, d: DisRefABC) -> None:
@@ -351,141 +325,125 @@ class Module(N32DisDataABC):
         area: Area
         offset: int
         try:
-            area, offset = self.area_address(address)
+            area, offset = self._area_address(address)
         except IndexError:
             return f"l_{address:04X}"
         else:
             return area.generate_label(offset, ref_type)
 
-    def area_address(self, address: int) -> tuple[Area, int]:
-        """Return tuple of Area and offset for given absolute address.
+    @override
+    def header_lines(self, d: DisRefABC) -> list[str]:
+        """Get header lines.
 
-        :param address: absolute address
-        :type address: int
-        :return: tuple of Area and offset
-        :rtype: (Area, int)
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of header lines
+        :rtype: list[str]
         """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
+        out: list[str] = [
+            emit("MODULE", self.name),
+            f"; {self.time:%Y-%m-%d %H:%M:%S}",
+        ]
+        if self.source:
+            out.append(f"; source: {self.source}")
+        if self.language:
+            out.append(f"; language: {self.language.name}")
+        if self.info:
+            out.append(f"; {self.info}")
+        out.extend(i.emit(d) for i in self.imports.values())
+        out.extend(i.emit(d) for i in self.symbols.values())
+        out.extend(i.emit(d) for i in self.areas.values())
+        if self.sb is not None:
+            out.append(self.sb.emit(d))
+        if self.linktable:
+            out.append(";")
+            out.append("; link table")
+            out.extend(self.linktable[i].emit(d) for i in sorted(self.linktable))
+        return out
+
+    @override
+    def footer_lines(self, d: DisRefABC) -> list[str]:
+        """Get footer lines.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return list of footer lines
+        :rtype: list[str]
+        """
+        out: list[str] = []
         area_tag: int
         for area_tag in self.area_order:
-            area: Area = self.areas[area_tag]
-            offset: int | None = area.offset(address)
-            if offset is not None:
-                return area, offset
-        msg = f"Area not found for address: {address}"
-        raise IndexError(msg)
-
-    def _data_offset(self, address: int) -> int:
-        """Return offset of address in data.
-
-        :param address: absolute address
-        :type address: int
-        :return: data offset
-        :rtype: int
-        """
-        msg: str
-        offset: int = address - self._base
-        if offset < 0 or offset >= len(self.data):
-            msg = f"Address outside data: {address}"
-            raise IndexError(msg)
-        return offset
+            area = self.areas[area_tag]
+            if area.size == 0:
+                # output any unused areas
+                out.extend(area.pre_lines(offset=0, d=d))
+                out.extend(area.mid_lines(offset=0, d=d))
+                out.extend(area.post_lines(offset=0, d=d))
+        out.append(";")
+        out.append(emit("END"))
+        return out
 
     @override
-    def address_valid(self, address: int) -> bool:
-        """Check if address is valid for processor.
-
-        :param address: address to check
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        return 0 <= address < 0x1_0000_0000
-
-    @override
-    def data_address_valid(self, address: int) -> bool:
-        """Check if address is valid for data.
+    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
+        """Get before label lines for given address.
 
         :param address: address
         :type address: int
-        :return: address is valid
-        :rtype: bool
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of before label lines
+        :rtype: list[str]
         """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        return any(start <= address < end for start, end in self.regions)
+        area: Area
+        offset: int
+        try:
+            area, offset = self._area_address(address)
+        except IndexError:
+            return []
+        else:
+            return area.pre_lines(offset, d)
 
     @override
-    def label_address_valid(self, address: int) -> bool:
-        """Check if address is valid for label.
-
-        :param address: address to check
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        return any(start <= address < end for start, end in self.label_regions)
-
-    @override
-    def get_byte(self, address: int) -> int:
-        """Get single byte of module data.
-
-        :param address: address to read
-        :type address: int
-        :return: data at address
-        :rtype: int
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        offset: int = self._data_offset(address)
-        return self.data[offset]
-
-    @override
-    def get_bytes(self, address: int, count: int) -> bytes:
-        """Get range of bytes of module data.
-
-        :param address: address to start read
-        :type address: int
-        :param count: count of bytes to read
-        :type count: int
-        :return: data at address
-        :rtype: bytes
-        """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        if count <= 0:
-            msg = f"Bad count: {count}"
-            raise IndexError(msg)
-        offset: int = self._data_offset(address)
-        return bytes(self.data[offset : offset + count])
-
-    @override
-    def get_memtype(self, address: int) -> MemTypeFlag:
-        """Get memory type for address.
+    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
+        """Get after label lines for given address.
 
         :param address: address
         :type address: int
-        :return: memory type
-        :rtype: MemTypeFlag
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of after label lines
+        :rtype: list[str]
         """
-        msg: str
-        if not self.parsed:
-            msg = "Not yet parsed"
-            raise AOFError(msg)
-        offset: int = self._data_offset(address)
-        return MemTypeFlag(self.data_type[offset])
+        area: Area
+        offset: int
+        try:
+            area, offset = self._area_address(address)
+        except IndexError:
+            return []
+        else:
+            return area.mid_lines(offset, d)
+
+    @override
+    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
+        """Get postfix lines for given address.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of postfix lines
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        area: Area
+        offset: int
+        try:
+            area, offset = self._area_address(address)
+        except IndexError:
+            pass
+        else:
+            out.extend(area.post_lines(offset, d))
+        return out
 
     @override
     def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:
@@ -558,120 +516,6 @@ class Module(N32DisDataABC):
         if self.sb is None:
             return None
         return self.sb.get_label()
-
-    @override
-    def header_lines(self, d: DisRefABC) -> list[str]:
-        """Get header lines.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of header lines
-        :rtype: list[str]
-        """
-        out: list[str] = [
-            emit("MODULE", self.name),
-            f"; {self.time:%Y-%m-%d %H:%M:%S}",
-        ]
-        if self.source:
-            out.append(f"; source: {self.source}")
-        if self.language:
-            out.append(f"; language: {self.language.name}")
-        if self.info:
-            out.append(f"; {self.info}")
-        out.extend(i.emit(d) for i in self.imports.values())
-        out.extend(i.emit(d) for i in self.symbols.values())
-        out.extend(i.emit(d) for i in self.areas.values())
-        if self.sb is not None:
-            out.append(self.sb.emit(d))
-        if self.linktable:
-            out.append(";")
-            out.append("; link table")
-            out.extend(self.linktable[i].emit(d) for i in sorted(self.linktable))
-        return out
-
-    @override
-    def footer_lines(self, d: DisRefABC) -> list[str]:
-        """Get footer lines.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return list of footer lines
-        :rtype: list[str]
-        """
-        out: list[str] = []
-        area_tag: int
-        for area_tag in self.area_order:
-            area = self.areas[area_tag]
-            if area.size == 0:
-                # output any unused areas
-                out.extend(area.pre_lines(offset=0, d=d))
-                out.extend(area.mid_lines(offset=0, d=d))
-                out.extend(area.post_lines(offset=0, d=d))
-        out.append(";")
-        out.append(emit("END"))
-        return out
-
-    @override
-    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
-        """Get before label lines for given address.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of before label lines
-        :rtype: list[str]
-        """
-        area: Area
-        offset: int
-        try:
-            area, offset = self.area_address(address)
-        except IndexError:
-            return []
-        else:
-            return area.pre_lines(offset, d)
-
-    @override
-    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
-        """Get after label lines for given address.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of after label lines
-        :rtype: list[str]
-        """
-        area: Area
-        offset: int
-        try:
-            area, offset = self.area_address(address)
-        except IndexError:
-            return []
-        else:
-            return area.mid_lines(offset, d)
-
-    @override
-    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
-        """Get postfix lines for given address.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of postfix lines
-        :rtype: list[str]
-        """
-        out: list[str] = []
-        area: Area
-        offset: int
-        try:
-            area, offset = self.area_address(address)
-        except IndexError:
-            pass
-        else:
-            out.extend(area.post_lines(offset, d))
-        return out
 
     def parse(self) -> None:
         """Parse all commands from command list in module.
@@ -754,8 +598,6 @@ class Module(N32DisDataABC):
                 total_size += area.size
         self.data = bytearray(total_size)
         self.data_type = bytearray(total_size)
-        if total_size:
-            self._add_region(self._base, total_size)
         r: range
         for r in align_ranges:
             for i in r:

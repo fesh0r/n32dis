@@ -1,14 +1,16 @@
 """Absolute/plain binary file."""
 
-from pathlib import Path
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import DisDataError, MemTypeFlag, ProcessorType, RefType
+from n32dis.base import DisDataError, ProcessorType, RefType
+from n32dis.memory import MemorySpace32
 from n32dis.n32.base import N32DisDataABC
-from n32dis.util import emit, merge_regions
+from n32dis.util import emit
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC
+    from pathlib import Path
+
+    from n32dis.base import DisRefABC, MemorySpaceABC
 
 
 class ABSError(DisDataError):
@@ -25,7 +27,6 @@ class ABSFile(N32DisDataABC):
         *,
         data: bytes | None = None,
         file_path: Path | str | None = None,
-        name: str | None = None,
         extra_size: int = 0,
     ) -> None:
         """Initialise ABSFile, providing initial data or file to read from.
@@ -40,55 +41,22 @@ class ABSFile(N32DisDataABC):
         :type data: bytes, optional
         :param file_path: filename to read data from
         :type file_path: Path|str, optional
-        :param name: binary name
-        :type name: str, optional
         :param extra_size: extra trailing bytes
         :type extra_size: int, optional
         """
-        msg: str
-        if data is not None and file_path is not None:
-            msg = "Data and file_path both provided"
-            raise ValueError(msg)
-        if data is None and file_path is None:
-            msg = "Neither data or file_path provided"
-            raise ValueError(msg)
-        if file_path is not None:
-            if isinstance(file_path, str):
-                file_path = Path(file_path)
-            assert isinstance(file_path, Path)
-            with file_path.open("rb") as file_handle:
-                data = file_handle.read()
-        assert data is not None
-        if not data:
-            msg = "Data empty"
-            raise ValueError(msg)
-        if base < 0 or base + len(data) >= 0x1_0000_0000:
-            msg = f"Invalid base: 0x{base:04X}"
-            raise ABSError(msg)
-        if entry - base < 0 or entry - base >= len(data):
+        self._mem: MemorySpaceABC = MemorySpace32()
+        end: int
+        _, end = self._mem.add_data(address=base, data=data, file_path=file_path)
+        if not self._mem.data_valid(entry):
             msg = f"Invalid entry point: 0x{entry:04X}"
             raise ABSError(msg)
-        self.orig_size: int = len(data)
-        """Size of provided data."""
         if extra_size > 0:
-            data += bytes(extra_size)
-        self.data: bytes = data
-        """Data bytes."""
+            _, end = self._mem.add_uninit_data(end, extra_size)
+        self._mem.set_read_only()
         self._base: int = base
         """Base of data."""
         self.entry: int = entry
         """Entry point."""
-        self.name: str | None = None
-        """File name."""
-        if name is not None:
-            self.name = name
-        elif file_path is not None:
-            self.name = file_path.name
-        self.regions: list[tuple[int, int]] = []
-        """List of data regions."""
-        self.label_regions: list[tuple[int, int]] = []
-        """List of valid label regions."""
-        self._add_region(base, len(data))
 
     @property
     @override
@@ -100,87 +68,15 @@ class ABSFile(N32DisDataABC):
         """
         return [ProcessorType.N32]
 
+    @property
     @override
-    def has_data(self) -> bool:
-        """Return if this file has data present.
+    def mem(self) -> MemorySpaceABC | None:
+        """Get memory space for data, if used.
 
-        :return: file has data
-        :rtype: bool
+        :return: memory space instance
+        :rtype: MemorySpaceABC|None
         """
-        return True
-
-    @override
-    def add_data(self, base: int, *, data: bytes | None = None, file_path: Path | str | None = None) -> None:
-        """Add a data file to memory.
-
-        Either data or file_path should be provided, not both.
-
-        :param base: load offset of data
-        :type base: int
-        :param data: bytes to use as data
-        :type data: bytes, optional
-        :param file_path: filename to read data from
-        :type file_path: Path|str, optional
-        """
-        msg: str = "add_data not supported for ABS files."
-        raise NotImplementedError(msg)
-
-    @override
-    def get_regions(self) -> list[tuple[int, int]]:
-        """Get non-overlapping list of regions to disassemble.
-
-        :return: list of regions
-        :rtype: list[tuple[int,int]]
-        """
-        return self.regions
-
-    def _add_region(self, address: int, count: int) -> None:
-        """Add disassembly region.
-
-        :param address: start address
-        :type address: int
-        :param count: length of region
-        :type count: int
-        """
-        msg: str
-        if count <= 0:
-            msg = f"Bad count: {count}"
-            raise IndexError(msg)
-        if not self.address_valid(address):
-            msg = f"Address invalid: 0x{address:04X}"
-            raise IndexError(msg)
-        end: int = address + count
-        if not self.address_valid(end - 1):
-            msg = f"Address invalid: 0x{end - 1:04X}"
-            raise IndexError(msg)
-        r: list[tuple[int, int]] = merge_regions([*self.regions, (address, end)])
-        if len(r) > 1:
-            msg = "Multiple disassembly regions not supported for ABS files"
-            raise DisDataError(msg)
-        self.regions = r
-        self.add_label_region(address, count)
-
-    @override
-    def add_label_region(self, address: int, count: int) -> None:
-        """Add valid label region.
-
-        :param address: start address
-        :type address: int
-        :param count: length of region
-        :type count: int
-        """
-        msg: str
-        if count <= 0:
-            msg = f"Bad count: {count}"
-            raise IndexError(msg)
-        if not self.address_valid(address):
-            msg = f"Address invalid: 0x{address:04X}"
-            raise IndexError(msg)
-        end: int = address + count
-        if not self.address_valid(end - 1):
-            msg = f"Address invalid: 0x{end - 1:04X}"
-            raise IndexError(msg)
-        self.label_regions = merge_regions(merge_regions([*self.label_regions, (address, end)]))
+        return self._mem
 
     @override
     def update_references(self, d: DisRefABC) -> None:
@@ -217,157 +113,6 @@ class ABSFile(N32DisDataABC):
                 msg = f"Unhandled RefType: {ref_type}"
                 raise DisDataError(msg)
 
-    def _data_offset(self, address: int) -> int:
-        """Return offset of address in data.
-
-        :param address: absolute address
-        :type address: int
-        :return: data offset
-        :rtype: int
-        """
-        msg: str
-        offset: int = address - self._base
-        if offset < 0 or offset >= len(self.data):
-            msg = f"Address outside data: 0x{address:04X}"
-            raise IndexError(msg)
-        return offset
-
-    @override
-    def address_valid(self, address: int) -> bool:
-        """Check if address is valid for processor.
-
-        :param address: address to check
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        return 0 <= address < 0x1_0000_0000
-
-    @override
-    def data_address_valid(self, address: int) -> bool:
-        """Check if address is valid for data.
-
-        :param address: address
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        return any(start <= address < end for start, end in self.regions)
-
-    @override
-    def label_address_valid(self, address: int) -> bool:
-        """Check if address is valid for label.
-
-        :param address: address to check
-        :type address: int
-        :return: address is valid
-        :rtype: bool
-        """
-        return any(start <= address < end for start, end in self.label_regions)
-
-    @override
-    def get_byte(self, address: int) -> int:
-        """Get single byte of data.
-
-        :param address: address to read
-        :type address: int
-        :return: data at address
-        :rtype: int
-        """
-        offset: int = self._data_offset(address)
-        return self.data[offset]
-
-    @override
-    def get_bytes(self, address: int, count: int) -> bytes:
-        """Get range of bytes of data.
-
-        :param address: address to start read
-        :type address: int
-        :param count: count of bytes to read
-        :type count: int
-        :return: data at address
-        :rtype: bytes
-        """
-        offset: int = self._data_offset(address)
-        if count <= 0:
-            msg = f"Bad count: {count}"
-            raise IndexError(msg)
-        return self.data[offset : offset + count]
-
-    @override
-    def get_memtype(self, address: int) -> MemTypeFlag:
-        """Get memory type for address.
-
-        :param address: address
-        :type address: int
-        :return: memory type
-        :rtype: MemTypeFlag
-        """
-        offset: int = self._data_offset(address)
-        if offset >= self.orig_size:
-            return MemTypeFlag(0)
-        return MemTypeFlag.INIT | MemTypeFlag.CODE
-
-    @override
-    def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:
-        """Get address for given ext_no and offset.
-
-        :param ext_no: ext_no
-        :type ext_no: int
-        :param address: source address
-        :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
-        :param offset: ext_no offset
-        :type offset: int, optional
-        :return: address
-        :rtype: int|None
-        """
-        return None
-
-    @override
-    def get_ext_label(self, ext_no: int, address: int, d: DisRefABC) -> str | None:
-        """Get label for given ext_no.
-
-        :param ext_no: ext_no
-        :type ext_no: int
-        :param address: source address
-        :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
-        :return: label
-        :rtype: str|None
-        """
-        return None
-
-    @override
-    def get_sb_address(self, offset: int, address: int, d: DisRefABC) -> int | None:
-        """Get address for given SB offset.
-
-        :param offset: SB offset
-        :type offset: int
-        :param address: source address
-        :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
-        :return: address
-        :rtype: int|None
-        """
-        return None
-
-    @override
-    def get_sb_label(self, address: int, d: DisRefABC) -> str | None:
-        """Get label for SB.
-
-        :param address: source address
-        :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
-        :return: label
-        :rtype: str|None
-        """
-        return None
-
     @override
     def header_lines(self, d: DisRefABC) -> list[str]:
         """Get header lines.
@@ -379,8 +124,6 @@ class ABSFile(N32DisDataABC):
         """
         out: list[str] = []
         line: str
-        if self.name:
-            out.append(f"; {self.name}")
         line = emit("ABSORG", f":{self._base:04X}")
         out.append(d.format_header(line))
         out.append(";")
@@ -446,3 +189,63 @@ class ABSFile(N32DisDataABC):
         :rtype: list[str]
         """
         return []
+
+    @override
+    def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:
+        """Get address for given ext_no and offset.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :param address: source address
+        :type address: int
+        :param d: disassembler reference
+        :type d: DisRefABC
+        :param offset: ext_no offset
+        :type offset: int, optional
+        :return: address
+        :rtype: int|None
+        """
+        return None
+
+    @override
+    def get_ext_label(self, ext_no: int, address: int, d: DisRefABC) -> str | None:
+        """Get label for given ext_no.
+
+        :param ext_no: ext_no
+        :type ext_no: int
+        :param address: source address
+        :type address: int
+        :param d: disassembler reference
+        :type d: DisRefABC
+        :return: label
+        :rtype: str|None
+        """
+        return None
+
+    @override
+    def get_sb_address(self, offset: int, address: int, d: DisRefABC) -> int | None:
+        """Get address for given SB offset.
+
+        :param offset: SB offset
+        :type offset: int
+        :param address: source address
+        :type address: int
+        :param d: disassembler reference
+        :type d: DisRefABC
+        :return: address
+        :rtype: int|None
+        """
+        return None
+
+    @override
+    def get_sb_label(self, address: int, d: DisRefABC) -> str | None:
+        """Get label for SB.
+
+        :param address: source address
+        :type address: int
+        :param d: disassembler reference
+        :type d: DisRefABC
+        :return: label
+        :rtype: str|None
+        """
+        return None

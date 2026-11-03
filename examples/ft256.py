@@ -36,12 +36,12 @@ def main() -> None:
     out_file: Path = out_dir / (in_file.replace(".", "_") + ".asm")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    m: Bin64KFile = Bin64KFile(base, file_path=root_dir / in_file)
-
-    d: M6502Dis = M6502Dis(m)
+    d: M6502Dis = M6502Dis(Bin64KFile())
     # d.include_notes = False
     # d.dump_cf = False
     # d.include_hexdump = False
+
+    _ = d.add_data(base, file_path=root_dir / in_file)
 
     for i in o_entries:
         make_entry(d, i)

@@ -11,10 +11,13 @@ from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.constant import AddressOffsetConstant, Constant
 from n32dis.label import Label
+from n32dis.memory import MemError
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 
 if TYPE_CHECKING:
-    from n32dis.base import ConstantABC, DisDataABC, InsideCf, SubCB
+    from pathlib import Path
+
+    from n32dis.base import ConstantABC, DisDataABC, InsideCf, MemorySpaceABC, SubCB
     from n32dis.classifications import Opcode
 
 
@@ -46,21 +49,21 @@ class UndError(DisError):
         return f"opcode:0x{self.op8:02X},pc:0x{self.pc:X}"
 
 
-class MemError(DisError):
-    """Invalid memory read exception."""
-
-
 class Dis(DisRefABC):
     """Disassembler base class."""
 
-    def __init__(self, dc: DisDataABC) -> None:
+    def __init__(self, dc: DisDataABC, *, mem: MemorySpaceABC) -> None:
         """Initialise Dis, providing memory dump.
 
         :param dc: instance of DisDataABC providing data
         :type dc: DisDataABC
+        :param mem: instance of MemorySpaceABC
+        :type mem: MemorySpaceABC
         """
         self.dc: DisDataABC = dc
         """Data provider instance."""
+        self._mem: MemorySpaceABC = mem
+        """Memory space instance."""
         self.cf: CfStore = CfStore()
         """Classification store instance."""
         self.pc: int = 0
@@ -137,9 +140,9 @@ class Dis(DisRefABC):
                     next_pc: int | None = new_entry_points.pop(0)
                     a: int | None
                     for a in new_entry_points:
-                        if a is not None and self.data_address_valid(a):
+                        if a is not None and self._mem.data_valid(a):
                             self.add_entry(a)
-                    if next_pc is not None and self.data_address_valid(next_pc):
+                    if next_pc is not None and self._mem.data_valid(next_pc):
                         self.entry_points.append(next_pc)
                 except (UndError, CfError, MemError) as exc:
                     # stop on bad opcode, flow outside data memory, or already classified
@@ -150,12 +153,12 @@ class Dis(DisRefABC):
         """Classify alignments."""
         start_address: int
         end_address: int
-        for start_address, end_address in self.dc.get_regions():
+        for start_address, end_address in self._mem.get_regions():
             address: int = start_address
             while address < end_address:
                 c: int = 0
                 ca: int = address + c
-                while MemTypeFlag.ALIGN in self.dc.get_memtype(ca):
+                while MemTypeFlag.ALIGN in self._mem.get_memtype(ca):
                     c += 1
                     ca = address + c
                 if c:
@@ -171,7 +174,7 @@ class Dis(DisRefABC):
         """
         start_address: int
         end_address: int
-        for start_address, end_address in self.dc.get_regions():
+        for start_address, end_address in self._mem.get_regions():
             address: int = start_address
             while address < end_address:
                 if not self._cf_check(address):
@@ -210,7 +213,7 @@ class Dis(DisRefABC):
         """
         start_address: int
         end_address: int
-        for start_address, end_address in self.dc.get_regions():
+        for start_address, end_address in self._mem.get_regions():
             address: int = start_address
             while address < end_address:
                 c: int = 0
@@ -243,7 +246,7 @@ class Dis(DisRefABC):
         """
         start_address: int
         end_address: int
-        for start_address, end_address in self.dc.get_regions():
+        for start_address, end_address in self._mem.get_regions():
             address: int = start_address
             while address < end_address:
                 c: int = 0
@@ -273,7 +276,7 @@ class Dis(DisRefABC):
         """
         start_address: int
         end_address: int
-        for start_address, end_address in self.dc.get_regions():
+        for start_address, end_address in self._mem.get_regions():
             address: int = start_address
             while address < end_address:
                 c: int = 0
@@ -296,13 +299,13 @@ class Dis(DisRefABC):
                     address += 1
 
     def _cf_check(self, address: int, *, is_init: bool = True) -> bool:
-        return self.data_address_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
+        return self._mem.data_valid(address) and not self.has_cf(address) and self.is_init(address) == is_init
 
     def add_interior_labels(self) -> None:
         """Add inner labels for all labels inside another classification."""
         start_address: int
         end_address: int
-        for start_address, end_address in self.dc.get_regions():
+        for start_address, end_address in self._mem.get_regions():
             address: int = start_address
             while address < end_address:
                 c: CfABC | InsideCf | None = self.get_cf(address)
@@ -343,7 +346,7 @@ class Dis(DisRefABC):
         has_label_constants: bool = False
         for address in sorted(self.labels):
             label: Label = self.labels[address]
-            if label.is_referenced() and not self.data_address_valid(address):
+            if label.is_referenced() and not self._mem.data_valid(address):
                 name: str
                 for name in label.get_all_labels():
                     has_label_constants = True
@@ -353,7 +356,7 @@ class Dis(DisRefABC):
             out.append(";")
         start_address: int
         end_address: int
-        for start_address, end_address in self.dc.get_regions():
+        for start_address, end_address in self._mem.get_regions():
             address = start_address
             was_data: bool = False
             while address < end_address:
@@ -609,10 +612,10 @@ class Dis(DisRefABC):
         :return: address is valid
         :rtype: bool
         """
-        return self.dc.address_valid(address)
+        return self._mem.address_valid(address)
 
     @override
-    def data_address_valid(self, address: int) -> bool:
+    def data_valid(self, address: int) -> bool:
         """Check if address is valid for data.
 
         :param address: address to check
@@ -620,10 +623,10 @@ class Dis(DisRefABC):
         :return: address is valid
         :rtype: bool
         """
-        return self.dc.data_address_valid(address)
+        return self._mem.data_valid(address)
 
     @override
-    def label_address_valid(self, address: int) -> bool:
+    def label_valid(self, address: int) -> bool:
         """Check if address is valid for label.
 
         :param address: address to check
@@ -631,7 +634,7 @@ class Dis(DisRefABC):
         :return: address is valid
         :rtype: bool
         """
-        return self.dc.label_address_valid(address)
+        return self._mem.label_valid(address)
 
     @override
     def add_label_region(self, address: int, count: int) -> None:
@@ -642,7 +645,50 @@ class Dis(DisRefABC):
         :param count: length of region
         :type count: int
         """
-        return self.dc.add_label_region(address, count)
+        return self._mem.add_label_region(address, count)
+
+    @override
+    def add_data(
+        self,
+        address: int,
+        *,
+        data: bytes | None = None,
+        file_path: Path | str | None = None,
+        has_code: bool = True,
+        data_type: bytes | None = None,
+    ) -> tuple[int, int]:
+        """Add a data file to memory.
+
+        Either data or file_path should be provided, not both.
+
+        :param address: load offset of data
+        :type address: int
+        :param data: bytes to use as data
+        :type data: bytes, optional
+        :param file_path: filename to read data from
+        :type file_path: Path|str, optional
+        :param has_code: data file contains code
+        :type has_code: bool, optional
+        :param data_type: bytes array of memory type
+        :type data_type: bytes, optional
+        :return: tuple of address range loaded
+        :rtype: tuple[int,int]
+        """
+        return self._mem.add_data(address, data=data, file_path=file_path, has_code=has_code, data_type=data_type)
+
+    @override
+    def add_uninit_data(self, address: int, count: int) -> tuple[int, int]:
+        """Add uninit data range to memory.
+
+        Will zero existing data in range, and set to UNINIT.
+
+        :param address: load offset of data
+        :type address: int
+        :param count: size of uninit data
+        :return: tuple of address range loaded
+        :rtype: tuple[int,int]
+        """
+        return self._mem.add_uninit_data(address, count)
 
     @override
     def add_entry(self, address: int) -> None:
@@ -652,7 +698,7 @@ class Dis(DisRefABC):
         :type address: int
         """
         msg: str
-        if not self.data_address_valid(address):
+        if not self._mem.data_valid(address):
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.entry_points.append(address)
@@ -666,7 +712,7 @@ class Dis(DisRefABC):
         :type address: int
         """
         msg: str
-        if not self.data_address_valid(address):
+        if not self._mem.data_valid(address):
             msg = f"Nonentry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.traced_entry_points.add(address)
@@ -680,12 +726,7 @@ class Dis(DisRefABC):
         :return: data for opcode
         :rtype: int
         """
-        msg: str
-        try:
-            return self.dc.get_byte(address)
-        except IndexError as exc:
-            msg = f"Outside data: 0x{address:04X}"
-            raise MemError(msg) from exc
+        return self._mem.get_byte(address)
 
     @override
     def get_bytes(self, address: int, count: int) -> bytes:
@@ -698,16 +739,7 @@ class Dis(DisRefABC):
         :return: data at address
         :rtype: bytes
         """
-        msg: str
-        try:
-            val: bytes = self.dc.get_bytes(address, count)
-        except IndexError as exc:
-            msg = f"Outside data: 0x{address:04X}:0x{address + count:04X}"
-            raise MemError(msg) from exc
-        if len(val) < count:
-            msg = f"Outside data: 0x{address:04X}:0x{address + count:04X}"
-            raise MemError(msg)
-        return val
+        return self._mem.get_bytes(address, count)
 
     def fetch_byte(self) -> int:
         """Fetch single byte of data and increment current offset from pc.
@@ -762,7 +794,7 @@ class Dis(DisRefABC):
         :type address: int
         """
         msg: str
-        if not self.data_address_valid(address):
+        if not self._mem.data_valid(address):
             msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg)
         self.cf.remove_cf(address)
@@ -777,7 +809,7 @@ class Dis(DisRefABC):
         :rtype: CfABC|InsideCf|None
         """
         msg: str
-        if not self.data_address_valid(address):
+        if not self._mem.data_valid(address):
             msg = f"Outside data: 0x{address:04X}"
             raise MemError(msg)
         return self.cf.get_cf(address)
@@ -823,11 +855,7 @@ class Dis(DisRefABC):
         :return: is init
         :rtype: bool
         """
-        try:
-            return MemTypeFlag.INIT in self.dc.get_memtype(address)
-        except IndexError as exc:
-            msg = f"Outside data: 0x{address:04X}"
-            raise MemError(msg) from exc
+        return MemTypeFlag.INIT in self._mem.get_memtype(address)
 
     def is_code(self, address: int) -> bool:
         """Check if address is code or data.
@@ -837,11 +865,7 @@ class Dis(DisRefABC):
         :return: is code
         :rtype: bool
         """
-        try:
-            return MemTypeFlag.CODE in self.dc.get_memtype(address)
-        except IndexError as exc:
-            msg = f"Outside data: 0x{address:04X}"
-            raise MemError(msg) from exc
+        return MemTypeFlag.CODE in self._mem.get_memtype(address)
 
     @override
     def is_all_init(self, address: int, count: int) -> bool:
@@ -897,7 +921,7 @@ class Dis(DisRefABC):
         msg: str
         if isinstance(sub, str):
             sub = sub.upper()
-        elif not self.label_address_valid(sub):
+        elif not self.label_valid(sub):
             msg = f"Address invalid: 0x{sub:04X}"
             raise DisError(msg)
         if sub in self._sub_callbacks:
@@ -933,7 +957,7 @@ class Dis(DisRefABC):
         :type auto: bool, optional
         """
         msg: str
-        if not self.label_address_valid(address):
+        if not self.label_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
         if name == "":
@@ -964,7 +988,7 @@ class Dis(DisRefABC):
         :type ref_address: int, optional
         """
         msg: str
-        if not self.label_address_valid(address):
+        if not self.label_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
         if address not in self.labels:
@@ -993,7 +1017,7 @@ class Dis(DisRefABC):
         :return: label exists
         :rtype: bool
         """
-        if not self.label_address_valid(address):
+        if not self.label_valid(address):
             return False
         return address in self.labels
 
@@ -1006,7 +1030,7 @@ class Dis(DisRefABC):
         :return: first label at address
         :rtype: str|None
         """
-        if not self.label_address_valid(address):
+        if not self.label_valid(address):
             return None
         try:
             return self.labels[address].get_label()
@@ -1021,7 +1045,7 @@ class Dis(DisRefABC):
         :return: list of labels at address
         :rtype: list[str]
         """
-        if not self.label_address_valid(address):
+        if not self.label_valid(address):
             return []
         try:
             return self.labels[address].get_all_labels()
@@ -1057,11 +1081,11 @@ class Dis(DisRefABC):
         :type offset: int
         """
         msg: str
-        if not self.data_address_valid(address):
+        if not self._mem.data_valid(address):
             msg = f"Address outside data: 0x{address:04X}"
             raise IndexError(msg)
         target: int = address + offset
-        if not self.data_address_valid(target):
+        if not self._mem.data_valid(target):
             msg = f"Address outside data: 0x{target:04X}"
             raise IndexError(msg)
         self.add_reference(address, RefType.DATA, target)

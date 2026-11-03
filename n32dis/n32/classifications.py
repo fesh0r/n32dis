@@ -367,7 +367,7 @@ class GenOperand(Operand):
         super().update_references(address, d)
         assert isinstance(d, N32DisRefABC)
         target: int | None = self.target(address, d)
-        if target is not None and d.data_address_valid(target):
+        if target is not None and d.data_valid(target):
             if self.type == OperandType.DATA:
                 try:
                     _ = make_gen_data(d, self.size, target)
@@ -1186,7 +1186,7 @@ class CheckOpcode(Opcode):
         o: Operand = self.operands[1]
         assert isinstance(o, GenOperand)
         target: int | None = o.target(address, d)
-        if target is not None and d.data_address_valid(target):
+        if target is not None and d.data_valid(target):
             try:
                 _ = make_gen_data(d, o.size, target, 2)
             except CfError as exc:

@@ -23,6 +23,7 @@ from n32dis.classifications import (
     WordCf,
 )
 from n32dis.dis import Dis, UndError
+from n32dis.memory import ADDRESS_SPACE_32, MemorySpace32
 from n32dis.n32.base import (
     ALIGN_STR,
     INDEXSCALE_STR,
@@ -69,7 +70,7 @@ from n32dis.n32.classifications import (
 from n32dis.util import emit, is_printable, sign_extend4, sign_extend7, sign_extend14, sign_extend30
 
 if TYPE_CHECKING:
-    from n32dis.base import CfABC, DisDataABC
+    from n32dis.base import CfABC, DisDataABC, MemorySpaceABC
 
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
@@ -157,11 +158,13 @@ class GenIndex(NamedTuple):
 class N32Dis(Dis, N32DisRefABC):
     """N32 disassembler class."""
 
-    def __init__(self, dc: DisDataABC) -> None:
+    def __init__(self, dc: DisDataABC, *, mem: MemorySpaceABC | None = None) -> None:
         """Initialise N32Dis, providing memory dump.
 
         :param dc: instance of DisDataABC providing data
         :type dc: DisDataABC
+        :param mem: instance of MemorySpaceABC
+        :type mem: MemorySpaceABC, optional
         """
         msg: str
         if not isinstance(dc, N32DisDataABC):
@@ -170,7 +173,14 @@ class N32Dis(Dis, N32DisRefABC):
         if ProcessorType.N32 not in dc.processors:
             msg = "N32 not supported by data class"
             raise DisError(msg)
-        super().__init__(dc)
+        if mem is None:
+            mem = dc.mem
+        if mem is None:
+            mem = MemorySpace32()
+        if mem.address_space > ADDRESS_SPACE_32:
+            msg = "Invalid address space"
+            raise DisError(msg)
+        super().__init__(dc, mem=mem)
         self.cfg_F: bool = True
         """FPU configuration flag."""
         self.cfg_M: bool = False

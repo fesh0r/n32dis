@@ -108,17 +108,10 @@ class AOFFile:
         :type name: str, optional
         """
         msg: str
-        if data is not None and file_path is not None:
-            msg = "Data and file_path both provided"
-            raise ValueError(msg)
-        if data is None and file_path is None:
-            msg = "Neither data or file_path provided"
-            raise ValueError(msg)
-        if file_path is not None:
-            if isinstance(file_path, str):
-                file_path = Path(file_path)
-            assert isinstance(file_path, Path)
         stream: BinaryStream = BinaryStream(data=data, file_path=file_path)
+        if stream.eof():
+            msg = "Data empty"
+            raise ValueError(msg)
         sig: bytes = stream.peek(len(AOF_FULL_SIG))
         if sig != AOF_FULL_SIG:
             msg = f"Bad aof sig: {sig!r}"
@@ -140,6 +133,8 @@ class AOFFile:
             if name is not None:
                 self.name = name
             elif file_path is not None:
+                if isinstance(file_path, str):
+                    file_path = Path(file_path)
                 self.name = file_path.name
 
     def parse(self) -> None:
