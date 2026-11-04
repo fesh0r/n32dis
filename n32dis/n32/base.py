@@ -12,7 +12,6 @@ ALIGN_STR: dict[int, str] = {
     8: "QUAD",
 }
 
-
 INDEXSCALE_STR: list[str] = ["B", "W", "D", "Q"]
 REG_SIZE: dict[str, int] = {
     "B": 1,

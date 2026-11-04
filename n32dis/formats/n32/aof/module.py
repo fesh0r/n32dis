@@ -53,7 +53,7 @@ from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, CodeSymbol, DataSymbol
 from n32dis.formats.n32.aof.util import AOFError
 from n32dis.memory import MemorySpaceSparse
 from n32dis.n32.base import N32DisDataABC
-from n32dis.n32.dis import ADDRESS_BITS
+from n32dis.n32.cpu import ADDRESS_BITS
 from n32dis.util import emit, round_up
 
 if TYPE_CHECKING:
