@@ -50,6 +50,14 @@ PANDORA_PSTRING: list[str] = [
     "OS_INLINE",
 ]
 PANDORA_IO: dict[int, str] = {
+    0xFF_FFF0: "TUBE_R1S_lo",
+    0xFF_FFF2: "TUBE_R1D_lo",
+    0xFF_FFF4: "TUBE_R2S_lo",
+    0xFF_FFF6: "TUBE_R2D_lo",
+    0xFF_FFF8: "TUBE_R3S_lo",
+    0xFF_FFFA: "TUBE_R3D_lo",
+    0xFF_FFFC: "TUBE_R4S_lo",
+    0xFF_FFFE: "TUBE_R4D_lo",
     0xFFFF_FFF0: "TUBE_R1S",
     0xFFFF_FFF2: "TUBE_R1D",
     0xFFFF_FFF4: "TUBE_R2S",
@@ -85,7 +93,8 @@ def data_pandora(d: DisRefABC, *, include_io: bool = True) -> None:
     for name in PANDORA_PSTRING:
         d.add_sub_callback(name, pstring_sub)
     if include_io:
-        d.add_label_region(0xFFFF_FFF0, 16)
+        d.add_label_region(0xFF_FFF0, 16)
+        d.add_label_region(0xFFFF_FFF0, 16, force=True)
         address: int
         for address, name in PANDORA_IO.items():
             d.add_label(address, name)

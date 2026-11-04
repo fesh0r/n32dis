@@ -56,7 +56,7 @@ from n32dis.util import sign_extend4, sign_extend7, sign_extend14, sign_extend30
 if TYPE_CHECKING:
     from n32dis.base import MemorySpaceABC, OpcodeABC
 
-ADDRESS_BITS: int = 32
+ADDRESS_BITS: int = 24
 """Size of address space in bits."""
 
 _INT_STR: list[str] = ["B", "W", "u", "D"]
