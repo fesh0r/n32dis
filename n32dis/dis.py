@@ -6,7 +6,7 @@ from collections import defaultdict
 from operator import attrgetter
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import CfABC, CpuABC, DisError, DisRefABC, MemTypeFlag, RefType
+from n32dis.base import CfABC, DisError, DisRefABC, MemTypeFlag, RefType
 from n32dis.classification import CfError, CfStore
 from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
@@ -19,13 +19,13 @@ from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from n32dis.base import ConstantABC, DisDataABC, InsideCf, MemorySpaceABC, OpcodeABC, SubCB
+    from n32dis.base import ConstantABC, CpuABC, DisDataABC, InsideCf, MemorySpaceABC, OpcodeABC, SubCB
 
 
-class Dis(DisRefABC, CpuABC, ABC):
+class Dis(DisRefABC, ABC):
     """Disassembler base class."""
 
-    def __init__(self, dc: DisDataABC, *, mem: MemorySpaceABC) -> None:
+    def __init__(self, dc: DisDataABC, *, mem: MemorySpaceABC, cpu: CpuABC) -> None:
         """Initialise Dis, providing memory dump.
 
         :param dc: instance of DisDataABC providing data
@@ -37,14 +37,10 @@ class Dis(DisRefABC, CpuABC, ABC):
         """Data provider instance."""
         self._mem: MemorySpaceABC = mem
         """Memory space instance."""
+        self._cpu: CpuABC = cpu
+        """CPU instance."""
         self._cf: CfStore = CfStore(mem=mem)
         """Classification store instance."""
-        self.pc: int = 0
-        """Current program counter."""
-        self.offset: int = 0
-        """Current offset from program counter."""
-        self.debug_dis: bool = False
-        """Print disassembler debug output."""
         self.include_hexdump: bool = True
         """Include hexdump of data in output."""
         self.dump_cf: bool = True
@@ -107,7 +103,7 @@ class Dis(DisRefABC, CpuABC, ABC):
             if address not in self.traced_entry_points:
                 self.traced_entry_points.add(address)
                 try:
-                    o: OpcodeABC = self.disassemble_single(address)
+                    o: OpcodeABC = self._cpu.disassemble_single(address)
                     self.add_cf(address, o)
                     new_entry_points: list[int | None] = o.next_pc(address, self)
                     next_pc: int | None = new_entry_points.pop(0)
@@ -663,28 +659,6 @@ class Dis(DisRefABC, CpuABC, ABC):
         :rtype: bytes
         """
         return self._mem.get_bytes(address, count)
-
-    def fetch_byte(self) -> int:
-        """Fetch single byte of data and increment current offset from pc.
-
-        :return: data at pc
-        :rtype: int
-        """
-        val: int = self.get_byte(self.pc + self.offset)
-        self.offset += 1
-        return val
-
-    def fetch_bytes(self, count: int) -> bytes:
-        """Fetch range of bytes of data and increment current offset from pc.
-
-        :param count: count of bytes to read
-        :type count: int
-        :return: data at pc
-        :rtype: bytes
-        """
-        val: bytes = self.get_bytes(self.pc + self.offset, count)
-        self.offset += count
-        return val
 
     @override
     def add_cf(self, address: int, c: CfABC) -> None:

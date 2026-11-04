@@ -9,7 +9,7 @@ from n32dis.memory import MemorySpaceFull
 from n32dis.util import emit, is_printable
 
 if TYPE_CHECKING:
-    from n32dis.base import CpuABC, DisDataABC, MemorySpaceABC, OpcodeABC
+    from n32dis.base import CpuABC, DisDataABC, MemorySpaceABC
 
 _ASM_DATA: dict[DataDir, dict[int, str]] = {
     DataDir.DATA: {
@@ -60,20 +60,8 @@ class M6502Dis(Dis):
         if cpu is None:
             cpu = M6502Cpu(mem=mem, variant=variant)
         assert isinstance(cpu, M6502Cpu)
-        super().__init__(dc, mem=mem)
-        self._cpu: CpuABC = cpu
-        """CPU instance."""
+        super().__init__(dc, mem=mem, cpu=cpu)
         mem.add_label_region(address=0, count=mem.address_space)
-
-    @property
-    @override
-    def address_bits(self) -> int:
-        """Get size of CPU address space in bits.
-
-        :return: address space bits
-        :rtype: int
-        """
-        return self._cpu.address_bits
 
     @override
     def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
@@ -160,12 +148,3 @@ class M6502Dis(Dis):
             value = f"&{address:04X}"
         operand: str = f"{name} ="
         return emit(operand, value)
-
-    @override
-    def disassemble_single(self, address: int) -> OpcodeABC:
-        """Disassemble single instruction at given address.
-
-        :param address: address to disassemble
-        :type address: int
-        """
-        return self._cpu.disassemble_single(address)

@@ -27,7 +27,7 @@ from n32dis.n32.cpu import ADDRESS_BITS, N32Cpu
 from n32dis.util import emit, is_printable
 
 if TYPE_CHECKING:
-    from n32dis.base import CfABC, CpuABC, DisDataABC, MemorySpaceABC, OpcodeABC
+    from n32dis.base import CfABC, CpuABC, DisDataABC, MemorySpaceABC
 
 _ASM_DATA: dict[DataDir, dict[int, str]] = {
     DataDir.DATA: {
@@ -95,9 +95,7 @@ class N32Dis(Dis, N32DisRefABC):
         if cpu is None:
             cpu = N32Cpu(mem=mem, cfg_f=cfg_f, cfg_m=cfg_m)
         assert isinstance(cpu, N32Cpu)
-        super().__init__(dc, mem=mem)
-        self._cpu: CpuABC = cpu
-        """CPU Instance."""
+        super().__init__(dc, mem=mem, cpu=cpu)
         self.allow_pstrings: bool = True
         """Allow pstrings."""
         self.index_data: dict[int, IndexData] = {}
@@ -106,16 +104,6 @@ class N32Dis(Dis, N32DisRefABC):
         """Dict of CASE target overrides."""
         self.svc: dict[int, str] = {}
         """Dict of SVC names."""
-
-    @property
-    @override
-    def address_bits(self) -> int:
-        """Get size of CPU address space in bits.
-
-        :return: address space bits
-        :rtype: int
-        """
-        return self._cpu.address_bits
 
     @override
     def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
@@ -387,12 +375,3 @@ class N32Dis(Dis, N32DisRefABC):
         :rtype: str
         """
         return self.svc.get(svc, f"SVC_{svc}")
-
-    @override
-    def disassemble_single(self, address: int) -> OpcodeABC:
-        """Disassemble single instruction at given address.
-
-        :param address: address to disassemble
-        :type address: int
-        """
-        return self._cpu.disassemble_single(address)
