@@ -70,14 +70,18 @@ class MemorySpaceBase(MemorySpaceABC, ABC):
         return address & self._address_mask
 
     @override
-    def address_valid(self, address: int) -> bool:
+    def address_valid(self, address: int, *, force: bool = False) -> bool:
         """Check if address is valid for memory space.
 
         :param address: address to check
         :type address: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         :return: address is valid
         :rtype: bool
         """
+        if force:
+            return address >= 0
         return 0 <= address < self._address_space
 
     @override
@@ -103,14 +107,16 @@ class MemorySpaceBase(MemorySpaceABC, ABC):
         return any(start <= address < end for start, end in self._label_regions)
 
     @override
-    def check_address_valid(self, address: int) -> None:
+    def check_address_valid(self, address: int, *, force: bool = False) -> None:
         """Throw MemError if address is invalid.
 
         :param address: start address
         :type address: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         """
         msg: str
-        if not self.address_valid(address):
+        if not self.address_valid(address, force=force):
             msg = f"Address invalid: 0x{address:04X}"
             raise MemError(msg)
 
@@ -127,13 +133,15 @@ class MemorySpaceBase(MemorySpaceABC, ABC):
             raise MemError(msg)
 
     @override
-    def check_range_valid(self, address: int, count: int) -> int:
+    def check_range_valid(self, address: int, count: int, *, force: bool = False) -> int:
         """Throw MemError if address range is invalid.
 
         :param address: start address
         :type address: int
         :param count: length of range
         :type count: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         :return: end address of range
         :rtype: int
         """
@@ -142,7 +150,7 @@ class MemorySpaceBase(MemorySpaceABC, ABC):
             msg = f"Bad count: {count}"
             raise IndexError(msg)
         end: int = address + count
-        if not self.address_valid(address) or not self.address_valid(end - 1):
+        if not self.address_valid(address, force=force) or not self.address_valid(end - 1, force=force):
             msg = f"Address range invalid: 0x{address:04X}:0x{end - 1:04X}"
             raise MemError(msg)
         return end
@@ -194,15 +202,17 @@ class MemorySpaceBase(MemorySpaceABC, ABC):
         self.add_label_region(address, count)
 
     @override
-    def add_label_region(self, address: int, count: int) -> None:
+    def add_label_region(self, address: int, count: int, *, force: bool = False) -> None:
         """Add valid label region.
 
         :param address: start address
         :type address: int
         :param count: length of region
         :type count: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         """
-        end: int = self.check_range_valid(address, count)
+        end: int = self.check_range_valid(address, count, force=force)
         self._label_regions = _merge_regions([*self._label_regions, (address, end)])
 
 

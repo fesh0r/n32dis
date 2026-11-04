@@ -291,13 +291,15 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def add_label_region(self, address: int, count: int) -> None:
+    def add_label_region(self, address: int, count: int, *, force: bool = False) -> None:
         """Add valid label region.
 
         :param address: start address
         :type address: int
         :param count: length of region
         :type count: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         """
         ...
 
@@ -783,11 +785,13 @@ class MemorySpaceABC(ABC):
         ...
 
     @abstractmethod
-    def address_valid(self, address: int) -> bool:
+    def address_valid(self, address: int, *, force: bool = False) -> bool:
         """Check if address is valid for memory space.
 
         :param address: address to check
         :type address: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         :return: address is valid
         :rtype: bool
         """
@@ -816,11 +820,13 @@ class MemorySpaceABC(ABC):
         ...
 
     @abstractmethod
-    def check_address_valid(self, address: int) -> None:
+    def check_address_valid(self, address: int, *, force: bool = False) -> None:
         """Throw MemError if address is invalid.
 
         :param address: start address
         :type address: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         """
         ...
 
@@ -834,13 +840,15 @@ class MemorySpaceABC(ABC):
         ...
 
     @abstractmethod
-    def check_range_valid(self, address: int, count: int) -> int:
+    def check_range_valid(self, address: int, count: int, *, force: bool = False) -> int:
         """Throw MemError if address range is invalid.
 
         :param address: start address
         :type address: int
         :param count: length of range
         :type count: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         :return: end address of range
         :rtype: int
         """
@@ -869,13 +877,15 @@ class MemorySpaceABC(ABC):
         ...
 
     @abstractmethod
-    def add_label_region(self, address: int, count: int) -> None:
+    def add_label_region(self, address: int, count: int, *, force: bool = False) -> None:
         """Add valid label region.
 
         :param address: start address
         :type address: int
         :param count: length of region
         :type count: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         """
         ...
 

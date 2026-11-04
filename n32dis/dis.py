@@ -556,15 +556,17 @@ class Dis(DisRefABC, ABC):
         return self._mem.label_valid(address)
 
     @override
-    def add_label_region(self, address: int, count: int) -> None:
+    def add_label_region(self, address: int, count: int, *, force: bool = False) -> None:
         """Add valid label region.
 
         :param address: start address
         :type address: int
         :param count: length of region
         :type count: int
+        :param force: ignore address space limit
+        :type force: bool, optional
         """
-        return self._mem.add_label_region(address, count)
+        return self._mem.add_label_region(address, count, force=force)
 
     @override
     def add_data(
