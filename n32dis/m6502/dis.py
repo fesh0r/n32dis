@@ -3,7 +3,7 @@
 import enum
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import DataDir, DisError, MemorySpaceABC, ProcessorType
+from n32dis.base import DataDir, DisError, ProcessorType
 from n32dis.classifications import CondJumpOpcode, JsrOpcode, JumpOpcode, Opcode, Operand, StopOpcode
 from n32dis.dis import Dis, UndError
 from n32dis.m6502.classifications import (
@@ -26,7 +26,7 @@ from n32dis.memory import MemorySpaceFull
 from n32dis.util import emit, is_printable, sign_extend8
 
 if TYPE_CHECKING:
-    from n32dis.base import DisDataABC
+    from n32dis.base import DisDataABC, MemorySpaceABC, OpcodeABC
 
 ADDRESS_BITS: int = 16
 """Size of address space in bits."""
@@ -189,14 +189,14 @@ class M6502Dis(Dis):
         return emit(operand, value)
 
     @override
-    def disassemble_single(self, pc: int) -> Opcode:
+    def disassemble_single(self, address: int) -> OpcodeABC:
         """Disassemble single instruction at given address.
 
-        :param pc: address to disassemble
-        :type pc: int
+        :param address: address to disassemble
+        :type address: int
         """
-        opcode: Opcode | None
-        self.pc: int = pc
+        opcode: OpcodeABC | None
+        self.pc: int = address
         self.offset: int = 0
         op8: int = self.fetch_byte()
         if opcode := self._decode_nmos(op8):
@@ -213,7 +213,7 @@ class M6502Dis(Dis):
         msg = "Unknown opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode_nmos(self, op8: int) -> Opcode | None:
+    def _decode_nmos(self, op8: int) -> OpcodeABC | None:
         """Decode NMOS 6502 instruction."""
         match op8:
             case 0x00:
@@ -544,7 +544,7 @@ class M6502Dis(Dis):
             case _:
                 return None
 
-    def _decode_cmos(self, op8: int) -> Opcode | None:
+    def _decode_cmos(self, op8: int) -> OpcodeABC | None:
         """Decode CMOS 6502 instruction."""
         match op8:
             case 0x80:
@@ -613,7 +613,7 @@ class M6502Dis(Dis):
             case _:
                 return None
 
-    def _decode_rockwell(self, op8: int) -> Opcode | None:
+    def _decode_rockwell(self, op8: int) -> OpcodeABC | None:
         """Decode ROCKWELL 6502 instruction."""
         match op8:
             case 0x07:
@@ -687,7 +687,7 @@ class M6502Dis(Dis):
             case _:
                 return None
 
-    def _decode_illegal(self, op8: int) -> Opcode | None:
+    def _decode_illegal(self, op8: int) -> OpcodeABC | None:
         """Decode ILLEGAL 6502 instruction."""
         match op8:
             case 0x9C:

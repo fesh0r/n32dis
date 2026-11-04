@@ -73,6 +73,23 @@ class CfABC(ABC):
         _ = d
 
 
+class OpcodeABC(CfABC, ABC):
+    """Opcode abstract base class."""
+
+    @abstractmethod
+    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        ...
+
+
 class RelocABC(ABC):
     """Reloc abstract base class."""
 
@@ -937,5 +954,18 @@ class MemorySpaceABC(ABC):
         :type address: int
         :return: memory type
         :rtype: MemTypeFlag
+        """
+        ...
+
+
+class CpuABC(ABC):
+    """CPU abstract base class."""
+
+    @abstractmethod
+    def disassemble_single(self, address: int) -> OpcodeABC:
+        """Disassemble single instruction at given address.
+
+        :param address: address to disassemble
+        :type address: int
         """
         ...

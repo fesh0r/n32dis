@@ -70,7 +70,7 @@ from n32dis.n32.classifications import (
 from n32dis.util import emit, is_printable, sign_extend4, sign_extend7, sign_extend14, sign_extend30
 
 if TYPE_CHECKING:
-    from n32dis.base import CfABC, DisDataABC, MemorySpaceABC
+    from n32dis.base import CfABC, DisDataABC, MemorySpaceABC, OpcodeABC
 
 ADDRESS_BITS: int = 32
 """Size of address space in bits."""
@@ -468,14 +468,14 @@ class N32Dis(Dis, N32DisRefABC):
         return self.svc.get(svc, f"SVC_{svc}")
 
     @override
-    def disassemble_single(self, pc: int) -> Opcode:
+    def disassemble_single(self, address: int) -> OpcodeABC:
         """Disassemble single instruction at given address.
 
-        :param pc: address to disassemble
-        :type pc: int
+        :param address: address to disassemble
+        :type address: int
         """
         msg: str
-        self.pc: int = pc
+        self.pc: int = address
         self.offset: int = 0
         op8: int = self.fetch_byte()
         if op8 & 0b11 != 0b10:
@@ -610,7 +610,7 @@ class N32Dis(Dis, N32DisRefABC):
                 op[i] = IndexGenOperand(m.size, indexed[i].reg, indexed[i].scale, op[i])
         return op
 
-    def _decode0(self, op8: int) -> Opcode:
+    def _decode0(self, op8: int) -> OpcodeABC:
         # format 0: cccc_1010
         op_cond: int = op8 >> 4 & 0b1111
         if self.debug_dis:
@@ -626,7 +626,7 @@ class N32Dis(Dis, N32DisRefABC):
             case _:
                 return CondJumpOpcode(self.offset, inst, operands, t=0)
 
-    def _decode1(self, op8: int) -> Opcode:
+    def _decode1(self, op8: int) -> OpcodeABC:
         # format 1: oooo_0010
         opcode: int = op8 >> 4 & 0b1111
         op_imp1: int
@@ -700,7 +700,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode2(self, op8: int) -> Opcode:
+    def _decode2(self, op8: int) -> OpcodeABC:
         # format 2: gggg_gsss_sooo_11ii
         msg: str
         byte1: int = self.fetch_byte()
@@ -748,7 +748,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode3(self, op8: int) -> Opcode:
+    def _decode3(self, op8: int) -> OpcodeABC:
         # format 3: gggg_gooo_o111_11ii
         msg: str
         byte1: int = self.fetch_byte()
@@ -796,7 +796,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode4(self, op8: int) -> Opcode:
+    def _decode4(self, op8: int) -> OpcodeABC:
         # format 4: gggg_gggg_ggoo_ooii
         msg: str
         byte1: int = self.fetch_byte()
@@ -847,7 +847,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode5(self, op8: int) -> Opcode:
+    def _decode5(self, op8: int) -> OpcodeABC:
         # format 5: 0000_0sss_s0oo_ooii_0000_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -896,7 +896,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode6(self, op8: int) -> Opcode:
+    def _decode6(self, op8: int) -> OpcodeABC:
         # format 6: gggg_gggg_ggoo_ooii_0100_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -961,7 +961,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode7(self, op8: int) -> Opcode:
+    def _decode7(self, op8: int) -> OpcodeABC:
         # format 7: gggg_gggg_ggoo_ooii_1100_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -1052,7 +1052,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode8(self, op8: int) -> Opcode:
+    def _decode8(self, op8: int) -> OpcodeABC:
         # format 8: gggg_gggg_ggrr_roii_oo10_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -1124,7 +1124,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode9(self, op8: int) -> Opcode:
+    def _decode9(self, op8: int) -> OpcodeABC:
         # format 9: gggg_gggg_ggoo_ofii_0011_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -1214,7 +1214,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode10(self, op8: int) -> Opcode:
+    def _decode10(self, op8: int) -> OpcodeABC:
         # format 10: 0111_1110
         msg: str
         if self.debug_dis:
@@ -1222,7 +1222,7 @@ class N32Dis(Dis, N32DisRefABC):
         msg = "f10 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode11(self, op8: int) -> Opcode:
+    def _decode11(self, op8: int) -> OpcodeABC:
         # format 11: gggg_gggg_ggoo_oo0f_1011_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -1270,7 +1270,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode12(self, op8: int) -> Opcode:
+    def _decode12(self, op8: int) -> OpcodeABC:
         # format 12: 1111_1110
         msg: str
         if self.debug_dis:
@@ -1278,7 +1278,7 @@ class N32Dis(Dis, N32DisRefABC):
         msg = "f12 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode13(self, op8: int) -> Opcode:
+    def _decode13(self, op8: int) -> OpcodeABC:
         # format 13: 1001_1110
         msg: str
         if self.debug_dis:
@@ -1286,7 +1286,7 @@ class N32Dis(Dis, N32DisRefABC):
         msg = "f13 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode14(self, op8: int) -> Opcode:
+    def _decode14(self, op8: int) -> OpcodeABC:
         # format 14: gggg_gsss_s0oo_ooii_0001_1110
         msg: str
         byte1: int = self.fetch_byte()
@@ -1341,7 +1341,7 @@ class N32Dis(Dis, N32DisRefABC):
                 raise UndError(op8, self.pc)
         return Opcode(self.offset, inst, operands)
 
-    def _decode15(self, op8: int) -> Opcode:
+    def _decode15(self, op8: int) -> OpcodeABC:
         # format 15: nnn1_0110
         msg: str
         op_form: int = op8 >> 5 & 0b111
@@ -1350,7 +1350,7 @@ class N32Dis(Dis, N32DisRefABC):
         msg = f"f15 opcode: {op_form:03b}"
         raise UndError(op8, self.pc, msg)
 
-    def _decode16(self, op8: int) -> Opcode:
+    def _decode16(self, op8: int) -> OpcodeABC:
         # format 16: 0101_1110
         msg: str
         if self.debug_dis:
@@ -1358,7 +1358,7 @@ class N32Dis(Dis, N32DisRefABC):
         msg = "f16 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode17(self, op8: int) -> Opcode:
+    def _decode17(self, op8: int) -> OpcodeABC:
         # format 17: 1101_1110
         msg: str
         if self.debug_dis:
@@ -1366,7 +1366,7 @@ class N32Dis(Dis, N32DisRefABC):
         msg = "f17 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode18(self, op8: int) -> Opcode:
+    def _decode18(self, op8: int) -> OpcodeABC:
         # format 18: 1000_1110
         msg: str
         if self.debug_dis:
@@ -1374,7 +1374,7 @@ class N32Dis(Dis, N32DisRefABC):
         msg = "f18 opcode"
         raise UndError(op8, self.pc, msg)
 
-    def _decode19(self, op8: int) -> Opcode:
+    def _decode19(self, op8: int) -> OpcodeABC:
         # format 19: xxx0_0110
         msg: str
         op_ignored: int = op8 >> 5 & 0b111

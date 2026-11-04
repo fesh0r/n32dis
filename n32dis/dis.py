@@ -1,11 +1,12 @@
 """Disassembler base classes."""
 
 import re
+from abc import ABC
 from collections import defaultdict
 from operator import attrgetter
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import CfABC, DataDir, DisError, DisRefABC, MemTypeFlag, RefType
+from n32dis.base import CfABC, CpuABC, DisError, DisRefABC, MemTypeFlag, RefType
 from n32dis.classification import CfError, CfStore
 from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
@@ -17,8 +18,7 @@ from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from n32dis.base import ConstantABC, DisDataABC, InsideCf, MemorySpaceABC, SubCB
-    from n32dis.classifications import Opcode
+    from n32dis.base import ConstantABC, DisDataABC, InsideCf, MemorySpaceABC, OpcodeABC, SubCB
 
 
 class UndError(DisError):
@@ -49,7 +49,7 @@ class UndError(DisError):
         return f"opcode:0x{self.op8:02X},pc:0x{self.pc:X}"
 
 
-class Dis(DisRefABC):
+class Dis(DisRefABC, CpuABC, ABC):
     """Disassembler base class."""
 
     def __init__(self, dc: DisDataABC, *, mem: MemorySpaceABC) -> None:
@@ -134,7 +134,7 @@ class Dis(DisRefABC):
             if address not in self.traced_entry_points:
                 self.traced_entry_points.add(address)
                 try:
-                    o: Opcode = self.disassemble_single(address)
+                    o: OpcodeABC = self.disassemble_single(address)
                     self.add_cf(address, o)
                     new_entry_points: list[int | None] = o.next_pc(address, self)
                     next_pc: int | None = new_entry_points.pop(0)
@@ -437,19 +437,6 @@ class Dis(DisRefABC):
             return
         c.update_references(address, self)
 
-    @override
-    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
-        """Get the assembler directive for given data type and size.
-
-        :param data_type: data type
-        :type data_type: DataDir
-        :param width: data width in bytes
-        :type width: int, optional
-        :return: assembler directive
-        :rtype: str|None
-        """
-        raise NotImplementedError
-
     @property
     @override
     def repeat_data_threshold(self) -> int | None:
@@ -565,43 +552,6 @@ class Dis(DisRefABC):
                 # noinspection PyStringConversionWithoutDunderMethod
                 line = f"{line:60}; {d}"
         return line
-
-    @override
-    def emit_constant(self, name: str, value: str, *, directive: str = "") -> str:
-        """Emit constant.
-
-        :param name: constant name
-        :type name: str
-        :param value: constant value
-        :type value: str
-        :param directive: directive for constant
-        :type directive: str, optional
-        :return: constant string
-        :rtype: str
-        """
-        raise NotImplementedError
-
-    @override
-    def emit_label_constant(self, name: str, address: int) -> str:
-        """Emit constant.
-
-        :param name: constant name
-        :type name: str
-        :param address: constant value
-        :type address: int
-        :return: constant string
-        :rtype: str
-        """
-        raise NotImplementedError
-
-    def disassemble_single(self, pc: int) -> Opcode:
-        """Disassemble single instruction at given address.
-
-        :param pc: address to disassemble
-        :type pc: int
-        """
-        _ = pc
-        raise NotImplementedError
 
     @override
     def address_valid(self, address: int) -> bool:

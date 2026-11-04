@@ -3,7 +3,7 @@
 import enum
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import CfABC, DataDir, DisError, RefType
+from n32dis.base import CfABC, DataDir, DisError, OpcodeABC, RefType
 from n32dis.classification import CfError
 from n32dis.util import chunk_bytes, cn, emit, float_from_bytes
 
@@ -137,7 +137,7 @@ class Operand:
             d.add_reference(target, RefType.DATA, address)
 
 
-class Opcode(CfABC):
+class Opcode(OpcodeABC):
     """Base Opcode class."""
 
     def __init__(self, l: int, i: str, op: list[Operand]) -> None:
@@ -241,6 +241,7 @@ class Opcode(CfABC):
         for o in self.operands:
             o.update_references(address, d)
 
+    @override
     def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
         """Get list of possible next pc addresses.
 
