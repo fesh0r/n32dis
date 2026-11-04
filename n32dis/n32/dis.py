@@ -22,7 +22,8 @@ from n32dis.classifications import (
     StopOpcode,
     WordCf,
 )
-from n32dis.dis import Dis, UndError
+from n32dis.cpu import UndError
+from n32dis.dis import Dis
 from n32dis.memory import MemorySpaceSparse
 from n32dis.n32.base import (
     ALIGN_STR,
@@ -178,9 +179,9 @@ class N32Dis(Dis, N32DisRefABC):
         if mem is None:
             mem = dc.mem
         if mem is None:
-            mem = MemorySpaceSparse(ADDRESS_BITS)
-        if mem.address_bits > ADDRESS_BITS:
-            msg = f"Invalid address space: {mem.address_bits} > {ADDRESS_BITS} bits"
+            mem = MemorySpaceSparse(self.address_bits)
+        if mem.address_bits > self.address_bits:
+            msg = f"Invalid address space: {mem.address_bits} > {self.address_bits} bits"
             raise DisError(msg)
         super().__init__(dc, mem=mem)
         self.cfg_F: bool = True
@@ -195,6 +196,16 @@ class N32Dis(Dis, N32DisRefABC):
         """Dict of CASE target overrides."""
         self.svc: dict[int, str] = {}
         """Dict of SVC names."""
+
+    @property
+    @override
+    def address_bits(self) -> int:
+        """Get size of CPU address space in bits.
+
+        :return: address space bits
+        :rtype: int
+        """
+        return ADDRESS_BITS
 
     @override
     def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:

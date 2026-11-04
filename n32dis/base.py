@@ -961,6 +961,16 @@ class MemorySpaceABC(ABC):
 class CpuABC(ABC):
     """CPU abstract base class."""
 
+    @property
+    @abstractmethod
+    def address_bits(self) -> int:
+        """Get size of CPU address space in bits.
+
+        :return: address space bits
+        :rtype: int
+        """
+        ...
+
     @abstractmethod
     def disassemble_single(self, address: int) -> OpcodeABC:
         """Disassemble single instruction at given address.

@@ -11,6 +11,7 @@ from n32dis.classification import CfError, CfStore
 from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.constant import AddressOffsetConstant, Constant
+from n32dis.cpu import UndError
 from n32dis.label import Label
 from n32dis.memory import MemError
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
@@ -19,34 +20,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from n32dis.base import ConstantABC, DisDataABC, InsideCf, MemorySpaceABC, OpcodeABC, SubCB
-
-
-class UndError(DisError):
-    """Undefined instruction exception."""
-
-    def __init__(self, op8: int, pc: int, msg: str | None = None) -> None:
-        """Initialise UndError passing details of invalid opcode.
-
-        :param op8: initial 8 bits of opcode
-        :type op8: int
-        :param pc: address of opcode
-        :type pc: int
-        :param msg: exception description
-        :type msg: str
-        """
-        super().__init__()
-        self.op8: int = op8
-        """"Initial 8 bits of opcode."""
-        self.pc: int = pc
-        """Address of opcode."""
-        self.msg: str | None = msg
-        """Exception description."""
-
-    @override
-    def __str__(self) -> str:
-        if self.msg:
-            return f"opcode:0x{self.op8:02X},pc:0x{self.pc:X},{self.msg}"
-        return f"opcode:0x{self.op8:02X},pc:0x{self.pc:X}"
 
 
 class Dis(DisRefABC, CpuABC, ABC):
