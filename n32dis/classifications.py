@@ -499,7 +499,8 @@ class DataCf(CfABC):
         line: str
         out: list[str] = []
         cnt: int = self.length // self.width
-        if d.repeat_data_threshold is not None and cnt >= d.repeat_data_threshold:
+        t: int | None = d.repeat_data_threshold
+        if t is not None and cnt >= t:
             b = d.get_bytes(address, self.length)
             if directive := d.get_data_directive(DataDir.REPEATD, self.width):
                 v: bytes = b[: self.width]

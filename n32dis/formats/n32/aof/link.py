@@ -393,10 +393,10 @@ class AreaLenLink(BaseLink):
 
 
 class AreaEndLink(BaseLink):
-    """Class implementing :class:`AreaLastLink`."""
+    """Class implementing :class:`AreaEndLink`."""
 
     def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
-        """Initialise new :class:`AreaLastLink`.
+        """Initialise new :class:`AreaEndLink`.
 
         :param ext_no: link index
         :type ext_no: int

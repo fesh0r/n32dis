@@ -383,7 +383,7 @@ class CommonArea(Area):
     """Sort order of area in memory."""
 
     def __init__(self, area_tag: int, flags: AreaFlag, name: str, align: int, size: int) -> None:
-        """Initialise new :class:`ComonArea`.
+        """Initialise new :class:`CommonArea`.
 
         :param area_tag: tag for area
         :type area_tag: int
