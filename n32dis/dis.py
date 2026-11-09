@@ -1,6 +1,5 @@
 """Disassembler base classes."""
 
-import re
 from abc import ABC
 from collections import defaultdict
 from operator import attrgetter
@@ -12,7 +11,7 @@ from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.constant import AddressOffsetConstant, Constant
 from n32dis.cpu import UndError
-from n32dis.label import Label
+from n32dis.label import Label, LabelStore
 from n32dis.memory import MemError
 from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 
@@ -41,6 +40,8 @@ class Dis(DisRefABC, ABC):
         """CPU instance."""
         self._cf: CfStore = CfStore(mem=mem)
         """Classification store instance."""
+        self._label: LabelStore = LabelStore(mem=mem)
+        """Label store instance."""
         self.include_hexdump: bool = True
         """Include hexdump of data in output."""
         self.dump_cf: bool = True
@@ -51,16 +52,10 @@ class Dis(DisRefABC, ABC):
         """Minimum count to use repeat data directives"""
         self._traced: bool = False
         """If tracing been done yet."""
-        self.labels: dict[int, Label] = {}
-        """Dict of labels per address."""
-        self._label_address: dict[str, int] = {}
-        """Dict of label addresses keyed by name, used for exact duplicate check."""
         self.constants: dict[str, ConstantABC] = {}
         """Dict of constants in module, keyed by name."""
         self.offset_constants: dict[int, list[ConstantABC]] = defaultdict(list)
         """Dict of offset constants keyed by address."""
-        self._names: set[str] = set()
-        """Set of used names."""
         self.entry_points: list[int] = []
         """List of entry points."""
         self.traced_entry_points: set[int] = set()
@@ -87,7 +82,7 @@ class Dis(DisRefABC, ABC):
         self.classify_uninit()
         self.classify_remaining()
         self.add_interior_labels()
-        self.finalise_labels()
+        self._label.finalise_labels(self)
 
         out: str = self.emit()
         return out
@@ -165,9 +160,15 @@ class Dis(DisRefABC, ABC):
                         # next byte not accessible
                         break
                     cb = self.get_byte(ca)
-                    if self.has_label(ca):
+                    if self._label.has_label(ca):
                         break
-                if c == length - 1 and allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
+                if (
+                    c == length - 1
+                    and allow_cstring
+                    and cb == 0
+                    and self._cf_check(ca)
+                    and not self._label.has_label(ca)
+                ):
                     # include final 0 byte
                     c += 1
                 if c == length:
@@ -195,13 +196,13 @@ class Dis(DisRefABC, ABC):
                         # next byte not accessible
                         break
                     cb = self.get_byte(ca)
-                    if self.has_label(ca):
+                    if self._label.has_label(ca):
                         break
                 if c < 4:
                     # string too short
                     address += 1
                     continue
-                if allow_cstring and cb == 0 and self._cf_check(ca) and not self.has_label(ca):
+                if allow_cstring and cb == 0 and self._cf_check(ca) and not self._label.has_label(ca):
                     # cstring
                     address += make_cstring(self, address)
                 else:
@@ -223,7 +224,7 @@ class Dis(DisRefABC, ABC):
                 while self._cf_check(ca, is_init=False):
                     c += 1
                     ca = address + c
-                    if self.has_label(ca):
+                    if self._label.has_label(ca):
                         break
                 if c:
                     if not allow_multibyte or self.is_code(address):
@@ -253,7 +254,7 @@ class Dis(DisRefABC, ABC):
                 while self._cf_check(ca):
                     c += 1
                     ca = address + c
-                    if self.has_label(ca):
+                    if self._label.has_label(ca):
                         break
                 if c:
                     if not allow_multibyte or self.is_code(address):
@@ -288,19 +289,13 @@ class Dis(DisRefABC, ABC):
                     offset: int
                     for offset in range(1, c.length):
                         target: int = address + offset
-                        if self.has_label(target):
+                        if self._label.has_label(target):
                             self.make_offset_constant(base, target - base)
                             if isinstance(c, SkipCf):
                                 self.add_note(target, "Inner label inside SkipCf")
                             else:
                                 self.add_note(target, "Inner label")
                 address += c.length
-
-    def finalise_labels(self) -> None:
-        """Finalise all labels."""
-        label: Label
-        for label in self.labels.values():
-            label.finalise_label(self)
 
     def emit(self) -> str:
         """Emit disassembly for all bytes."""
@@ -312,17 +307,12 @@ class Dis(DisRefABC, ABC):
         if self.constants:
             out.append(";")
             out.extend(constant.emit(self) for constant in self.constants.values())
-        has_label_constants: bool = False
-        for address in sorted(self.labels):
-            label: Label = self.labels[address]
-            if label.is_referenced() and not self._mem.data_valid(address):
-                name: str
-                for name in label.get_all_labels():
-                    has_label_constants = True
-                    line = self.emit_label_constant(name, address)
-                    out.append(self.format_header(line, label))
-        if has_label_constants:
-            out.append(";")
+        label: Label
+        for label in self._label.get_label_constants():
+            address = label.get_address()
+            for name in label.get_all_labels():
+                line = self.emit_label_constant(name, address)
+                out.append(self.format_header(line, label))
         start_address: int
         end_address: int
         for start_address, end_address in self._mem.get_regions():
@@ -340,7 +330,7 @@ class Dis(DisRefABC, ABC):
                 else:
                     was_data = True
                 out.extend(self.dc.pre_lines(address, self))
-                out.extend(self.get_all_labels(address))
+                out.extend(self._label.get_all_labels(address))
                 out.extend(self.dc.mid_lines(address, self))
                 out.extend(c.emit(address, self))
                 out.extend(self.dc.post_lines(address, self))
@@ -803,14 +793,7 @@ class Dis(DisRefABC, ABC):
         :param name: name to add
         :type name: str
         """
-        msg: str
-        if name == "":
-            msg = "Empty name"
-            raise DisError(msg)
-        if name in self._names:
-            msg = f"Name already in use: {name!r}"
-            raise DisError(msg)
-        self._names.add(name)
+        self._label.add_name(name)
 
     @override
     def add_label(self, address: int, name: str, *, auto: bool = False) -> None:
@@ -823,25 +806,7 @@ class Dis(DisRefABC, ABC):
         :param auto: label is auto-generated
         :type auto: bool, optional
         """
-        msg: str
-        if not self.label_valid(address):
-            msg = f"Invalid label address: 0x{address:04X}"
-            raise IndexError(msg)
-        if name == "":
-            msg = "Empty name for label"
-            raise DisError(msg)
-        old_address: int | None = self._label_address.get(name)
-        if old_address is not None and old_address != address:
-            msg = f"Duplicate label name: {name!r}"
-            raise DisError(msg)
-        if re.fullmatch(r"^[jsl]_.+$", name) is not None:
-            msg = f"Generated name used for label: {name!r}"
-            raise DisError(msg)
-        if address not in self.labels:
-            self.add_name(name)
-            self.labels[address] = Label(address)
-        self._label_address[name] = address
-        self.labels[address].add_name(name, auto=auto)
+        self._label.add_label(address, name, auto=auto)
 
     @override
     def add_reference(self, address: int, ref_type: RefType, ref_address: int | None = None) -> None:
@@ -854,13 +819,7 @@ class Dis(DisRefABC, ABC):
         :param ref_address: source address
         :type ref_address: int, optional
         """
-        msg: str
-        if not self.label_valid(address):
-            msg = f"Invalid label address: 0x{address:04X}"
-            raise IndexError(msg)
-        if address not in self.labels:
-            self.labels[address] = Label(address)
-        self.labels[address].add_reference(ref_type, ref_address)
+        self._label.add_reference(address, ref_type, ref_address)
 
     @override
     def generate_label(self, address: int, ref_type: RefType) -> str:
@@ -884,9 +843,7 @@ class Dis(DisRefABC, ABC):
         :return: label exists
         :rtype: bool
         """
-        if not self.label_valid(address):
-            return False
-        return address in self.labels
+        return self._label.has_label(address)
 
     @override
     def get_label(self, address: int) -> str | None:
@@ -897,27 +854,7 @@ class Dis(DisRefABC, ABC):
         :return: first label at address
         :rtype: str|None
         """
-        if not self.label_valid(address):
-            return None
-        try:
-            return self.labels[address].get_label()
-        except KeyError:
-            return None
-
-    def get_all_labels(self, address: int) -> list[str]:
-        """Get all labels for address.
-
-        :param address: label address
-        :type address: int
-        :return: list of labels at address
-        :rtype: list[str]
-        """
-        if not self.label_valid(address):
-            return []
-        try:
-            return self.labels[address].get_all_labels()
-        except KeyError:
-            return []
+        return self._label.get_label(address)
 
     @override
     def make_constant(self, value: int, *, name: str | None = None) -> str:
@@ -934,7 +871,7 @@ class Dis(DisRefABC, ABC):
         label: str | None = constant.label
         assert label is not None
         if label not in self.constants:
-            self.add_name(label)
+            self._label.add_name(label)
             self.constants[label] = constant
         return label
 
@@ -968,5 +905,5 @@ class Dis(DisRefABC, ABC):
         """
         label: str | None = constant.label
         assert label is not None
-        self.add_name(label)
+        self._label.add_name(label)
         self.constants[label] = constant
