@@ -4,13 +4,13 @@ from typing import TYPE_CHECKING, override
 
 from n32dis.base import RefType
 from n32dis.constant import Constant
-from n32dis.formats.n32.aof.area import Import
-from n32dis.formats.n32.aof.util import full_sym
+from n32dis.n32.loader.aof.area import Import
+from n32dis.n32.loader.aof.util import full_sym
 from n32dis.util import cn, emit, offset_sign
 
 if TYPE_CHECKING:
     from n32dis.base import ConstantABC, DisRefABC
-    from n32dis.formats.n32.aof.area import Area
+    from n32dis.n32.loader.aof.area import Area
 
 
 class BaseSB:

@@ -6,8 +6,11 @@ from typing import TYPE_CHECKING, ClassVar, override
 
 from n32dis.base import MemTypeFlag, ProcessorType
 from n32dis.commands import make_reloc
-from n32dis.formats.n32.aof.area import Area, CodeArea, CommonArea
-from n32dis.formats.n32.aof.commands import (
+from n32dis.memory import MemorySpaceSparse
+from n32dis.n32.base import N32DisDataABC
+from n32dis.n32.cpu import ADDRESS_BITS
+from n32dis.n32.loader.aof.area import Area, CodeArea, CommonArea
+from n32dis.n32.loader.aof.commands import (
     AreaCmd,
     AreaFlag,
     BaseCmd,
@@ -28,7 +31,7 @@ from n32dis.formats.n32.aof.commands import (
     SymbolCmd,
     SymbolType,
 )
-from n32dis.formats.n32.aof.link import (
+from n32dis.n32.loader.aof.link import (
     AreaEndLink,
     AreaLenLink,
     AreaLink,
@@ -38,7 +41,7 @@ from n32dis.formats.n32.aof.link import (
     LocalCodeLink,
     SymbolLink,
 )
-from n32dis.formats.n32.aof.reloc import (
+from n32dis.n32.loader.aof.reloc import (
     AreaEndReloc,
     AreaLenReloc,
     AreaReloc,
@@ -48,20 +51,17 @@ from n32dis.formats.n32.aof.reloc import (
     LocalCodeReloc,
     SymbolReloc,
 )
-from n32dis.formats.n32.aof.sb import AbsoluteSB, AreaSB, SymbolSB
-from n32dis.formats.n32.aof.symbol import AbsoluteSymbol, CodeSymbol, DataSymbol
-from n32dis.formats.n32.aof.util import AOFError
-from n32dis.memory import MemorySpaceSparse
-from n32dis.n32.base import N32DisDataABC
-from n32dis.n32.cpu import ADDRESS_BITS
+from n32dis.n32.loader.aof.sb import AbsoluteSB, AreaSB, SymbolSB
+from n32dis.n32.loader.aof.symbol import AbsoluteSymbol, CodeSymbol, DataSymbol
+from n32dis.n32.loader.aof.util import AOFError
 from n32dis.util import emit, round_up
 
 if TYPE_CHECKING:
     from n32dis.base import ConstantABC, DisRefABC, MemorySpaceABC, RefType
     from n32dis.binstream import BinaryStream
-    from n32dis.formats.n32.aof.area import Import
-    from n32dis.formats.n32.aof.sb import BaseSB
-    from n32dis.formats.n32.aof.symbol import BaseSymbol
+    from n32dis.n32.loader.aof.area import Import
+    from n32dis.n32.loader.aof.sb import BaseSB
+    from n32dis.n32.loader.aof.symbol import BaseSymbol
 
 RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 """Reloc placeholder bytes."""

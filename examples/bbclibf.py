@@ -17,10 +17,10 @@ from n32dis.commands import (
     make_string,
     make_word,
 )
-from n32dis.data.n32 import acorn
-from n32dis.formats.n32.aof.aoffile import AOFFile
 from n32dis.n32.commands import make_indexdata, make_indextarget
+from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
+from n32dis.n32.loader.aoffile import AOFFile
 
 if TYPE_CHECKING:
     from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args

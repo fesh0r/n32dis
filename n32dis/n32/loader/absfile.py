@@ -1,4 +1,4 @@
-"""Absolute/plain binary file."""
+"""N32 absolute/plain binary file."""
 
 from typing import TYPE_CHECKING, override
 

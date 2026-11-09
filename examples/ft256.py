@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from n32dis.commands import make_entry, make_label, make_nonentry
-from n32dis.formats.bin64kfile import Bin64KFile
 from n32dis.m6502.dis import M6502Dis
+from n32dis.m6502.loader.bin64kfile import Bin64KFile
 
 if TYPE_CHECKING:
     from n32dis.commands import Cmd2Args

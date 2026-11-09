@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import IntEnum, IntFlag
 from typing import TYPE_CHECKING, ClassVar, override
 
-from n32dis.formats.n32.aof.util import AOFError, full_sym
+from n32dis.n32.loader.aof.util import AOFError, full_sym
 from n32dis.util import cn
 
 if TYPE_CHECKING:

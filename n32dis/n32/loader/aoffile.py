@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import override
 
 from n32dis.binstream import BinaryStream
-from n32dis.formats.n32.aof.module import Module
-from n32dis.formats.n32.aof.util import AOFError
+from n32dis.n32.loader.aof.module import Module
+from n32dis.n32.loader.aof.util import AOFError
 
 AOF_EXT: str = ".aof"
 """Standard extension for AOF files."""

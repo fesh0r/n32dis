@@ -1,4 +1,4 @@
-"""Plain binary file, with 16 bit address space."""
+"""M6502 plain binary file, with 16 bit address space."""
 
 from typing import TYPE_CHECKING, override
 
