@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, override
 from n32dis.base import DisDataABC, DisDataError, ProcessorType, RefType
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC, MemorySpaceABC
+    pass
 
 
 class Bin64KError(DisDataError):
@@ -27,25 +27,6 @@ class Bin64KFile(DisDataABC):
         :rtype: list[ProcessorType]
         """
         return [ProcessorType.M6502]
-
-    @property
-    @override
-    def mem(self) -> MemorySpaceABC | None:
-        """Get memory space for data, if used.
-
-        :return: memory space instance
-        :rtype: MemorySpaceABC|None
-        """
-        return None
-
-    @override
-    def update_references(self, d: DisRefABC) -> None:
-        """Update references.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        return
 
     @override
     def generate_label(self, address: int, ref_type: RefType) -> str:
@@ -71,64 +52,3 @@ class Bin64KFile(DisDataABC):
             case _:
                 msg = f"Unhandled RefType: {ref_type}"
                 raise DisDataError(msg)
-
-    @override
-    def header_lines(self, d: DisRefABC) -> list[str]:
-        """Get header lines.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of header lines
-        :rtype: list[str]
-        """
-        return []
-
-    @override
-    def footer_lines(self, d: DisRefABC) -> list[str]:
-        """Get footer lines.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return list of footer lines
-        :rtype: list[str]
-        """
-        return []
-
-    @override
-    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
-        """Get before label lines for given address.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of before label lines
-        :rtype: list[str]
-        """
-        return []
-
-    @override
-    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
-        """Get after label lines for given address.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of after label lines
-        :rtype: list[str]
-        """
-        return []
-
-    @override
-    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
-        """Get postfix lines for given address.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of postfix lines
-        :rtype: list[str]
-        """
-        return []

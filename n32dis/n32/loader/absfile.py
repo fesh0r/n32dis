@@ -147,19 +147,6 @@ class ABSFile(N32DisDataABC):
         return out
 
     @override
-    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
-        """Get before label lines for given address.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of before label lines
-        :rtype: list[str]
-        """
-        return []
-
-    @override
     def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get after label lines for given address.
 
@@ -177,76 +164,3 @@ class ABSFile(N32DisDataABC):
             line = emit("ENTRY")
             out.append(d.format_header(line))
         return out
-
-    @override
-    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
-        """Get postfix lines for given address.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of postfix lines
-        :rtype: list[str]
-        """
-        return []
-
-    @override
-    def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:
-        """Get address for given ext_no and offset.
-
-        :param ext_no: ext_no
-        :type ext_no: int
-        :param address: source address
-        :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
-        :param offset: ext_no offset
-        :type offset: int, optional
-        :return: address
-        :rtype: int|None
-        """
-        return None
-
-    @override
-    def get_ext_label(self, ext_no: int, address: int, d: DisRefABC) -> str | None:
-        """Get label for given ext_no.
-
-        :param ext_no: ext_no
-        :type ext_no: int
-        :param address: source address
-        :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
-        :return: label
-        :rtype: str|None
-        """
-        return None
-
-    @override
-    def get_sb_address(self, offset: int, address: int, d: DisRefABC) -> int | None:
-        """Get address for given SB offset.
-
-        :param offset: SB offset
-        :type offset: int
-        :param address: source address
-        :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
-        :return: address
-        :rtype: int|None
-        """
-        return None
-
-    @override
-    def get_sb_label(self, address: int, d: DisRefABC) -> str | None:
-        """Get label for SB.
-
-        :param address: source address
-        :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
-        :return: label
-        :rtype: str|None
-        """
-        return None

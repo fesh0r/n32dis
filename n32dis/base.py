@@ -627,23 +627,21 @@ class DisDataABC(ABC):
         ...
 
     @property
-    @abstractmethod
     def mem(self) -> MemorySpaceABC | None:
         """Get memory space for data.
 
         :return: memory space instance if used
         :rtype: MemorySpaceABC|None
         """
-        ...
+        return None
 
-    @abstractmethod
     def update_references(self, d: DisRefABC) -> None:
         """Update references.
 
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        ...
+        _ = d
 
     @abstractmethod
     def generate_label(self, address: int, ref_type: RefType) -> str:
@@ -658,7 +656,6 @@ class DisDataABC(ABC):
         """
         ...
 
-    @abstractmethod
     def header_lines(self, d: DisRefABC) -> list[str]:
         """Get header lines.
 
@@ -667,9 +664,9 @@ class DisDataABC(ABC):
         :return: list of header lines
         :rtype: list[str]
         """
-        ...
+        _ = d
+        return []
 
-    @abstractmethod
     def footer_lines(self, d: DisRefABC) -> list[str]:
         """Get footer lines.
 
@@ -678,9 +675,9 @@ class DisDataABC(ABC):
         :return list of footer lines
         :rtype: list[str]
         """
-        ...
+        _ = d
+        return []
 
-    @abstractmethod
     def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get before label lines for given address.
 
@@ -691,9 +688,10 @@ class DisDataABC(ABC):
         :return: list of before label lines
         :rtype: list[str]
         """
-        ...
+        _ = address
+        _ = d
+        return []
 
-    @abstractmethod
     def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get after label lines for given address.
 
@@ -704,9 +702,10 @@ class DisDataABC(ABC):
         :return: list of after label lines
         :rtype: list[str]
         """
-        ...
+        _ = address
+        _ = d
+        return []
 
-    @abstractmethod
     def post_lines(self, address: int, d: DisRefABC) -> list[str]:
         """Get postfix lines for given address.
 
@@ -717,7 +716,9 @@ class DisDataABC(ABC):
         :return: list of postfix lines
         :rtype: list[str]
         """
-        ...
+        _ = address
+        _ = d
+        return []
 
 
 class ConstantABC(ABC):

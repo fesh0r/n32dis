@@ -178,7 +178,6 @@ class N32DisRefABC(DisRefABC, ABC):
 class N32DisDataABC(DisDataABC, ABC):
     """N32DisDataABC abstract base class."""
 
-    @abstractmethod
     def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
@@ -193,9 +192,12 @@ class N32DisDataABC(DisDataABC, ABC):
         :return: address
         :rtype: int|None
         """
-        ...
+        _ = ext_no
+        _ = address
+        _ = d
+        _ = offset
+        return None
 
-    @abstractmethod
     def get_ext_label(self, ext_no: int, address: int, d: DisRefABC) -> str | None:
         """Get label for given ext_no.
 
@@ -208,9 +210,11 @@ class N32DisDataABC(DisDataABC, ABC):
         :return: label
         :rtype: str|None
         """
-        ...
+        _ = ext_no
+        _ = address
+        _ = d
+        return None
 
-    @abstractmethod
     def get_sb_address(self, offset: int, address: int, d: DisRefABC) -> int | None:
         """Get address for given SB offset.
 
@@ -223,9 +227,11 @@ class N32DisDataABC(DisDataABC, ABC):
         :return: address
         :rtype: int|None
         """
-        ...
+        _ = offset
+        _ = address
+        _ = d
+        return None
 
-    @abstractmethod
     def get_sb_label(self, address: int, d: DisRefABC) -> str | None:
         """Get label for SB.
 
@@ -236,4 +242,6 @@ class N32DisDataABC(DisDataABC, ABC):
         :return: label
         :rtype: str|None
         """
-        ...
+        _ = address
+        _ = d
+        return None
