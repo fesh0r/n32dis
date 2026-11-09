@@ -135,7 +135,7 @@ class Area:
         assert self._base is not None
         return offset + self._base
 
-    def generate_label(self, offset: int, ref_type: RefType) -> str:
+    def generate_label(self, offset: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
         :param offset: offset for label
@@ -143,7 +143,7 @@ class Area:
         :param ref_type: type of label
         :type ref_type: RefType
         :return: label name
-        :rtype: str
+        :rtype: str|None
         """
         msg: str
         match ref_type:
@@ -333,7 +333,7 @@ class CodeArea(Area):
         return out
 
     @override
-    def generate_label(self, offset: int, ref_type: RefType) -> str:
+    def generate_label(self, offset: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
         :param offset: offset for label
@@ -341,7 +341,7 @@ class CodeArea(Area):
         :param ref_type: type of label
         :type ref_type: RefType
         :return: label name
-        :rtype: str
+        :rtype: str|None
         """
         msg: str
         match ref_type:

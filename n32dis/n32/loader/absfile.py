@@ -92,29 +92,6 @@ class ABSFile(N32LoaderABC):
         d.add_entry(address)
 
     @override
-    def generate_label(self, address: int, ref_type: RefType) -> str:
-        """Generate name for label.
-
-        :param address: address for label
-        :type address: int
-        :param ref_type: type of label
-        :type ref_type: RefType
-        :return: label name
-        :rtype: str
-        """
-        msg: str
-        match ref_type:
-            case RefType.JSR:
-                return f"s_{address:04X}"
-            case RefType.JUMP:
-                return f"j_{address:04X}"
-            case RefType.DATA:
-                return f"l_{address:04X}"
-            case _:
-                msg = f"Unhandled RefType: {ref_type}"
-                raise LoaderError(msg)
-
-    @override
     def header_lines(self, d: DisRefABC) -> list[str]:
         """Get header lines.
 

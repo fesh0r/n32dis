@@ -831,7 +831,7 @@ class Dis(DisRefABC, ABC):
         self._label.add_reference(address, ref_type, ref_address)
 
     @override
-    def generate_label(self, address: int, ref_type: RefType) -> str:
+    def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
         :param address: address for label
@@ -839,11 +839,11 @@ class Dis(DisRefABC, ABC):
         :param ref_type: type of label
         :type ref_type: RefType
         :return: label name
-        :rtype: str
+        :rtype: str|None
         """
         if self._loader:
             return self._loader.generate_label(address, ref_type)
-        return f"l_{address:04X}"
+        return None
 
     @override
     def has_label(self, address: int) -> bool:

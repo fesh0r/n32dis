@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import DataDir, DisError, ProcessorType
+from n32dis.base import DataDir, DisError, ProcessorType, RefType
 from n32dis.classification import CfError
 from n32dis.classifications import (
     AddressCf,
@@ -167,6 +167,31 @@ class N32Dis(Dis, N32DisRefABC):
         if is_cstring:
             out.append(", 0")
         return "".join(out)
+
+    @override
+    def generate_label(self, address: int, ref_type: RefType) -> str | None:
+        """Generate name for label.
+
+        :param address: address for label
+        :type address: int
+        :param ref_type: type of label
+        :type ref_type: RefType
+        :return: label name
+        :rtype: str
+        """
+        label: str | None
+        if label := super().generate_label(address, ref_type):
+            return label
+        match ref_type:
+            case RefType.JSR:
+                return f"s_{address:04X}"
+            case RefType.JUMP:
+                return f"j_{address:04X}"
+            case RefType.DATA:
+                return f"l_{address:04X}"
+            case _:
+                msg = f"Unhandled RefType: {ref_type}"
+                raise DisError(msg)
 
     @override
     def emit_constant(self, name: str, value: str, *, directive: str = "EQU") -> str:

@@ -309,7 +309,7 @@ class Module(N32LoaderABC):
             _ = make_reloc(d, address, reloc)
 
     @override
-    def generate_label(self, address: int, ref_type: RefType) -> str:
+    def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
         :param address: address for label
@@ -317,7 +317,7 @@ class Module(N32LoaderABC):
         :param ref_type: type of label
         :type ref_type: RefType
         :return: label name
-        :rtype: str
+        :rtype: str|None
         """
         msg: str
         if not self.parsed:
@@ -328,7 +328,7 @@ class Module(N32LoaderABC):
         try:
             area, offset = self._area_address(address)
         except IndexError:
-            return f"l_{address:04X}"
+            return None
         else:
             return area.generate_label(offset, ref_type)
 

@@ -276,7 +276,11 @@ class Label:
         if not self.names and self.ref_types:
             ref_types: list[RefType] = self._sort_ref_types()
             if ref_types[0] != RefType.UNNAMED:
-                self.add_name(d.generate_label(self.address, ref_types[0]), auto=True)
+                name: str | None = d.generate_label(self.address, ref_types[0])
+                if name is None:
+                    msg = "Got empty label from generate_label"
+                    raise LabelError(msg)
+                self.add_name(name, auto=True)
         names: list[str] = self._sort_names()
         if names:
             self.label = names[0]

@@ -484,7 +484,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def generate_label(self, address: int, ref_type: RefType) -> str:
+    def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
         :param address: address for label
@@ -492,7 +492,7 @@ class DisRefABC(ABC):
         :param ref_type: type of label
         :type ref_type: RefType
         :return: label name
-        :rtype: str
+        :rtype: str|None
         """
         ...
 
@@ -643,8 +643,7 @@ class LoaderABC(ABC):
         """
         _ = d
 
-    @abstractmethod
-    def generate_label(self, address: int, ref_type: RefType) -> str:
+    def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
         :param address: address for label
@@ -652,9 +651,11 @@ class LoaderABC(ABC):
         :param ref_type: type of label
         :type ref_type: RefType
         :return: label name
-        :rtype: str
+        :rtype: str|None
         """
-        ...
+        _ = address
+        _ = ref_type
+        return None
 
     def header_lines(self, d: DisRefABC) -> list[str]:
         """Get header lines.
