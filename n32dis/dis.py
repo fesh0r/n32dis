@@ -24,15 +24,17 @@ if TYPE_CHECKING:
 class Dis(DisRefABC, ABC):
     """Disassembler base class."""
 
-    def __init__(self, loader: LoaderABC, *, mem: MemorySpaceABC, cpu: CpuABC) -> None:
+    def __init__(self, *, mem: MemorySpaceABC, cpu: CpuABC, loader: LoaderABC | None = None) -> None:
         """Initialise Dis.
 
-        :param loader: instance of LoaderABC
-        :type loader: LoaderABC
         :param mem: instance of MemorySpaceABC
         :type mem: MemorySpaceABC
+        :param cpu: instance of CpuABC
+        :type cpu: CpuABC
+        :param loader: instance of LoaderABC
+        :type loader: LoaderABC, optional
         """
-        self._loader: LoaderABC = loader
+        self._loader: LoaderABC | None = loader
         """Data provider instance."""
         self._mem: MemorySpaceABC = mem
         """Memory space instance."""
@@ -66,7 +68,8 @@ class Dis(DisRefABC, ABC):
         """Dict of notes per address."""
         self.allow_pstrings: bool = False
         """Allow pstrings."""
-        self._loader.update_references(d=self)
+        if self._loader:
+            self._loader.update_references(d=self)
 
     def dis(self) -> str:
         """Do full disassembly.
@@ -303,7 +306,8 @@ class Dis(DisRefABC, ABC):
         address: int
         line: str
         out: list[str] = []
-        out.extend(self._loader.header_lines(self))
+        if self._loader:
+            out.extend(self._loader.header_lines(self))
         if self.constants:
             out.append(";")
             out.extend(constant.emit(self) for constant in self.constants.values())
@@ -329,11 +333,14 @@ class Dis(DisRefABC, ABC):
                         was_data = False
                 else:
                     was_data = True
-                out.extend(self._loader.pre_lines(address, self))
+                if self._loader:
+                    out.extend(self._loader.pre_lines(address, self))
                 out.extend(self._label.get_all_labels(address))
-                out.extend(self._loader.mid_lines(address, self))
+                if self._loader:
+                    out.extend(self._loader.mid_lines(address, self))
                 out.extend(c.emit(address, self))
-                out.extend(self._loader.post_lines(address, self))
+                if self._loader:
+                    out.extend(self._loader.post_lines(address, self))
                 if address in self.offset_constants:
                     out.extend(
                         constant.emit(self)
@@ -346,17 +353,19 @@ class Dis(DisRefABC, ABC):
                     for a in range(address + 1, address + c.length):
                         if self.include_notes and a in self.notes:
                             out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
-                        if self._loader.pre_lines(a, self):
-                            msg = f"Got pre_lines for interior address: 0x{a:04X}"
-                            raise DisError(msg)
-                        if self._loader.mid_lines(a, self):
-                            msg = f"Got mid_lines for interior address: 0x{a:04X}"
-                            raise DisError(msg)
-                        if self._loader.post_lines(a, self):
-                            msg = f"Got post_lines for interior address: 0x{a:04X}"
-                            raise DisError(msg)
+                        if self._loader:
+                            if self._loader.pre_lines(a, self):
+                                msg = f"Got pre_lines for interior address: 0x{a:04X}"
+                                raise DisError(msg)
+                            if self._loader.mid_lines(a, self):
+                                msg = f"Got mid_lines for interior address: 0x{a:04X}"
+                                raise DisError(msg)
+                            if self._loader.post_lines(a, self):
+                                msg = f"Got post_lines for interior address: 0x{a:04X}"
+                                raise DisError(msg)
                 address += c.length
-        out.extend(self._loader.footer_lines(self))
+        if self._loader:
+            out.extend(self._loader.footer_lines(self))
         out.append("")
         result: str = "\n".join(out)
         return result
@@ -832,7 +841,9 @@ class Dis(DisRefABC, ABC):
         :return: label name
         :rtype: str
         """
-        return self._loader.generate_label(address, ref_type)
+        if self._loader:
+            return self._loader.generate_label(address, ref_type)
+        return f"l_{address:04X}"
 
     @override
     def has_label(self, address: int) -> bool:

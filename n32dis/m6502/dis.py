@@ -2,14 +2,14 @@
 
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import DataDir, DisError, ProcessorType
+from n32dis.base import DataDir, DisError, LoaderABC, ProcessorType
 from n32dis.dis import Dis
 from n32dis.m6502.cpu import ADDRESS_BITS, M6502Cpu, M6502Variant
 from n32dis.memory import MemorySpaceFull
 from n32dis.util import emit, is_printable
 
 if TYPE_CHECKING:
-    from n32dis.base import CpuABC, LoaderABC, MemorySpaceABC
+    from n32dis.base import CpuABC, MemorySpaceABC
 
 _ASM_DATA: dict[DataDir, dict[int, str]] = {
     DataDir.DATA: {
@@ -34,33 +34,36 @@ class M6502Dis(Dis):
 
     def __init__(
         self,
-        loader: LoaderABC,
         *,
         mem: MemorySpaceABC | None = None,
         cpu: CpuABC | None = None,
+        loader: LoaderABC | None = None,
         variant: M6502Variant = M6502Variant.NMOS,
     ) -> None:
         """Initialise M6502Dis.
 
-        :param loader: instance of LoaderABC
-        :type loader: LoaderABC
         :param mem: instance of MemorySpaceABC
         :type mem: MemorySpaceABC, optional
+        :param cpu: instance of CpuABC
+        :type cpu: CpuABC
+        :param loader: instance of LoaderABC
+        :type loader: LoaderABC
         :param variant: 6502 variant
         :type variant: M6502Variant, optional
         """
         msg: str
-        if ProcessorType.M6502 not in loader.processors:
-            msg = "M6502 not supported by loader"
-            raise DisError(msg)
-        if mem is None:
-            mem = loader.mem
+        if loader is not None:
+            if ProcessorType.M6502 not in loader.processors:
+                msg = "M6502 not supported by loader"
+                raise DisError(msg)
+            if mem is None:
+                mem = loader.mem
         if mem is None:
             mem = MemorySpaceFull(ADDRESS_BITS)
         if cpu is None:
             cpu = M6502Cpu(mem=mem, variant=variant)
         assert isinstance(cpu, M6502Cpu)
-        super().__init__(loader, mem=mem, cpu=cpu)
+        super().__init__(mem=mem, cpu=cpu, loader=loader)
         mem.add_label_region(address=0, count=mem.address_space)
 
     @override

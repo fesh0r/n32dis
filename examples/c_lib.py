@@ -75,7 +75,7 @@ def main() -> None:
         if mod.has_data():
             print(mod.name)
 
-            d: N32Dis = N32Dis(mod)
+            d: N32Dis = N32Dis(loader=mod)
             # d.include_notes = False
             # d.include_hexdump = False
             # d.dump_cf = False

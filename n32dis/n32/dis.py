@@ -58,39 +58,42 @@ class N32Dis(Dis, N32DisRefABC):
 
     def __init__(
         self,
-        loader: LoaderABC,
         *,
         mem: MemorySpaceABC | None = None,
         cpu: CpuABC | None = None,
+        loader: LoaderABC | None = None,
         cfg_f: bool = True,
         cfg_m: bool = False,
     ) -> None:
         """Initialise N32Dis.
 
-        :param loader: instance of LoaderABC
-        :type loader: LoaderABC
         :param mem: instance of MemorySpaceABC
         :type mem: MemorySpaceABC, optional
+        :param cpu: instance of CpuABC
+        :type cpu: CpuABC
+        :param loader: instance of LoaderABC
+        :type loader: LoaderABC, optional
         :param cfg_f: FPU configuration flag
         :type cfg_f: bool, optional
         :param cfg_m: MMU configuration flag
         :type cfg_m: bool, optional
         """
         msg: str
-        if not isinstance(loader, N32LoaderABC):
-            msg = "Invalid data class"
-            raise DisError(msg)
-        if ProcessorType.N32 not in loader.processors:
-            msg = "N32 not supported by data class"
-            raise DisError(msg)
-        if mem is None:
-            mem = loader.mem
+        if loader is not None:
+            if not isinstance(loader, N32LoaderABC):
+                msg = "Invalid data class"
+                raise DisError(msg)
+            if ProcessorType.N32 not in loader.processors:
+                msg = "N32 not supported by data class"
+                raise DisError(msg)
+            if mem is None:
+                mem = loader.mem
         if mem is None:
             mem = MemorySpaceSparse(ADDRESS_BITS)
         if cpu is None:
             cpu = N32Cpu(mem=mem, cfg_f=cfg_f, cfg_m=cfg_m)
         assert isinstance(cpu, N32Cpu)
-        super().__init__(loader, mem=mem, cpu=cpu)
+        super().__init__(mem=mem, cpu=cpu, loader=loader)
         self.allow_pstrings: bool = True
         """Allow pstrings."""
         self.index_data: dict[int, IndexData] = {}
@@ -306,6 +309,8 @@ class N32Dis(Dis, N32DisRefABC):
         :return: address
         :rtype: int|None
         """
+        if not self._loader:
+            return None
         assert isinstance(self._loader, N32LoaderABC)
         return self._loader.get_ext_address(ext_no, address, self, offset)
 
@@ -320,6 +325,8 @@ class N32Dis(Dis, N32DisRefABC):
         :return: label
         :rtype: str|None
         """
+        if not self._loader:
+            return None
         assert isinstance(self._loader, N32LoaderABC)
         return self._loader.get_ext_label(ext_no, address, self)
 
@@ -334,6 +341,8 @@ class N32Dis(Dis, N32DisRefABC):
         :return: address
         :rtype: int|None
         """
+        if not self._loader:
+            return None
         assert isinstance(self._loader, N32LoaderABC)
         return self._loader.get_sb_address(offset, address, self)
 
@@ -346,6 +355,8 @@ class N32Dis(Dis, N32DisRefABC):
         :return: label
         :rtype: str|None
         """
+        if not self._loader:
+            return None
         assert isinstance(self._loader, N32LoaderABC)
         return self._loader.get_sb_label(address, self)
 

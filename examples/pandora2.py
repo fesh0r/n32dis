@@ -166,9 +166,7 @@ def main() -> None:
     out_file: Path = out_dir / (in_file.replace(".", "_") + ".asm")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    m: ABSFile = ABSFile(base, entry, file_path=root_dir / in_file)
-
-    d: N32Dis = N32Dis(m)
+    d: N32Dis = N32Dis(loader=ABSFile(base, entry, file_path=root_dir / in_file))
     # d.include_notes = False
     d.dump_cf = False
     # d.include_hexdump = False

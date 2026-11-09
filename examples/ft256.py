@@ -36,7 +36,7 @@ def main() -> None:
     out_file: Path = out_dir / (in_file.replace(".", "_") + ".asm")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    d: M6502Dis = M6502Dis(Bin64KFile())
+    d: M6502Dis = M6502Dis(loader=Bin64KFile())
     # d.include_notes = False
     # d.dump_cf = False
     # d.include_hexdump = False
