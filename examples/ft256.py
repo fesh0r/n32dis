@@ -5,7 +5,6 @@ from typing import TYPE_CHECKING
 
 from n32dis.commands import make_entry, make_label, make_nonentry
 from n32dis.m6502.dis import M6502Dis
-from n32dis.m6502.loader.bin64kfile import Bin64KFile
 
 if TYPE_CHECKING:
     from n32dis.commands import Cmd2Args
@@ -36,7 +35,7 @@ def main() -> None:
     out_file: Path = out_dir / (in_file.replace(".", "_") + ".asm")
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    d: M6502Dis = M6502Dis(loader=Bin64KFile())
+    d: M6502Dis = M6502Dis()
     # d.include_notes = False
     # d.dump_cf = False
     # d.include_hexdump = False
