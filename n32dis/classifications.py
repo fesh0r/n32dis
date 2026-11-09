@@ -537,7 +537,7 @@ class ByteCf(DataCf):
         :param l: length of data in bytes
         :type l: int
         """
-        super().__init__(l, 1)
+        super().__init__(l, w=1)
 
     @override
     def __repr__(self) -> str:
@@ -553,7 +553,7 @@ class WordCf(DataCf):
         :param l: length of data in bytes
         :type l: int
         """
-        super().__init__(l, 2)
+        super().__init__(l, w=2)
 
     @override
     def __repr__(self) -> str:
@@ -569,7 +569,7 @@ class DWordCf(DataCf):
         :param l: length of data in bytes
         :type l: int
         """
-        super().__init__(l, 4)
+        super().__init__(l, w=4)
 
     @override
     def __repr__(self) -> str:
@@ -617,7 +617,7 @@ class FloatCf(BaseFloatCf):
         :param l: length of data in bytes
         :type l: int
         """
-        super().__init__(l, 4)
+        super().__init__(l, w=4)
 
     @override
     def __repr__(self) -> str:
@@ -633,7 +633,7 @@ class DoubleCf(BaseFloatCf):
         :param l: length of data in bytes
         :type l: int
         """
-        super().__init__(l, 8)
+        super().__init__(l, w=8)
 
     @override
     def __repr__(self) -> str:
@@ -782,7 +782,7 @@ class ByteUninitCf(UninitCf):
         :param l: length of uninited data in bytes
         :type l: int
         """
-        super().__init__(l, 1)
+        super().__init__(l, w=1)
 
     @override
     def __repr__(self) -> str:
@@ -798,7 +798,7 @@ class WordUninitCf(UninitCf):
         :param l: length of uninited data in bytes
         :type l: int
         """
-        super().__init__(l, 2)
+        super().__init__(l, w=2)
 
     @override
     def __repr__(self) -> str:
@@ -814,7 +814,7 @@ class DWordUninitCf(UninitCf):
         :param l: length of uninited data in bytes
         :type l: int
         """
-        super().__init__(l, 4)
+        super().__init__(l, w=4)
 
     @override
     def __repr__(self) -> str:
@@ -1066,7 +1066,7 @@ class DWordRelocCf(RelocCf):
         :param r: Reloc instance
         :type r: RelocABC
         """
-        super().__init__(4, r)
+        super().__init__(w=4, r=r)
 
     @override
     def __repr__(self) -> str:

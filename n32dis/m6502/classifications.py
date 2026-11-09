@@ -14,7 +14,7 @@ class AccOperand(Operand):
 
     def __init__(self) -> None:
         """Initialise AccOperand."""
-        super().__init__(0)
+        super().__init__(v=0)
 
     @override
     def __repr__(self) -> str:

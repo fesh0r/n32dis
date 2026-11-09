@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, override
 
 from n32dis.base import CfABC, DataDir, DisError, RefType
 from n32dis.classification import CfError
-from n32dis.classifications import DataCf, JsrOpcode, JumpOpcode, Opcode, Operand, OperandType, StopOpcode
+from n32dis.classifications import ByteCf, DataCf, JsrOpcode, JumpOpcode, Opcode, Operand, OperandType, StopOpcode
 from n32dis.commands import make_byte, make_double, make_dword, make_float, make_word
 from n32dis.n32.base import GENPR_STR, INDEXSCALE_STR, MMUREG_STR, PROCREG_STR, REG_SIZE, N32DisRefABC
 from n32dis.util import chunk_bytes, cn, emit, int_to_float, offset_sign, offset_sign_pc, to_unsigned32
@@ -725,7 +725,7 @@ class TOSGenOperand(GenOperand):
         :param t: operand data type
         :type t: OperandType, optional
         """
-        super().__init__(s, 0, t=t)
+        super().__init__(s, v=0, t=t)
 
     @override
     def __repr__(self) -> str:
@@ -789,7 +789,7 @@ class SBGenOperand(MemGenOperand):
         :param t: operand data type
         :type t: OperandType, optional
         """
-        super().__init__(s, 2, o, t=t)
+        super().__init__(s, v=2, o=o, t=t)
 
     @override
     def __repr__(self) -> str:
@@ -848,7 +848,7 @@ class PCGenOperand(MemGenOperand):
         :param t: operand data type
         :type t: OperandType, optional
         """
-        super().__init__(s, 3, o, t=t)
+        super().__init__(s, v=3, o=o, t=t)
 
     @override
     def __repr__(self) -> str:
@@ -1024,16 +1024,6 @@ class IndexGenOperand(GenOperand):
 class CxpOpcode(JsrOpcode):
     """CXP jump Opcode class."""
 
-    @property
-    @override
-    def end_of_block(self) -> bool:
-        """Is this opcode the end of a block.
-
-        :return: end of block
-        :rtype: bool
-        """
-        return self._next_pc is None
-
     @override
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
@@ -1075,8 +1065,20 @@ class RxpOpcode(StopOpcode):
     """RXP return Opcode class."""
 
 
-class SvcOpcode(StopOpcode):
+class SvcOpcode(JumpOpcode):
     """SVC Opcode class."""
+
+    def __init__(self, l: int, i: str, op: list[Operand]) -> None:
+        """Initialise SvcOpcode.
+
+        :param l: length of instruction in bytes
+        :type l: int
+        :param i: instruction
+        :type i: str
+        :param op: operands
+        :type op: list[Operand]
+        """
+        super().__init__(l, i, op, t=None)
 
     @property
     @override
@@ -1193,27 +1195,18 @@ class CheckOpcode(Opcode):
                 d.add_note(address, str(exc))
 
 
-class SvcNumCf(CfABC):
+class SvcNumCf(ByteCf):
     """SvcNum Cf class."""
 
     def __init__(self) -> None:
         """Initialise SvcNumCf."""
+        super().__init__(l=1)
         self.svc: int | None = None
         """SVC number."""
         self.svc_label: str | None = None
         """SVC name."""
         self._next_pc: int | None = None
         """Next PC."""
-
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        return 1
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -1227,12 +1220,16 @@ class SvcNumCf(CfABC):
         :rtype: list[str]
         """
         out: list[str] = []
+        directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
+        if directive is None:
+            msg = "Invalid data directive"
+            raise DisError(msg)
         b: bytes = d.get_bytes(address, self.length)
         assert self.svc is not None
         svc: str = str(self.svc)
         if self.svc_label:
             svc = self.svc_label
-        line: str = emit("DCB", svc)
+        line: str = emit(directive, svc)
         out.extend(d.format_line(address, line, b, cf=self))
         return out
 
