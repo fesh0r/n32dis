@@ -2,9 +2,9 @@
 
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import DisDataError, ProcessorType, RefType
+from n32dis.base import LoaderError, ProcessorType, RefType
 from n32dis.memory import MemorySpaceSparse
-from n32dis.n32.base import N32DisDataABC
+from n32dis.n32.base import N32LoaderABC
 from n32dis.n32.cpu import ADDRESS_BITS
 from n32dis.util import emit
 
@@ -14,11 +14,11 @@ if TYPE_CHECKING:
     from n32dis.base import DisRefABC, MemorySpaceABC
 
 
-class ABSError(DisDataError):
+class ABSError(LoaderError):
     """Exception for abs file format errors."""
 
 
-class ABSFile(N32DisDataABC):
+class ABSFile(N32LoaderABC):
     """Absolute/plain binary file class."""
 
     def __init__(
@@ -112,7 +112,7 @@ class ABSFile(N32DisDataABC):
                 return f"l_{address:04X}"
             case _:
                 msg = f"Unhandled RefType: {ref_type}"
-                raise DisDataError(msg)
+                raise LoaderError(msg)
 
     @override
     def header_lines(self, d: DisRefABC) -> list[str]:

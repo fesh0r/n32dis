@@ -18,21 +18,21 @@ from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from n32dis.base import ConstantABC, CpuABC, DisDataABC, InsideCf, MemorySpaceABC, OpcodeABC, SubCB
+    from n32dis.base import ConstantABC, CpuABC, InsideCf, LoaderABC, MemorySpaceABC, OpcodeABC, SubCB
 
 
 class Dis(DisRefABC, ABC):
     """Disassembler base class."""
 
-    def __init__(self, dc: DisDataABC, *, mem: MemorySpaceABC, cpu: CpuABC) -> None:
-        """Initialise Dis, providing memory dump.
+    def __init__(self, loader: LoaderABC, *, mem: MemorySpaceABC, cpu: CpuABC) -> None:
+        """Initialise Dis.
 
-        :param dc: instance of DisDataABC providing data
-        :type dc: DisDataABC
+        :param loader: instance of LoaderABC
+        :type loader: LoaderABC
         :param mem: instance of MemorySpaceABC
         :type mem: MemorySpaceABC
         """
-        self.dc: DisDataABC = dc
+        self._loader: LoaderABC = loader
         """Data provider instance."""
         self._mem: MemorySpaceABC = mem
         """Memory space instance."""
@@ -66,7 +66,7 @@ class Dis(DisRefABC, ABC):
         """Dict of notes per address."""
         self.allow_pstrings: bool = False
         """Allow pstrings."""
-        self.dc.update_references(d=self)
+        self._loader.update_references(d=self)
 
     def dis(self) -> str:
         """Do full disassembly.
@@ -303,7 +303,7 @@ class Dis(DisRefABC, ABC):
         address: int
         line: str
         out: list[str] = []
-        out.extend(self.dc.header_lines(self))
+        out.extend(self._loader.header_lines(self))
         if self.constants:
             out.append(";")
             out.extend(constant.emit(self) for constant in self.constants.values())
@@ -329,11 +329,11 @@ class Dis(DisRefABC, ABC):
                         was_data = False
                 else:
                     was_data = True
-                out.extend(self.dc.pre_lines(address, self))
+                out.extend(self._loader.pre_lines(address, self))
                 out.extend(self._label.get_all_labels(address))
-                out.extend(self.dc.mid_lines(address, self))
+                out.extend(self._loader.mid_lines(address, self))
                 out.extend(c.emit(address, self))
-                out.extend(self.dc.post_lines(address, self))
+                out.extend(self._loader.post_lines(address, self))
                 if address in self.offset_constants:
                     out.extend(
                         constant.emit(self)
@@ -346,17 +346,17 @@ class Dis(DisRefABC, ABC):
                     for a in range(address + 1, address + c.length):
                         if self.include_notes and a in self.notes:
                             out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
-                        if self.dc.pre_lines(a, self):
+                        if self._loader.pre_lines(a, self):
                             msg = f"Got pre_lines for interior address: 0x{a:04X}"
                             raise DisError(msg)
-                        if self.dc.mid_lines(a, self):
+                        if self._loader.mid_lines(a, self):
                             msg = f"Got mid_lines for interior address: 0x{a:04X}"
                             raise DisError(msg)
-                        if self.dc.post_lines(a, self):
+                        if self._loader.post_lines(a, self):
                             msg = f"Got post_lines for interior address: 0x{a:04X}"
                             raise DisError(msg)
                 address += c.length
-        out.extend(self.dc.footer_lines(self))
+        out.extend(self._loader.footer_lines(self))
         out.append("")
         result: str = "\n".join(out)
         return result
@@ -832,7 +832,7 @@ class Dis(DisRefABC, ABC):
         :return: label name
         :rtype: str
         """
-        return self.dc.generate_label(address, ref_type)
+        return self._loader.generate_label(address, ref_type)
 
     @override
     def has_label(self, address: int) -> bool:

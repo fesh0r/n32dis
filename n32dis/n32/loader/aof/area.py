@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import DisDataError, RefType
+from n32dis.base import LoaderError, RefType
 from n32dis.constant import Constant
 from n32dis.n32.base import ALIGN_STR
 from n32dis.n32.loader.aof.commands import AreaFlag
@@ -151,7 +151,7 @@ class Area:
                 return f"l_{self.label}{offset_label(offset, include_zero=True)}"
             case _:
                 msg = f"Unhandled RefType: {ref_type}"
-                raise DisDataError(msg)
+                raise LoaderError(msg)
 
     def update_references(self, d: DisRefABC) -> None:
         """Update references for area.
@@ -353,7 +353,7 @@ class CodeArea(Area):
                 return f"l_{self.label}{offset_label(offset, include_zero=True)}"
             case _:
                 msg = f"Unhandled RefType: {ref_type}"
-                raise DisDataError(msg)
+                raise LoaderError(msg)
 
     @override
     def update_references(self, d: DisRefABC) -> None:

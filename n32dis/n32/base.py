@@ -3,7 +3,7 @@
 from abc import ABC, abstractmethod
 from typing import NamedTuple
 
-from n32dis.base import DisDataABC, DisRefABC
+from n32dis.base import DisRefABC, LoaderABC
 
 ALIGN_STR: dict[int, str] = {
     1: "BYTE",
@@ -175,8 +175,8 @@ class N32DisRefABC(DisRefABC, ABC):
         ...
 
 
-class N32DisDataABC(DisDataABC, ABC):
-    """N32DisDataABC abstract base class."""
+class N32LoaderABC(LoaderABC, ABC):
+    """N32LoaderABC abstract base class."""
 
     def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.

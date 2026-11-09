@@ -1,18 +1,15 @@
 """M6502 plain binary file, with 16 bit address space."""
 
-from typing import TYPE_CHECKING, override
+from typing import override
 
-from n32dis.base import DisDataABC, DisDataError, ProcessorType, RefType
-
-if TYPE_CHECKING:
-    pass
+from n32dis.base import LoaderABC, LoaderError, ProcessorType, RefType
 
 
-class Bin64KError(DisDataError):
+class Bin64KError(LoaderError):
     """Exception for bin file format errors."""
 
 
-class Bin64KFile(DisDataABC):
+class Bin64KFile(LoaderABC):
     """Plain binary file class, with 16 bit address space."""
 
     def __init__(self) -> None:
@@ -51,4 +48,4 @@ class Bin64KFile(DisDataABC):
                 return f"l_{address:04X}"
             case _:
                 msg = f"Unhandled RefType: {ref_type}"
-                raise DisDataError(msg)
+                raise LoaderError(msg)

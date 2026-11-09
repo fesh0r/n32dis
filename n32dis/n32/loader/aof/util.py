@@ -1,9 +1,9 @@
 """AOF utils."""
 
-from n32dis.base import DisDataError
+from n32dis.base import LoaderError
 
 
-class AOFError(DisDataError):
+class AOFError(LoaderError):
     """Exception for aof file format errors."""
 
 

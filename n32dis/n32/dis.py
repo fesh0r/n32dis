@@ -17,17 +17,12 @@ from n32dis.classifications import (
 )
 from n32dis.dis import Dis
 from n32dis.memory import MemorySpaceSparse
-from n32dis.n32.base import (
-    ALIGN_STR,
-    IndexData,
-    N32DisDataABC,
-    N32DisRefABC,
-)
+from n32dis.n32.base import ALIGN_STR, IndexData, N32DisRefABC, N32LoaderABC
 from n32dis.n32.cpu import ADDRESS_BITS, N32Cpu
 from n32dis.util import emit, is_printable
 
 if TYPE_CHECKING:
-    from n32dis.base import CfABC, CpuABC, DisDataABC, MemorySpaceABC
+    from n32dis.base import CfABC, CpuABC, LoaderABC, MemorySpaceABC
 
 _ASM_DATA: dict[DataDir, dict[int, str]] = {
     DataDir.DATA: {
@@ -63,17 +58,17 @@ class N32Dis(Dis, N32DisRefABC):
 
     def __init__(
         self,
-        dc: DisDataABC,
+        loader: LoaderABC,
         *,
         mem: MemorySpaceABC | None = None,
         cpu: CpuABC | None = None,
         cfg_f: bool = True,
         cfg_m: bool = False,
     ) -> None:
-        """Initialise N32Dis, providing memory dump.
+        """Initialise N32Dis.
 
-        :param dc: instance of DisDataABC providing data
-        :type dc: DisDataABC
+        :param loader: instance of LoaderABC
+        :type loader: LoaderABC
         :param mem: instance of MemorySpaceABC
         :type mem: MemorySpaceABC, optional
         :param cfg_f: FPU configuration flag
@@ -82,20 +77,20 @@ class N32Dis(Dis, N32DisRefABC):
         :type cfg_m: bool, optional
         """
         msg: str
-        if not isinstance(dc, N32DisDataABC):
+        if not isinstance(loader, N32LoaderABC):
             msg = "Invalid data class"
             raise DisError(msg)
-        if ProcessorType.N32 not in dc.processors:
+        if ProcessorType.N32 not in loader.processors:
             msg = "N32 not supported by data class"
             raise DisError(msg)
         if mem is None:
-            mem = dc.mem
+            mem = loader.mem
         if mem is None:
             mem = MemorySpaceSparse(ADDRESS_BITS)
         if cpu is None:
             cpu = N32Cpu(mem=mem, cfg_f=cfg_f, cfg_m=cfg_m)
         assert isinstance(cpu, N32Cpu)
-        super().__init__(dc, mem=mem, cpu=cpu)
+        super().__init__(loader, mem=mem, cpu=cpu)
         self.allow_pstrings: bool = True
         """Allow pstrings."""
         self.index_data: dict[int, IndexData] = {}
@@ -311,8 +306,8 @@ class N32Dis(Dis, N32DisRefABC):
         :return: address
         :rtype: int|None
         """
-        assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_ext_address(ext_no, address, self, offset)
+        assert isinstance(self._loader, N32LoaderABC)
+        return self._loader.get_ext_address(ext_no, address, self, offset)
 
     @override
     def get_ext_label(self, ext_no: int, address: int) -> str | None:
@@ -325,8 +320,8 @@ class N32Dis(Dis, N32DisRefABC):
         :return: label
         :rtype: str|None
         """
-        assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_ext_label(ext_no, address, self)
+        assert isinstance(self._loader, N32LoaderABC)
+        return self._loader.get_ext_label(ext_no, address, self)
 
     @override
     def get_sb_address(self, offset: int, address: int) -> int | None:
@@ -339,8 +334,8 @@ class N32Dis(Dis, N32DisRefABC):
         :return: address
         :rtype: int|None
         """
-        assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_sb_address(offset, address, self)
+        assert isinstance(self._loader, N32LoaderABC)
+        return self._loader.get_sb_address(offset, address, self)
 
     @override
     def get_sb_label(self, address: int) -> str | None:
@@ -351,8 +346,8 @@ class N32Dis(Dis, N32DisRefABC):
         :return: label
         :rtype: str|None
         """
-        assert isinstance(self.dc, N32DisDataABC)
-        return self.dc.get_sb_label(address, self)
+        assert isinstance(self._loader, N32LoaderABC)
+        return self._loader.get_sb_label(address, self)
 
     @override
     def add_svc(self, svc: int, name: str) -> None:

@@ -14,8 +14,8 @@ class DisError(Exception):
     """General exception."""
 
 
-class DisDataError(Exception):
-    """DisData error exception."""
+class LoaderError(Exception):
+    """Loader error exception."""
 
 
 class InsideCf(Sentinel):
@@ -613,8 +613,8 @@ class MemTypeFlag(enum.IntFlag, boundary=enum.STRICT):
     ALIGN = enum.auto()
 
 
-class DisDataABC(ABC):
-    """DisData abstract base class."""
+class LoaderABC(ABC):
+    """Loader abstract base class."""
 
     @property
     @abstractmethod

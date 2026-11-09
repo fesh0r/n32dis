@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, ClassVar, override
 from n32dis.base import MemTypeFlag, ProcessorType
 from n32dis.commands import make_reloc
 from n32dis.memory import MemorySpaceSparse
-from n32dis.n32.base import N32DisDataABC
+from n32dis.n32.base import N32LoaderABC
 from n32dis.n32.cpu import ADDRESS_BITS
 from n32dis.n32.loader.aof.area import Area, CodeArea, CommonArea
 from n32dis.n32.loader.aof.commands import (
@@ -69,7 +69,7 @@ RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 _MODULE_BASE: int = 0x1000
 
 
-class Module(N32DisDataABC):
+class Module(N32LoaderABC):
     """Class implementing single :class:`Module` of aof file."""
 
     # build mapping of command byte to class
