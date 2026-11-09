@@ -15,8 +15,9 @@ from n32dis.commands import (
     make_string,
     make_word,
 )
-from n32dis.n32.classifications import CaseDataCf, make_case_data
+from n32dis.n32.classifications import CaseDataCf
 from n32dis.n32.commands import make_indexdata
+from n32dis.n32.cpu import make_case_data
 from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
 from n32dis.n32.loader.absfile import ABSFile

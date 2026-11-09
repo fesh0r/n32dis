@@ -12,37 +12,6 @@ ALIGN_STR: dict[int, str] = {
     8: "QUAD",
 }
 
-INDEXSCALE_STR: list[str] = ["B", "W", "D", "Q"]
-REG_SIZE: dict[str, int] = {
-    "B": 1,
-    "W": 2,
-    "D": 4,
-    "Q": 8,
-    "F": 4,
-    "L": 8,
-}
-PROCREG_STR: dict[int, str] = {
-    0: "UPSR",
-    8: "FP",
-    9: "SP",
-    10: "SB",
-    13: "PSR",
-    14: "INTBASE",
-    15: "MOD",
-}
-GENPR_STR: list[str] = ["FP", "SP", "SB", "PC"]
-MMUREG_STR: dict[int, str] = {
-    0: "BPO0",
-    1: "BPR1",
-    4: "PF0",
-    5: "PF1",
-    8: "SC",
-    10: "MSR",
-    12: "PTB0",
-    13: "PTB1",
-    15: "EIA",
-}
-
 
 class IndexData(NamedTuple):
     """namedtuple of Gen index data details."""
