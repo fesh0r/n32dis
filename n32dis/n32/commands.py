@@ -9,7 +9,7 @@ from n32dis.commands import make_dword, make_string
 from n32dis.n32.base import N32DisRefABC
 
 if TYPE_CHECKING:
-    from n32dis.base import CfABC, DisRefABC, InsideCf
+    from n32dis.base import CfType, DisRefABC
     from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
 
 
@@ -32,7 +32,7 @@ def make_fstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
             (address,) = address
     assert isinstance(d, N32DisRefABC)
     msg: str
-    cfa: CfABC | InsideCf | None = d.get_cf(address)
+    cfa: CfType = d.get_cf(address)
     if not isinstance(cfa, DWordRelocCf):
         msg = f"Missing address Reloc in fstring: 0x{address:04X}"
         raise CfError(msg)

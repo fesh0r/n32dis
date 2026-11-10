@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from n32dis.base import CfABC, DisError, InsideCf
 
 if TYPE_CHECKING:
-    from n32dis.base import MemorySpaceABC
+    from n32dis.base import CfType, MemorySpaceABC
 
 INSIDE_CF: InsideCf = InsideCf("INSIDE_CF")
 """Sentinel value for flagging we are inside a Cf."""
@@ -22,7 +22,7 @@ class CfStore:
         """Initialise CfStore."""
         self._mem: MemorySpaceABC = mem
         """Memory space instance."""
-        self._cf: dict[int, CfABC | InsideCf] = {}
+        self._cf: dict[int, CfType] = {}
         """Dict of classifications."""
 
     def add_cf(self, address: int, c: CfABC) -> None:
@@ -36,7 +36,7 @@ class CfStore:
         msg: str
         self._mem.check_data_valid(address)
         if self.has_cf(address, c.length):
-            old_c: CfABC | InsideCf | None = self._cf.get(address)
+            old_c: CfType = self._cf.get(address)
             if isinstance(old_c, CfABC):
                 if c == old_c:
                     # duplicate classification, ignore
@@ -56,7 +56,7 @@ class CfStore:
         """
         msg: str
         self._mem.check_data_valid(address)
-        old_c: CfABC | InsideCf | None = self._cf.get(address)
+        old_c: CfType = self._cf.get(address)
         if not isinstance(old_c, CfABC):
             msg = f"Not classified: 0x{address:04X}"
             raise CfError(msg)
@@ -65,13 +65,13 @@ class CfStore:
         for i in range(address, end_address):
             del self._cf[i]
 
-    def get_cf(self, address: int) -> CfABC | InsideCf | None:
+    def get_cf(self, address: int) -> CfType:
         """Get classification of given address.
 
         :param address: address of classification
         :type address: int
         :return: classification
-        :rtype: CfABC|InsideCf|None
+        :rtype: CfType
         """
         self._mem.check_data_valid(address)
         return self._cf.get(address)
@@ -102,7 +102,7 @@ class CfStore:
         c_list: list[str] = []
         i: int
         for i in range(count):
-            old_c: CfABC | InsideCf | None = self._cf.get(address + i)
+            old_c: CfType = self._cf.get(address + i)
             if old_c is None:
                 c_list.append("")
             elif old_c is INSIDE_CF:

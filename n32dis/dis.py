@@ -18,7 +18,7 @@ from n32dis.util import chunk_bytes, cn, hexdump, is_printable
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from n32dis.base import ConstantABC, CpuABC, InsideCf, LoaderABC, MemorySpaceABC, OpcodeABC, SubCB
+    from n32dis.base import CfType, ConstantABC, CpuABC, LoaderABC, MemorySpaceABC, OpcodeABC, SubCB
 
 
 class Dis(DisRefABC, ABC):
@@ -281,7 +281,7 @@ class Dis(DisRefABC, ABC):
         for start_address, end_address in self._mem.get_regions():
             address: int = start_address
             while address < end_address:
-                c: CfABC | InsideCf | None = self._cf.get_cf(address)
+                c: CfType = self._cf.get_cf(address)
                 if not isinstance(c, CfABC):
                     address += 1
                     continue
@@ -323,7 +323,7 @@ class Dis(DisRefABC, ABC):
             address = start_address
             was_data: bool = False
             while address < end_address:
-                c: CfABC | InsideCf | None = self._cf.get_cf(address)
+                c: CfType = self._cf.get_cf(address)
                 if not isinstance(c, CfABC):
                     msg = f"Unclassified address: 0x{address:04X}"
                     raise DisError(msg)
@@ -400,7 +400,7 @@ class Dis(DisRefABC, ABC):
         :param address: address
         :type address: int
         """
-        c: CfABC | InsideCf | None = self._cf.get_cf(address)
+        c: CfType = self._cf.get_cf(address)
         if not isinstance(c, CfABC):
             return
         c.update_references(address, self)
@@ -672,7 +672,7 @@ class Dis(DisRefABC, ABC):
         """
         msg: str
         if self._cf.has_cf(address, c.length):
-            old_c: CfABC | InsideCf | None = self._cf.get_cf(address)
+            old_c: CfType = self._cf.get_cf(address)
             if isinstance(old_c, CfABC):
                 if c == old_c:
                     # duplicate classification, ignore
@@ -686,13 +686,13 @@ class Dis(DisRefABC, ABC):
         c.update_references(address, self)
 
     @override
-    def get_cf(self, address: int) -> CfABC | InsideCf | None:
+    def get_cf(self, address: int) -> CfType:
         """Get classification of given address.
 
         :param address: address of classification
         :type address: int
         :return: classification
-        :rtype: CfABC|InsideCf|None
+        :rtype: CfType
         """
         return self._cf.get_cf(address)
 

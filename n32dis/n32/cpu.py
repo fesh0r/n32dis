@@ -31,7 +31,7 @@ from n32dis.util import (
 )
 
 if TYPE_CHECKING:
-    from n32dis.base import CfABC, DisRefABC, InsideCf, MemorySpaceABC, OpcodeABC
+    from n32dis.base import CfType, DisRefABC, MemorySpaceABC, OpcodeABC
 
 ADDRESS_BITS: int = 24
 """Size of address space in bits."""
@@ -2169,7 +2169,7 @@ class SvcOpcode(JumpOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        cf: CfABC | InsideCf | None = d.get_cf(address + self.length)
+        cf: CfType = d.get_cf(address + self.length)
         assert isinstance(cf, SvcNumCf)
         return cf.next_pc(address, d)
 
@@ -2222,7 +2222,7 @@ class CaseOpcode(JumpOpcode):
             if isinstance(o, IndexGenOperand):
                 target: int | None = o.target_indirect(address, d)
                 if target is not None:
-                    cf: CfABC | InsideCf | None = d.get_cf(target)
+                    cf: CfType = d.get_cf(target)
                     if isinstance(cf, CaseDataCf):
                         return cf.next_pc(address, d)
         return super().next_pc(address, d)

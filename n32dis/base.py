@@ -9,6 +9,8 @@ from n32dis.util import Sentinel, cn
 if TYPE_CHECKING:
     from pathlib import Path
 
+    type CfType = CfABC | InsideCf | None
+
 
 class DisError(Exception):
     """General exception."""
@@ -396,13 +398,13 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def get_cf(self, address: int) -> CfABC | InsideCf | None:
+    def get_cf(self, address: int) -> CfType:
         """Get classification of given address.
 
         :param address: address of classification
         :type address: int
         :return: classification
-        :rtype: CfABC|InsideCf|None
+        :rtype: CfType
         """
         ...
 
