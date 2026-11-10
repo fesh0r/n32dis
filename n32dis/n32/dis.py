@@ -286,13 +286,18 @@ class N32Dis(Dis, N32DisRefABC):
                 # split Uninit Double, this happens with F77 COMPLEX
                 self._cf.remove_cf(address)
                 self._cf.add_cf(address, c)
-                self._cf.add_cf(address + c.length, c)
+                c.update_references(address, self)
+                address2: int = address + c.length
+                c2: CfABC = FloatUninitCf(l=4)
+                self._cf.add_cf(address2, c2)
+                c2.update_references(address2, self)
                 msg = f"Split UNINIT Double: 0x{address:04X}"
                 raise CfError(msg)
             if isinstance(old_c, DWordUninitCf) and old_c.length == 4:
                 # promote Uninit DWord to Float, this happens with F77 COMPLEX
                 self._cf.remove_cf(address)
                 self._cf.add_cf(address, c)
+                c.update_references(address, self)
                 msg = f"Promote UNINIT DWord to Float: 0x{address:04X}"
                 raise CfError(msg)
         elif isinstance(c, (ByteCf, WordCf, DWordCf)) and isinstance(old_c, OffsetDataCf):
@@ -309,6 +314,7 @@ class N32Dis(Dis, N32DisRefABC):
                     # extend array if extra bytes not in use
                     self._cf.remove_cf(address)
                     self._cf.add_cf(address, c)
+                    c.update_references(address, self)
                     msg = f"Extend array: 0x{address:04X} {old_c} {c}"
                     raise CfError(msg)
         elif isinstance(c, DWordUninitCf) and c.length == 4:
