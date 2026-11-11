@@ -230,14 +230,13 @@ class N32Cpu(CpuBase):
     def _gen(self, gen: list[GenMode]) -> list[GenOperandBase]:
         msg: str
         assert 0 < len(gen) <= 2
-        op: list[GenOperandBase] = [GenOperandBase(m.size, m.gen) for m in gen]
+        op_list: list[GenOperandBase] = []
         indexed: dict[int, GenIndex] = {}
-        disp1: int
-        disp2: int
         i: int
         m: GenMode
         for i, m in enumerate(gen):
             if m.gen >= 28:
+                assert 28 <= m.gen <= 31
                 index8: int = self.fetch_byte()
                 indexed[i] = GenIndex(index8 & 0b111, INDEXSCALE_STR[m.gen & 0b11])
                 if index8 >> 3 in {19, 20, 28, 29, 30, 31}:
@@ -246,22 +245,25 @@ class N32Cpu(CpuBase):
                 gen[i] = GenMode(index8 >> 3, m.size)
         for i, m in enumerate(gen):
             assert 0 <= m.gen <= 27
+            op: GenOperandBase | None = None
+            disp1: int
+            disp2: int
             if 0 <= m.gen <= 7:
                 if m.size in {"F", "L"}:
-                    op[i] = RegFGenOperand(m.size, m.gen & 0b111)
+                    op = RegFGenOperand(m.size, m.gen & 0b111)
                 else:
-                    op[i] = RegGenOperand(m.size, m.gen & 0b111)
+                    op = RegGenOperand(m.size, m.gen & 0b111)
             elif 8 <= m.gen <= 15:
                 disp1 = self._disp()
-                op[i] = RegRelGenOperand(m.size, m.gen & 0b111, disp1)
+                op = RegRelGenOperand(m.size, m.gen & 0b111, disp1)
             elif 16 <= m.gen <= 17:
                 disp1 = self._disp()
                 disp2 = self._disp()
-                op[i] = MemRelGenOperand(m.size, m.gen & 0b11, disp1, disp2)
+                op = MemRelGenOperand(m.size, m.gen & 0b11, disp1, disp2)
             elif m.gen == 18:
                 disp1 = self._disp()
                 disp2 = self._disp()
-                op[i] = SBRelGenOperand(m.size, disp1, disp2)
+                op = SBRelGenOperand(m.size, disp1, disp2)
             elif m.gen == 19:
                 msg = f"Reserved mode: {m.gen}"
                 raise GenError(i, self.pc, msg)
@@ -270,31 +272,34 @@ class N32Cpu(CpuBase):
                 vi: int
                 if m.size in {"F", "L"}:
                     vi = int.from_bytes(b)
-                    op[i] = ImmFGenOperand(m.size, vi)
+                    op = ImmFGenOperand(m.size, vi)
                 else:
                     vi = int.from_bytes(b, signed=True)
-                    op[i] = ImmGenOperand(m.size, vi)
+                    op = ImmGenOperand(m.size, vi)
             elif m.gen == 21:
                 disp1 = self._disp()
-                op[i] = AbsGenOperand(m.size, disp1)
+                op = AbsGenOperand(m.size, disp1)
             elif m.gen == 22:
                 disp1 = self._disp()
                 disp2 = self._disp()
-                op[i] = ExtGenOperand(m.size, disp1, disp2)
+                op = ExtGenOperand(m.size, disp1, disp2)
             elif m.gen == 23:
-                op[i] = TOSGenOperand(m.size)
+                op = TOSGenOperand(m.size)
             elif 24 <= m.gen <= 25:
                 disp1 = self._disp()
-                op[i] = MemGenOperand(m.size, m.gen & 0b11, disp1)
+                op = MemGenOperand(m.size, m.gen & 0b11, disp1)
             elif m.gen == 26:
                 disp1 = self._disp()
-                op[i] = SBGenOperand(m.size, disp1)
+                op = SBGenOperand(m.size, disp1)
             elif m.gen == 27:
                 disp1 = self._disp()
-                op[i] = PCGenOperand(m.size, disp1)
+                op = PCGenOperand(m.size, disp1)
             if i in indexed:
-                op[i] = IndexGenOperand(m.size, indexed[i].reg, indexed[i].scale, op[i])
-        return op
+                assert op is not None
+                op = IndexGenOperand(m.size, indexed[i].reg, indexed[i].scale, op)
+            assert op is not None
+            op_list.append(op)
+        return op_list
 
     def _decode0(self, op8: int) -> OpcodeABC:
         # format 0: cccc_1010
