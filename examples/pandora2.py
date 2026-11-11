@@ -201,10 +201,11 @@ def main() -> None:
         make_indexdata(d, i)
 
     nmi_table: int = 0xF004F1
-    _ = make_case_data(d, "B", nmi_table, 0xF0057C, 6)
+    nmi_base: int = 0xF0057C
+    _ = make_case_data(d, "B", nmi_table, nmi_base, 6)
     cf = d.get_cf(nmi_table)
     assert isinstance(cf, CaseDataCf)
-    for i in cf.next_pc(nmi_table, d):
+    for i in cf.next_pc(nmi_base, d):
         if i is not None:
             make_entry(d, i)
 
