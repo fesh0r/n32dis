@@ -24,6 +24,37 @@ class SvcNumCf(ByteCf):
         self._next_pc: int | None = None
         """Next PC."""
 
+    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        _ = address
+        _ = d
+        return [self._next_pc]
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(address, d)
+        assert isinstance(d, N32DisRefABC)
+        svc: int = d.get_byte(address)
+        label: str = d.make_constant(svc, name=d.get_svc(svc))
+        self.svc = svc
+        self.svc_label = label
+        self._next_pc = d.sub_callback(label, address + self.length)
+
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
@@ -48,37 +79,6 @@ class SvcNumCf(ByteCf):
         line: str = emit(directive, svc)
         out.extend(d.format_line(address, line, b, cf=self))
         return out
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        super().update_references(address, d)
-        assert isinstance(d, N32DisRefABC)
-        svc: int = d.get_byte(address)
-        label: str = d.make_constant(svc, name=d.get_svc(svc))
-        self.svc = svc
-        self.svc_label = label
-        self._next_pc = d.sub_callback(label, address + self.length)
-
-    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        _ = address
-        _ = d
-        return [self._next_pc]
 
 
 class CaseDataCf(DataCf):
@@ -116,6 +116,40 @@ class CaseDataCf(DataCf):
     def __hash__(self) -> int:
         return hash((type(self), self.width, self.length))
 
+    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param address: instruction address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        _ = address
+        _ = d
+        out: list[int | None] = [None]
+        out.extend(self.targets)
+        return out
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+        assert self.case_address is not None
+        b: bytes
+        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+            val: int = int.from_bytes(b, byteorder="little", signed=True)
+            target: int = val + self.case_address
+            self.targets.append(target)
+
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
@@ -145,38 +179,4 @@ class CaseDataCf(DataCf):
                 out.extend(d.format_line(address + i * self.width, line, b, cf=self))
             else:
                 out.extend(d.format_line(address + i * self.width, line, b))
-        return out
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        _ = address
-        _ = d
-        assert self.case_address is not None
-        b: bytes
-        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
-            val: int = int.from_bytes(b, byteorder="little", signed=True)
-            target: int = val + self.case_address
-            self.targets.append(target)
-
-    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
-        """Get list of possible next pc addresses.
-
-        :param address: instruction address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of next pc addresses
-        :rtype: list[int|None]
-        """
-        _ = address
-        _ = d
-        out: list[int | None] = [None]
-        out.extend(self.targets)
         return out

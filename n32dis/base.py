@@ -32,15 +32,6 @@ class CfABC(ABC):
         return f"{cn(self)}(l={self.length})"
 
     @property
-    def is_code(self) -> bool:
-        """Is this classification code.
-
-        :return: is this code
-        :rtype: bool
-        """
-        return False
-
-    @property
     @abstractmethod
     def length(self) -> int:
         """Get length of classification.
@@ -49,6 +40,26 @@ class CfABC(ABC):
         :rtype: int
         """
         ...
+
+    @property
+    def is_code(self) -> bool:
+        """Is this classification code.
+
+        :return: is this code
+        :rtype: bool
+        """
+        return False
+
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
 
     @abstractmethod
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -62,17 +73,6 @@ class CfABC(ABC):
         :rtype: list[str]
         """
         ...
-
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        _ = address
-        _ = d
 
 
 class OpcodeABC(CfABC, ABC):
@@ -122,6 +122,17 @@ class RelocABC(ABC):
         """
         ...
 
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for reloc.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+
     @abstractmethod
     def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string for reloc.
@@ -134,17 +145,6 @@ class RelocABC(ABC):
         :rtype: str
         """
         ...
-
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for reloc.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        _ = address
-        _ = d
 
 
 class RefType(enum.Enum):
@@ -170,83 +170,6 @@ class DataDir(enum.Enum):
 
 class DisRefABC(ABC):
     """Disassembler reference interface class."""
-
-    @abstractmethod
-    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
-        """Get the assembler directive for given data type and size.
-
-        :param data_type: data type
-        :type data_type: DataDir
-        :param width: data width in bytes
-        :type width: int, optional
-        :return: assembler directive
-        :rtype: str|None
-        """
-        ...
-
-    @property
-    @abstractmethod
-    def repeat_data_threshold(self) -> int | None:
-        """Get the threshold value at which to use repeat data directives.
-
-        :return: threshold value
-        :rtype: int|None
-        """
-        ...
-
-    @abstractmethod
-    def get_align_string(self, width: int) -> str:
-        """Convert alignment to string.
-
-        :param width: alignment width
-        :type width: int
-        :return: alignment string
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
-        """Format string for assembler.
-
-        :param b: string
-        :type b: bytes
-        :param is_pstring: is this a pstring
-        :type is_pstring: bool, optional
-        return: formatted string
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def format_line(self, address: int, line: str, b: bytes, cf: CfABC | None = None) -> list[str]:
-        """Format output line including hexdump if required.
-
-        :param address: address
-        :type address: int
-        :param line: output
-        :type line: str
-        :param b: line bytes
-        :type b: bytes
-        :param cf: classification for line
-        :type cf: CfABC, optional
-        :return: list of lines
-        :rtype: list[str]
-        """
-        ...
-
-    @abstractmethod
-    def format_header(self, line: str, d: object | None = None) -> str:
-        """Format output heading line.
-
-        :param line: output
-        :type line: str
-        :param d: object for line
-        :type d: object, optional
-        :return: line
-        :rtype: str
-        """
-        ...
 
     @abstractmethod
     def add_note(self, address: int, note: str) -> None:
@@ -550,6 +473,83 @@ class DisRefABC(ABC):
 
         :param constant: constant instance to add
         :type constant: ConstantABC
+        """
+        ...
+
+    @property
+    @abstractmethod
+    def repeat_data_threshold(self) -> int | None:
+        """Get the threshold value at which to use repeat data directives.
+
+        :return: threshold value
+        :rtype: int|None
+        """
+        ...
+
+    @abstractmethod
+    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
+        """Get the assembler directive for given data type and size.
+
+        :param data_type: data type
+        :type data_type: DataDir
+        :param width: data width in bytes
+        :type width: int, optional
+        :return: assembler directive
+        :rtype: str|None
+        """
+        ...
+
+    @abstractmethod
+    def get_align_string(self, width: int) -> str:
+        """Convert alignment to string.
+
+        :param width: alignment width
+        :type width: int
+        :return: alignment string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
+        """Format string for assembler.
+
+        :param b: string
+        :type b: bytes
+        :param is_pstring: is this a pstring
+        :type is_pstring: bool, optional
+        return: formatted string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def format_line(self, address: int, line: str, b: bytes, cf: CfABC | None = None) -> list[str]:
+        """Format output line including hexdump if required.
+
+        :param address: address
+        :type address: int
+        :param line: output
+        :type line: str
+        :param b: line bytes
+        :type b: bytes
+        :param cf: classification for line
+        :type cf: CfABC, optional
+        :return: list of lines
+        :rtype: list[str]
+        """
+        ...
+
+    @abstractmethod
+    def format_header(self, line: str, d: object | None = None) -> str:
+        """Format output heading line.
+
+        :param line: output
+        :type line: str
+        :param d: object for line
+        :type d: object, optional
+        :return: line
+        :rtype: str
         """
         ...
 

@@ -300,76 +300,6 @@ class Dis(DisRefABC, ABC):
                                 self.add_note(target, "Inner label")
                 address += c.length
 
-    def emit(self) -> str:
-        """Emit disassembly for all bytes."""
-        msg: str
-        address: int
-        line: str
-        out: list[str] = []
-        if self._loader:
-            out.extend(self._loader.header_lines(self))
-        if self.constants:
-            out.append(";")
-            out.extend(constant.emit(self) for constant in self.constants.values())
-        label: Label
-        for label in self._label.get_label_constants():
-            address = label.get_address()
-            for name in label.get_all_labels():
-                line = self.emit_label_constant(name, address)
-                out.append(self.format_header(line, label))
-        start_address: int
-        end_address: int
-        for start_address, end_address in self._mem.get_regions():
-            address = start_address
-            was_data: bool = False
-            while address < end_address:
-                c: CfType = self._cf.get_cf(address)
-                if not isinstance(c, CfABC):
-                    msg = f"Unclassified address: 0x{address:04X}"
-                    raise DisError(msg)
-                if c.is_code:
-                    if was_data:
-                        out.append("")
-                        was_data = False
-                else:
-                    was_data = True
-                if self._loader:
-                    out.extend(self._loader.pre_lines(address, self))
-                out.extend(self._label.get_all_labels(address))
-                if self._loader:
-                    out.extend(self._loader.mid_lines(address, self))
-                out.extend(c.emit(address, self))
-                if self._loader:
-                    out.extend(self._loader.post_lines(address, self))
-                if address in self.offset_constants:
-                    out.extend(
-                        constant.emit(self)
-                        for constant in sorted(self.offset_constants[address], key=attrgetter("value"))
-                    )
-                if self.include_notes and address in self.notes:
-                    out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
-                if c.length > 1:
-                    a: int
-                    for a in range(address + 1, address + c.length):
-                        if self.include_notes and a in self.notes:
-                            out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
-                        if self._loader:
-                            if self._loader.pre_lines(a, self):
-                                msg = f"Got pre_lines for interior address: 0x{a:04X}"
-                                raise DisError(msg)
-                            if self._loader.mid_lines(a, self):
-                                msg = f"Got mid_lines for interior address: 0x{a:04X}"
-                                raise DisError(msg)
-                            if self._loader.post_lines(a, self):
-                                msg = f"Got post_lines for interior address: 0x{a:04X}"
-                                raise DisError(msg)
-                address += c.length
-        if self._loader:
-            out.extend(self._loader.footer_lines(self))
-        out.append("")
-        result: str = "\n".join(out)
-        return result
-
     @override
     def add_note(self, address: int, note: str) -> None:
         """Add note to address.
@@ -404,122 +334,6 @@ class Dis(DisRefABC, ABC):
         if not isinstance(c, CfABC):
             return
         c.update_references(address, self)
-
-    @property
-    @override
-    def repeat_data_threshold(self) -> int | None:
-        """Get the threshold value at which to use repeat data directives.
-
-        :return: threshold value
-        :rtype: int|None
-        """
-        return self._repeat_data_threshold
-
-    @repeat_data_threshold.setter
-    def repeat_data_threshold(self, value: int | None) -> None:
-        """Set the threshold value at which to use repeat data directives.
-
-        :param value: threshold value
-        :type value: int|None
-        """
-        self._repeat_data_threshold = value
-
-    @override
-    def get_align_string(self, width: int) -> str:
-        """Convert alignment to string.
-
-        :param width: alignment width
-        :type width: int
-        :return: alignment string
-        :rtype: str
-        """
-        return str(width)
-
-    @override
-    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
-        """Format string for assembler.
-
-        :param b: string
-        :type b: bytes
-        :param is_pstring: is this a pstring
-        :type is_pstring: bool, optional
-        return: formatted string
-        :rtype: str
-        """
-        quote: str = "'"
-        out: list[str] = []
-        in_string: bool = False
-        cur_string: str = quote
-        i: int
-        c: int
-        for i, c in enumerate(b):
-            if (is_pstring and i == 0) or not is_printable(c):
-                if in_string:
-                    in_string = False
-                    cur_string += quote
-                    out.append(cur_string)
-                out.append(str(c))
-            else:
-                if not in_string:
-                    in_string = True
-                    cur_string = quote
-                if chr(c) == quote:
-                    cur_string += quote + quote
-                else:
-                    cur_string += chr(c)
-        if in_string:
-            cur_string += quote
-            out.append(cur_string)
-        return ", ".join(out)
-
-    @override
-    def format_line(self, address: int, line: str, b: bytes, cf: CfABC | None = None) -> list[str]:
-        """Format output line including hexdump if required.
-
-        :param address: address
-        :type address: int
-        :param line: output
-        :type line: str
-        :param b: line bytes
-        :type b: bytes
-        :param cf: classification for line
-        :type cf: CfABC, optional
-        :return: list of lines
-        :rtype: list[str]
-        """
-        out: list[str] = []
-        if self.include_hexdump:
-            bc: list[bytes] = chunk_bytes(b, 8)
-            line = hexdump(address, bc[0]) + " " + line.lstrip()
-            if cf is not None and self.dump_cf:
-                line = f"{line:80}; {cf}"
-            out.append(line)
-            out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
-        else:
-            if cf is not None and self.dump_cf:
-                line = f"{line:60}; {cf}"
-            out.append(line)
-        return out
-
-    @override
-    def format_header(self, line: str, d: object | None = None) -> str:
-        """Format output heading line.
-
-        :param line: output
-        :type line: str
-        :param d: object for line
-        :type d: object, optional
-        :return: line
-        :rtype: str
-        """
-        if d is not None and self.dump_cf:
-            if self.include_hexdump:
-                # noinspection PyStringConversionWithoutDunderMethod
-                line = f"{line:80}; {d}"
-            else:
-                # noinspection PyStringConversionWithoutDunderMethod
-                line = f"{line:60}; {d}"
-        return line
 
     @override
     def address_valid(self, address: int) -> bool:
@@ -918,3 +732,189 @@ class Dis(DisRefABC, ABC):
         assert label is not None
         self._label.add_name(label)
         self.constants[label] = constant
+
+    @property
+    @override
+    def repeat_data_threshold(self) -> int | None:
+        """Get the threshold value at which to use repeat data directives.
+
+        :return: threshold value
+        :rtype: int|None
+        """
+        return self._repeat_data_threshold
+
+    @repeat_data_threshold.setter
+    def repeat_data_threshold(self, value: int | None) -> None:
+        """Set the threshold value at which to use repeat data directives.
+
+        :param value: threshold value
+        :type value: int|None
+        """
+        self._repeat_data_threshold = value
+
+    def emit(self) -> str:
+        """Emit disassembly for all bytes."""
+        msg: str
+        address: int
+        line: str
+        out: list[str] = []
+        if self._loader:
+            out.extend(self._loader.header_lines(self))
+        if self.constants:
+            out.append(";")
+            out.extend(constant.emit(self) for constant in self.constants.values())
+        label: Label
+        for label in self._label.get_label_constants():
+            address = label.get_address()
+            for name in label.get_all_labels():
+                line = self.emit_label_constant(name, address)
+                out.append(self.format_header(line, label))
+        start_address: int
+        end_address: int
+        for start_address, end_address in self._mem.get_regions():
+            address = start_address
+            was_data: bool = False
+            while address < end_address:
+                c: CfType = self._cf.get_cf(address)
+                if not isinstance(c, CfABC):
+                    msg = f"Unclassified address: 0x{address:04X}"
+                    raise DisError(msg)
+                if c.is_code:
+                    if was_data:
+                        out.append("")
+                        was_data = False
+                else:
+                    was_data = True
+                if self._loader:
+                    out.extend(self._loader.pre_lines(address, self))
+                out.extend(self._label.get_all_labels(address))
+                if self._loader:
+                    out.extend(self._loader.mid_lines(address, self))
+                out.extend(c.emit(address, self))
+                if self._loader:
+                    out.extend(self._loader.post_lines(address, self))
+                if address in self.offset_constants:
+                    out.extend(
+                        constant.emit(self)
+                        for constant in sorted(self.offset_constants[address], key=attrgetter("value"))
+                    )
+                if self.include_notes and address in self.notes:
+                    out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
+                if c.length > 1:
+                    a: int
+                    for a in range(address + 1, address + c.length):
+                        if self.include_notes and a in self.notes:
+                            out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
+                        if self._loader:
+                            if self._loader.pre_lines(a, self):
+                                msg = f"Got pre_lines for interior address: 0x{a:04X}"
+                                raise DisError(msg)
+                            if self._loader.mid_lines(a, self):
+                                msg = f"Got mid_lines for interior address: 0x{a:04X}"
+                                raise DisError(msg)
+                            if self._loader.post_lines(a, self):
+                                msg = f"Got post_lines for interior address: 0x{a:04X}"
+                                raise DisError(msg)
+                address += c.length
+        if self._loader:
+            out.extend(self._loader.footer_lines(self))
+        out.append("")
+        result: str = "\n".join(out)
+        return result
+
+    @override
+    def get_align_string(self, width: int) -> str:
+        """Convert alignment to string.
+
+        :param width: alignment width
+        :type width: int
+        :return: alignment string
+        :rtype: str
+        """
+        return str(width)
+
+    @override
+    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
+        """Format string for assembler.
+
+        :param b: string
+        :type b: bytes
+        :param is_pstring: is this a pstring
+        :type is_pstring: bool, optional
+        return: formatted string
+        :rtype: str
+        """
+        quote: str = "'"
+        out: list[str] = []
+        in_string: bool = False
+        cur_string: str = quote
+        i: int
+        c: int
+        for i, c in enumerate(b):
+            if (is_pstring and i == 0) or not is_printable(c):
+                if in_string:
+                    in_string = False
+                    cur_string += quote
+                    out.append(cur_string)
+                out.append(str(c))
+            else:
+                if not in_string:
+                    in_string = True
+                    cur_string = quote
+                if chr(c) == quote:
+                    cur_string += quote + quote
+                else:
+                    cur_string += chr(c)
+        if in_string:
+            cur_string += quote
+            out.append(cur_string)
+        return ", ".join(out)
+
+    @override
+    def format_line(self, address: int, line: str, b: bytes, cf: CfABC | None = None) -> list[str]:
+        """Format output line including hexdump if required.
+
+        :param address: address
+        :type address: int
+        :param line: output
+        :type line: str
+        :param b: line bytes
+        :type b: bytes
+        :param cf: classification for line
+        :type cf: CfABC, optional
+        :return: list of lines
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        if self.include_hexdump:
+            bc: list[bytes] = chunk_bytes(b, 8)
+            line = hexdump(address, bc[0]) + " " + line.lstrip()
+            if cf is not None and self.dump_cf:
+                line = f"{line:80}; {cf}"
+            out.append(line)
+            out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
+        else:
+            if cf is not None and self.dump_cf:
+                line = f"{line:60}; {cf}"
+            out.append(line)
+        return out
+
+    @override
+    def format_header(self, line: str, d: object | None = None) -> str:
+        """Format output heading line.
+
+        :param line: output
+        :type line: str
+        :param d: object for line
+        :type d: object, optional
+        :return: line
+        :rtype: str
+        """
+        if d is not None and self.dump_cf:
+            if self.include_hexdump:
+                # noinspection PyStringConversionWithoutDunderMethod
+                line = f"{line:80}; {d}"
+            else:
+                # noinspection PyStringConversionWithoutDunderMethod
+                line = f"{line:60}; {d}"
+        return line

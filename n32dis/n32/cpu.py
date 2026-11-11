@@ -2026,25 +2026,6 @@ class IndexGenOperand(GenOperand):
         return self.operand.target(address, d)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        assert isinstance(d, N32DisRefABC)
-        base_operand: str = self.operand.emit(address, d)
-        if self._target is not None and self._index_data is not None and d.get_indextarget(address) is None:
-            label: str | None
-            if label := d.get_label(self._target):
-                base_operand = f"{label}{offset_sign(-self._index_data.offset)}"
-        return f"{base_operand}[R{self.value}:{self.scale}]"
-
-    @override
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for operands.
 
@@ -2075,6 +2056,25 @@ class IndexGenOperand(GenOperand):
                 d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
         super().update_references(address, d)
         # super call done after self._target update
+
+    @override
+    def emit(self, address: int, d: DisRefABC) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: string representation of operand
+        :rtype: str
+        """
+        assert isinstance(d, N32DisRefABC)
+        base_operand: str = self.operand.emit(address, d)
+        if self._target is not None and self._index_data is not None and d.get_indextarget(address) is None:
+            label: str | None
+            if label := d.get_label(self._target):
+                base_operand = f"{label}{offset_sign(-self._index_data.offset)}"
+        return f"{base_operand}[R{self.value}:{self.scale}]"
 
 
 class CxpOpcode(JsrOpcode):

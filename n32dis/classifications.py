@@ -289,6 +289,22 @@ class PStringCf(StringCf):
     """PStringCf Cf class."""
 
     @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        msg: str
+        super().update_references(address, d)
+        length: int = d.get_byte(address)
+        if length != self.length - 1:
+            msg = f"Invalid PString length: {length} != {self.length - 1}"
+            raise DisError(msg)
+
+    @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
@@ -309,22 +325,6 @@ class PStringCf(StringCf):
         line: str = emit(directive, d.format_string(b, is_pstring=True))
         out.extend(d.format_line(address, line, b, cf=self))
         return out
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        msg: str
-        super().update_references(address, d)
-        length: int = d.get_byte(address)
-        if length != self.length - 1:
-            msg = f"Invalid PString length: {length} != {self.length - 1}"
-            raise DisError(msg)
 
 
 class UninitCf(DataCf):
@@ -523,6 +523,22 @@ class AlignCf(CfABC):
         return self._length
 
     @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        msg: str
+        super().update_references(address, d)
+        end_address: int = address + self.length
+        if end_address % self.width != 0:
+            msg = f"Invalid alignment end: 0x{end_address:04X} % {self.width}"
+            raise DisError(msg)
+
+    @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
@@ -543,22 +559,6 @@ class AlignCf(CfABC):
         line: str = emit(directive, d.get_align_string(self.width))
         out.extend(d.format_line(address, line, b, cf=self))
         return out
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        msg: str
-        super().update_references(address, d)
-        end_address: int = address + self.length
-        if end_address % self.width != 0:
-            msg = f"Invalid alignment end: 0x{end_address:04X} % {self.width}"
-            raise DisError(msg)
 
 
 class RelocCf(CfABC):
@@ -608,6 +608,18 @@ class RelocCf(CfABC):
         return self.width
 
     @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().update_references(address, d)
+        self.reloc.update_references(address, d)
+
+    @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
@@ -623,18 +635,6 @@ class RelocCf(CfABC):
         line: str = self.reloc.emit(address, d)
         out.extend(d.format_line(address, line, b, cf=self))
         return out
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        super().update_references(address, d)
-        self.reloc.update_references(address, d)
 
 
 class DWordRelocCf(RelocCf):
@@ -687,6 +687,25 @@ class OffsetDataCf(DataCf):
         return hash((type(self), self.width, self.length))
 
     @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+        assert self.base is not None
+        d.add_reference(self.base, RefType.DATA, address)
+        b: bytes
+        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+            val: int = int.from_bytes(b, byteorder="little", signed=True)
+            target: int = val + self.base
+            d.add_reference(target, RefType.DATA, address)
+
+    @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
@@ -719,25 +738,6 @@ class OffsetDataCf(DataCf):
                 out.extend(d.format_line(address + i * self.width, line, b))
         return out
 
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        _ = address
-        _ = d
-        assert self.base is not None
-        d.add_reference(self.base, RefType.DATA, address)
-        b: bytes
-        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
-            val: int = int.from_bytes(b, byteorder="little", signed=True)
-            target: int = val + self.base
-            d.add_reference(target, RefType.DATA, address)
-
 
 class AddressCf(DataCf):
     """Address Cf class."""
@@ -757,6 +757,22 @@ class AddressCf(DataCf):
     @override
     def __hash__(self) -> int:
         return hash((type(self), self.width, self.length))
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = address
+        _ = d
+        b: bytes
+        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+            target: int = int.from_bytes(b, byteorder="little", signed=True)
+            d.add_reference(target, RefType.DATA, address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -787,19 +803,3 @@ class AddressCf(DataCf):
             else:
                 out.extend(d.format_line(address + i * self.width, line, b))
         return out
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for classification.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        _ = address
-        _ = d
-        b: bytes
-        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
-            target: int = int.from_bytes(b, byteorder="little", signed=True)
-            d.add_reference(target, RefType.DATA, address)

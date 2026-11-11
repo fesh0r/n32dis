@@ -173,20 +173,6 @@ class Operand:
         _ = d
         return None
 
-    def emit(self, address: int, d: DisRefABC) -> str:
-        """Emit string representation of operand.
-
-        :param address: address of base opcode
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: string representation of operand
-        :rtype: str
-        """
-        _ = address
-        _ = d
-        return str(self)
-
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for operands.
 
@@ -207,6 +193,20 @@ class Operand:
         target = self.target_indirect(address, d)
         if target is not None and d.label_valid(target):
             d.add_reference(target, RefType.DATA, address)
+
+    def emit(self, address: int, d: DisRefABC) -> str:
+        """Emit string representation of operand.
+
+        :param address: address of base opcode
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: string representation of operand
+        :rtype: str
+        """
+        _ = address
+        _ = d
+        return str(self)
 
 
 class Opcode(OpcodeABC):
@@ -280,26 +280,6 @@ class Opcode(OpcodeABC):
         return False
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
-        """Get string lines for classification.
-
-        :param address: address
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: list of lines of classification
-        :rtype: list[str]
-        """
-        out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
-        operands: str = ", ".join(i.emit(address, d) for i in self.operands)
-        line: str = emit(self.inst, operands)
-        out.extend(d.format_line(address, line, b, cf=self))
-        if self.end_of_block:
-            out.append("")
-        return out
-
-    @override
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
 
@@ -326,6 +306,26 @@ class Opcode(OpcodeABC):
         """
         _ = d
         return [address + self.length]
+
+    @override
+    def emit(self, address: int, d: DisRefABC) -> list[str]:
+        """Get string lines for classification.
+
+        :param address: address
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of lines of classification
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        b: bytes = d.get_bytes(address, self.length)
+        operands: str = ", ".join(i.emit(address, d) for i in self.operands)
+        line: str = emit(self.inst, operands)
+        out.extend(d.format_line(address, line, b, cf=self))
+        if self.end_of_block:
+            out.append("")
+        return out
 
 
 class JumpOpcode(Opcode):

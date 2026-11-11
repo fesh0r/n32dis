@@ -104,71 +104,6 @@ class N32Dis(Dis, N32DisRefABC):
         """Dict of SVC names."""
 
     @override
-    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
-        """Get the assembler directive for given data type and size.
-
-        :param data_type: data type
-        :type data_type: DataDir
-        :param width: data width in bytes
-        :type width: int, optional
-        :return: assembler directive
-        :rtype: str|None
-        """
-        if data_type not in _ASM_DATA:
-            return None
-        return _ASM_DATA[data_type].get(width)
-
-    @override
-    def get_align_string(self, width: int) -> str:
-        """Convert alignment to string.
-
-        :param width: alignment width
-        :type width: int
-        :return: alignment string
-        :rtype: str
-        """
-        return ALIGN_STR.get(width, str(width))
-
-    @override
-    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
-        """Format string for assembler.
-
-        :param b: string
-        :type b: bytes
-        :param is_pstring: is this a pstring
-        :type is_pstring: bool, optional
-        return: formatted string
-        :rtype: str
-        """
-        quote: str
-        is_cstring: bool = False
-        if is_pstring:
-            quote = '"'
-            b = b[1:]
-        else:
-            quote = "'"
-            if b[-1] == 0:
-                b = b[:-1]
-                is_cstring = True
-        out: list[str] = [quote]
-        c: int
-        for c in b:
-            if is_printable(c):
-                cc: str = chr(c)
-                if cc == quote:
-                    out.append(quote + quote)
-                elif cc == "*":
-                    out.append("**")
-                else:
-                    out.append(cc)
-            else:
-                out.append(f"*{c:02X}")
-        out.append(quote)
-        if is_cstring:
-            out.append(", 0")
-        return "".join(out)
-
-    @override
     def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
@@ -192,35 +127,6 @@ class N32Dis(Dis, N32DisRefABC):
             case _:
                 msg = f"Unhandled RefType: {ref_type}"
                 raise DisError(msg)
-
-    @override
-    def emit_constant(self, name: str, value: str, *, directive: str = "EQU") -> str:
-        """Emit constant.
-
-        :param name: constant name
-        :type name: str
-        :param value: constant value
-        :type value: str
-        :param directive: directive for constant
-        :type directive: str, optional
-        :return: constant string
-        :rtype: str
-        """
-        return emit(directive, value, name)
-
-    @override
-    def emit_label_constant(self, name: str, address: int) -> str:
-        """Emit constant.
-
-        :param name: constant name
-        :type name: str
-        :param address: constant value
-        :type address: int
-        :return: constant string
-        :rtype: str
-        """
-        value: str = f":{address:04X}"
-        return emit("EQU", value, name)
 
     @override
     def add_indexdata(self, address: int, size: int, offset: int) -> None:
@@ -412,3 +318,97 @@ class N32Dis(Dis, N32DisRefABC):
         :rtype: str
         """
         return self.svc.get(svc, f"SVC_{svc}")
+
+    @override
+    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
+        """Get the assembler directive for given data type and size.
+
+        :param data_type: data type
+        :type data_type: DataDir
+        :param width: data width in bytes
+        :type width: int, optional
+        :return: assembler directive
+        :rtype: str|None
+        """
+        if data_type not in _ASM_DATA:
+            return None
+        return _ASM_DATA[data_type].get(width)
+
+    @override
+    def get_align_string(self, width: int) -> str:
+        """Convert alignment to string.
+
+        :param width: alignment width
+        :type width: int
+        :return: alignment string
+        :rtype: str
+        """
+        return ALIGN_STR.get(width, str(width))
+
+    @override
+    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
+        """Format string for assembler.
+
+        :param b: string
+        :type b: bytes
+        :param is_pstring: is this a pstring
+        :type is_pstring: bool, optional
+        return: formatted string
+        :rtype: str
+        """
+        quote: str
+        is_cstring: bool = False
+        if is_pstring:
+            quote = '"'
+            b = b[1:]
+        else:
+            quote = "'"
+            if b[-1] == 0:
+                b = b[:-1]
+                is_cstring = True
+        out: list[str] = [quote]
+        c: int
+        for c in b:
+            if is_printable(c):
+                cc: str = chr(c)
+                if cc == quote:
+                    out.append(quote + quote)
+                elif cc == "*":
+                    out.append("**")
+                else:
+                    out.append(cc)
+            else:
+                out.append(f"*{c:02X}")
+        out.append(quote)
+        if is_cstring:
+            out.append(", 0")
+        return "".join(out)
+
+    @override
+    def emit_constant(self, name: str, value: str, *, directive: str = "EQU") -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :param directive: directive for constant
+        :type directive: str, optional
+        :return: constant string
+        :rtype: str
+        """
+        return emit(directive, value, name)
+
+    @override
+    def emit_label_constant(self, name: str, address: int) -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param address: constant value
+        :type address: int
+        :return: constant string
+        :rtype: str
+        """
+        value: str = f":{address:04X}"
+        return emit("EQU", value, name)
