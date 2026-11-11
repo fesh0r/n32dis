@@ -15,7 +15,7 @@ from n32dis.classifications import (
     OffsetDataCf,
     WordCf,
 )
-from n32dis.dis import Dis
+from n32dis.dis import DisBase
 from n32dis.memory import MemorySpaceSparse
 from n32dis.n32.base import ALIGN_STR, IndexData, N32DisRefABC, N32LoaderABC
 from n32dis.n32.cpu import ADDRESS_BITS, N32Cpu
@@ -53,7 +53,7 @@ _ASM_DATA: dict[DataDir, dict[int, str]] = {
 }
 
 
-class N32Dis(Dis, N32DisRefABC):
+class N32Dis(DisBase, N32DisRefABC):
     """N32 disassembler class."""
 
     def __init__(

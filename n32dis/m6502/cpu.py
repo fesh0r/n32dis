@@ -9,7 +9,7 @@ from n32dis.cpu import (
     JsrOpcode,
     JumpOpcode,
     Opcode,
-    Operand,
+    OperandBase,
     OperandType,
     StopOpcode,
     UndError,
@@ -704,77 +704,77 @@ class M6502Cpu(CpuBase):
             case _:
                 return None
 
-    def _op_acc(self) -> Operand:
+    def _op_acc(self) -> OperandBase:
         """Accumulator addressing mode."""
         return AccOperand()
 
-    def _op_imm(self) -> Operand:
+    def _op_imm(self) -> OperandBase:
         """Immediate addressing mode."""
         op: int = self.fetch_byte()
         return ImmOperand(op)
 
-    def _op_rel(self, opcode_size: int = 2) -> Operand:
+    def _op_rel(self, opcode_size: int = 2) -> OperandBase:
         """Relative addressing mode."""
         op: int = sign_extend8(self.fetch_byte())
         return RelOperand(op, opcode_size=opcode_size)
 
-    def _op_zpx(self) -> Operand:
+    def _op_zpx(self) -> OperandBase:
         """Zero page X addressing mode."""
         op: int = self.fetch_byte()
         return ZpXOperand(op)
 
-    def _op_zpy(self) -> Operand:
+    def _op_zpy(self) -> OperandBase:
         """Zero page Y addressing mode."""
         op: int = self.fetch_byte()
         return ZpYOperand(op)
 
-    def _op_abs(self) -> Operand:
+    def _op_abs(self) -> OperandBase:
         """Absolute addressing mode."""
         op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
         return AbsOperand(op)
 
-    def _op_absx(self) -> Operand:
+    def _op_absx(self) -> OperandBase:
         """Absolute X addressing mode."""
         op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
         return AbsXOperand(op)
 
-    def _op_absy(self) -> Operand:
+    def _op_absy(self) -> OperandBase:
         """Absolute Y addressing mode."""
         op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
         return AbsYOperand(op)
 
-    def _op_ind(self) -> Operand:
+    def _op_ind(self) -> OperandBase:
         """Indirect zero page addressing mode."""
         op: int = self.fetch_byte()
         return IndOperand(op)
 
-    def _op_indx(self) -> Operand:
+    def _op_indx(self) -> OperandBase:
         """Indirect zero page X addressing mode."""
         op: int = self.fetch_byte()
         return IndXOperand(op)
 
-    def _op_indy(self) -> Operand:
+    def _op_indy(self) -> OperandBase:
         """Indirect zero page Y addressing mode."""
         op: int = self.fetch_byte()
         return IndYOperand(op)
 
-    def _op_indabs(self) -> Operand:
+    def _op_indabs(self) -> OperandBase:
         """Absolute indirect addressing mode."""
         op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
         return IndAbsOperand(op)
 
-    def _op_zp(self) -> Operand:
+    def _op_zp(self) -> OperandBase:
         """Zero page addressing mode."""
         op: int = self.fetch_byte()
         return ZpOperand(op)
 
-    def _op_indabsx(self) -> Operand:
+    def _op_indabsx(self) -> OperandBase:
         """Absolute indirect X addressing mode."""
         op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
         return IndAbsXOperand(op)
 
 
-class AccOperand(Operand):
+class AccOperand(OperandBase):
     """Accumulator operand."""
 
     def __init__(self) -> None:
@@ -790,7 +790,7 @@ class AccOperand(Operand):
         return "A"
 
 
-class ImmOperand(Operand):
+class ImmOperand(OperandBase):
     """Immediate operand."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.DATA) -> None:
@@ -809,7 +809,7 @@ class ImmOperand(Operand):
         return f"#&{self.value:02X}"
 
 
-class RelOperand(Operand):
+class RelOperand(OperandBase):
     """Relative Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS, opcode_size: int = 2) -> None:
@@ -861,7 +861,7 @@ class RelOperand(Operand):
         return f"&{target:04X}"
 
 
-class ZpOperand(Operand):
+class ZpOperand(OperandBase):
     """Zero page Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -911,7 +911,7 @@ class ZpOperand(Operand):
         return f"&{target:02X}"
 
 
-class ZpXOperand(Operand):
+class ZpXOperand(OperandBase):
     """Zero page X Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -961,7 +961,7 @@ class ZpXOperand(Operand):
         return f"&{target:02X},X"
 
 
-class ZpYOperand(Operand):
+class ZpYOperand(OperandBase):
     """Zero page Y Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1011,7 +1011,7 @@ class ZpYOperand(Operand):
         return f"&{target:02X},Y"
 
 
-class AbsOperand(Operand):
+class AbsOperand(OperandBase):
     """Absolute Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1061,7 +1061,7 @@ class AbsOperand(Operand):
         return f"&{target:04X}"
 
 
-class AbsXOperand(Operand):
+class AbsXOperand(OperandBase):
     """Absolute X Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1111,7 +1111,7 @@ class AbsXOperand(Operand):
         return f"&{target:04X},X"
 
 
-class AbsYOperand(Operand):
+class AbsYOperand(OperandBase):
     """Absolute Y Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1161,7 +1161,7 @@ class AbsYOperand(Operand):
         return f"&{target:04X},Y"
 
 
-class IndXOperand(Operand):
+class IndXOperand(OperandBase):
     """Indirect zero page X Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1211,7 +1211,7 @@ class IndXOperand(Operand):
         return f"(&{target:02X},X)"
 
 
-class IndYOperand(Operand):
+class IndYOperand(OperandBase):
     """Indirect zero page Y Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1261,7 +1261,7 @@ class IndYOperand(Operand):
         return f"(&{target:02X}),Y"
 
 
-class IndAbsOperand(Operand):
+class IndAbsOperand(OperandBase):
     """Indirect absolute Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1311,7 +1311,7 @@ class IndAbsOperand(Operand):
         return f"(&{target:04X})"
 
 
-class IndOperand(Operand):
+class IndOperand(OperandBase):
     """Indirect zero page Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1361,7 +1361,7 @@ class IndOperand(Operand):
         return f"(&{target:02X})"
 
 
-class IndAbsXOperand(Operand):
+class IndAbsXOperand(OperandBase):
     """Indirect absolute X Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:

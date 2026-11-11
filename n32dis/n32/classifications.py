@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, override
 
 from n32dis.base import DataDir, DisError
-from n32dis.classifications import ByteCf, DataCf
+from n32dis.classifications import ByteCf, DataCfBase
 from n32dis.n32.base import N32DisRefABC
 from n32dis.util import chunk_bytes, cn, emit
 
@@ -81,7 +81,7 @@ class SvcNumCf(ByteCf):
         return out
 
 
-class CaseDataCf(DataCf):
+class CaseDataCf(DataCfBase):
     """CaseData Cf class."""
 
     def __init__(self, l: int, w: int, a: int) -> None:

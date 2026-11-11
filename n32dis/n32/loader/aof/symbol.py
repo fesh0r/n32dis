@@ -11,11 +11,11 @@ if TYPE_CHECKING:
     from n32dis.n32.loader.aof.area import Area, CodeArea
 
 
-class BaseSymbol:
+class SymbolBase:
     """Base class of symbol."""
 
     def __init__(self, offset: int, name: str, *, type_info: bytes | None = None) -> None:
-        """Initialise new :class:`BaseSymbol`.
+        """Initialise new :class:`SymbolBase`.
 
         :param offset: symbol offset/value
         :type offset: int
@@ -69,7 +69,7 @@ class BaseSymbol:
         _ = d
 
 
-class AbsoluteSymbol(BaseSymbol):
+class AbsoluteSymbol(SymbolBase):
     """Class implementing :class:`AbsoluteSymbol`."""
 
     def __init__(self, offset: int, name: str, *, type_info: bytes | None = None) -> None:
@@ -87,7 +87,7 @@ class AbsoluteSymbol(BaseSymbol):
         """Symbol required constant."""
 
 
-class DataSymbol(BaseSymbol):
+class DataSymbol(SymbolBase):
     """Class implementing :class:`DataSymbol`."""
 
     def __init__(self, offset: int, name: str, *, area: Area, type_info: bytes | None = None) -> None:
@@ -140,7 +140,7 @@ class DataSymbol(BaseSymbol):
             d.add_reference(address, RefType.DATA)
 
 
-class CodeSymbol(BaseSymbol):
+class CodeSymbol(SymbolBase):
     """Class implementing :class:`CodeSymbol`."""
 
     def __init__(

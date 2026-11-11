@@ -12,11 +12,11 @@ if TYPE_CHECKING:
     from n32dis.n32.loader.aof.area import Area, CodeArea
 
 
-class BaseReloc(RelocABC):
+class RelocBase(RelocABC):
     """Base class of reloc."""
 
     def __init__(self, r_area: Area, r_offset: int, offset: int) -> None:
-        """Initialise new :class:`BaseReloc`.
+        """Initialise new :class:`RelocBase`.
 
         :param r_area: :class:`Area` containing reloc
         :type r_area: Area
@@ -86,7 +86,7 @@ class BaseReloc(RelocABC):
         return emit("ADDRESS", operand)
 
 
-class ConstReloc(BaseReloc):
+class ConstReloc(RelocBase):
     """Class implementing :class:`ConstReloc`."""
 
     @override
@@ -103,7 +103,7 @@ class ConstReloc(BaseReloc):
         return emit("ADDRESS", str(self.offset))
 
 
-class AreaReloc(BaseReloc):
+class AreaReloc(RelocBase):
     """Class implementing :class:`AreaReloc`."""
 
     def __init__(self, r_area: Area, r_offset: int, offset: int, *, area: Area) -> None:
@@ -177,7 +177,7 @@ class AreaReloc(BaseReloc):
             d.add_reference(target, RefType.DATA, address)
 
 
-class SymbolReloc(BaseReloc):
+class SymbolReloc(RelocBase):
     """Class implementing :class:`SymbolReloc`."""
 
     def __init__(self, r_area: Area, r_offset: int, offset: int, *, module: str, symbol: str) -> None:
@@ -224,7 +224,7 @@ class SymbolReloc(BaseReloc):
         return self.import_.label
 
 
-class GlobalCodeReloc(BaseReloc):
+class GlobalCodeReloc(RelocBase):
     """Class implementing :class:`GlobalCodeReloc`."""
 
     def __init__(self, r_area: Area, r_offset: int, offset: int, *, module: str, symbol: str) -> None:
@@ -285,7 +285,7 @@ class GlobalCodeReloc(BaseReloc):
         return emit("CDESC", self.get_label())
 
 
-class LocalCodeReloc(BaseReloc):
+class LocalCodeReloc(RelocBase):
     """Class implementing :class:`LocalCodeReloc`."""
 
     def __init__(self, r_area: Area, r_offset: int, offset: int, *, area: CodeArea) -> None:
@@ -353,7 +353,7 @@ class LocalCodeReloc(BaseReloc):
         d.add_entry(target)
 
 
-class AreaLenReloc(BaseReloc):
+class AreaLenReloc(RelocBase):
     """Class implementing :class:`AreaLenReloc`."""
 
     def __init__(self, r_area: Area, r_offset: int, offset: int, *, area: Area) -> None:
@@ -395,7 +395,7 @@ class AreaLenReloc(BaseReloc):
         return label
 
 
-class AreaEndReloc(BaseReloc):
+class AreaEndReloc(RelocBase):
     """Class implementing :class:`AreaEndReloc`."""
 
     def __init__(self, r_area: Area, r_offset: int, offset: int, *, area: Area) -> None:

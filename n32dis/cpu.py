@@ -91,7 +91,7 @@ class OperandType(enum.Enum):
     DATA = enum.auto()
 
 
-class Operand:
+class OperandBase:
     """Base Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -121,7 +121,7 @@ class Operand:
     def __eq__(self, value: object, /) -> bool:
         if type(self) is not type(value):
             return NotImplemented
-        if not isinstance(value, Operand):
+        if not isinstance(value, OperandBase):
             return NotImplemented
         return self.value == value.value
 
@@ -212,7 +212,7 @@ class Operand:
 class Opcode(OpcodeABC):
     """Base Opcode class."""
 
-    def __init__(self, l: int, i: str, op: list[Operand]) -> None:
+    def __init__(self, l: int, i: str, op: list[OperandBase]) -> None:
         """Initialise Opcode.
 
         :param l: length of instruction in bytes
@@ -220,11 +220,11 @@ class Opcode(OpcodeABC):
         :param i: instruction
         :type i: str
         :param op: operands
-        :type op: list[Operand]
+        :type op: list[OperandBase]
         """
         self.inst: str = i
         """String of instruction."""
-        self.operands: list[Operand] = op
+        self.operands: list[OperandBase] = op
         """List of instruction operands."""
         self._length: int = l
         """Length of classification."""
@@ -289,7 +289,7 @@ class Opcode(OpcodeABC):
         :type d: DisRefABC
         """
         super().update_references(address, d)
-        o: Operand
+        o: OperandBase
         for o in self.operands:
             o.update_references(address, d)
 
@@ -331,7 +331,7 @@ class Opcode(OpcodeABC):
 class JumpOpcode(Opcode):
     """Jump Opcode class."""
 
-    def __init__(self, l: int, i: str, op: list[Operand], t: int | None) -> None:
+    def __init__(self, l: int, i: str, op: list[OperandBase], t: int | None) -> None:
         """Initialise JumpOpcode.
 
         :param l: length of instruction in bytes
@@ -339,7 +339,7 @@ class JumpOpcode(Opcode):
         :param i: instruction
         :type i: str
         :param op: operands
-        :type op: list[Operand]
+        :type op: list[OperandBase]
         :param t: operand index of jump target
         :type t: int|None
         """
@@ -403,7 +403,7 @@ class JumpOpcode(Opcode):
         """
         if self.target_operand is None:
             return None
-        o: Operand = self.operands[self.target_operand]
+        o: OperandBase = self.operands[self.target_operand]
         return o.target(address, d)
 
     @override

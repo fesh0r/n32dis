@@ -13,11 +13,11 @@ if TYPE_CHECKING:
     from n32dis.n32.loader.aof.area import Area
 
 
-class BaseSB:
+class SBBase:
     """Base class of defsb."""
 
     def __init__(self, offset: int) -> None:
-        """Initialise new :class:`BaseSB`.
+        """Initialise new :class:`SBBase`.
 
         :param offset: SB offset
         :type offset: int
@@ -76,7 +76,7 @@ class BaseSB:
         _ = d
 
 
-class AbsoluteSB(BaseSB):
+class AbsoluteSB(SBBase):
     """Class implementing :class:`AbsoluteSB`."""
 
     def __init__(self, offset: int) -> None:
@@ -125,7 +125,7 @@ class AbsoluteSB(BaseSB):
         return d.format_header(line, self)
 
 
-class AreaSB(BaseSB):
+class AreaSB(SBBase):
     """Class implementing :class:`AreaSB`."""
 
     def __init__(self, offset: int, *, area: Area) -> None:
@@ -187,7 +187,7 @@ class AreaSB(BaseSB):
                 d.add_reference(address, RefType.DATA)
 
 
-class SymbolSB(BaseSB):
+class SymbolSB(SBBase):
     """Class implementing :class:`SymbolSB`."""
 
     def __init__(self, offset: int, *, module: str, symbol: str) -> None:

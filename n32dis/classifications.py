@@ -10,7 +10,7 @@ if TYPE_CHECKING:
     from n32dis.base import DisRefABC, RelocABC
 
 
-class DataCf(CfABC):
+class DataCfBase(CfABC):
     """Data Cf base class."""
 
     def __init__(self, l: int, w: int) -> None:
@@ -44,7 +44,7 @@ class DataCf(CfABC):
     def __eq__(self, value: object, /) -> bool:
         if type(self) is not type(value):
             return NotImplemented
-        if not isinstance(value, DataCf):
+        if not isinstance(value, DataCfBase):
             return NotImplemented
         return (self.width, self.length) == (value.width, value.length)
 
@@ -108,7 +108,7 @@ class DataCf(CfABC):
         return out
 
 
-class ByteCf(DataCf):
+class ByteCf(DataCfBase):
     """Byte Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -124,7 +124,7 @@ class ByteCf(DataCf):
         return f"{cn(self)}(l={self.length})"
 
 
-class WordCf(DataCf):
+class WordCf(DataCfBase):
     """Word Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -140,7 +140,7 @@ class WordCf(DataCf):
         return f"{cn(self)}(l={self.length})"
 
 
-class DWordCf(DataCf):
+class DWordCf(DataCfBase):
     """DWord Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -156,7 +156,7 @@ class DWordCf(DataCf):
         return f"{cn(self)}(l={self.length})"
 
 
-class BaseFloatCf(DataCf):
+class FloatCfBase(DataCfBase):
     """Base of Float Cf classes."""
 
     @override
@@ -188,7 +188,7 @@ class BaseFloatCf(DataCf):
         return out
 
 
-class FloatCf(BaseFloatCf):
+class FloatCf(FloatCfBase):
     """Float Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -204,7 +204,7 @@ class FloatCf(BaseFloatCf):
         return f"{cn(self)}(l={self.length})"
 
 
-class DoubleCf(BaseFloatCf):
+class DoubleCf(FloatCfBase):
     """Double Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -327,7 +327,7 @@ class PStringCf(StringCf):
         return out
 
 
-class UninitCf(DataCf):
+class UninitCfBase(DataCfBase):
     """Base Uninit Cf class."""
 
     @override
@@ -353,7 +353,7 @@ class UninitCf(DataCf):
         return out
 
 
-class ByteUninitCf(UninitCf):
+class ByteUninitCf(UninitCfBase):
     """Byte Uninit Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -369,7 +369,7 @@ class ByteUninitCf(UninitCf):
         return f"{cn(self)}(l={self.length})"
 
 
-class WordUninitCf(UninitCf):
+class WordUninitCf(UninitCfBase):
     """Word Uninit Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -385,7 +385,7 @@ class WordUninitCf(UninitCf):
         return f"{cn(self)}(l={self.length})"
 
 
-class DWordUninitCf(UninitCf):
+class DWordUninitCf(UninitCfBase):
     """DWord Uninit Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -561,8 +561,8 @@ class AlignCf(CfABC):
         return out
 
 
-class RelocCf(CfABC):
-    """Reloc Cf class."""
+class RelocCfBase(CfABC):
+    """Base Reloc Cf class."""
 
     def __init__(self, w: int, r: RelocABC) -> None:
         """Initialise RelocCf.
@@ -589,7 +589,7 @@ class RelocCf(CfABC):
     def __eq__(self, value: object, /) -> bool:
         if type(self) is not type(value):
             return NotImplemented
-        if not isinstance(value, RelocCf):
+        if not isinstance(value, RelocCfBase):
             return NotImplemented
         return (self.width, self.reloc) == (value.width, value.reloc)
 
@@ -637,7 +637,7 @@ class RelocCf(CfABC):
         return out
 
 
-class DWordRelocCf(RelocCf):
+class DWordRelocCf(RelocCfBase):
     """Reloc Cf class."""
 
     def __init__(self, r: RelocABC) -> None:
@@ -653,7 +653,7 @@ class DWordRelocCf(RelocCf):
         return f"{cn(self)}(r={self.reloc!r})"
 
 
-class OffsetDataCf(DataCf):
+class OffsetDataCf(DataCfBase):
     """OffsetData Cf class."""
 
     def __init__(self, l: int, w: int, a: int) -> None:
@@ -739,7 +739,7 @@ class OffsetDataCf(DataCf):
         return out
 
 
-class AddressCf(DataCf):
+class AddressCf(DataCfBase):
     """Address Cf class."""
 
     @override

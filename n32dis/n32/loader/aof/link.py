@@ -20,11 +20,11 @@ if TYPE_CHECKING:
     from n32dis.n32.loader.aof.area import Area, CodeArea
 
 
-class BaseLink:
+class LinkBase:
     """Base class of link."""
 
     def __init__(self, ext_no: int, offset: int) -> None:
-        """Initialise new :class:`BaseLink`.
+        """Initialise new :class:`LinkBase`.
 
         :param ext_no: link index
         :type ext_no: int
@@ -92,7 +92,7 @@ class BaseLink:
         return d.format_header(line, self)
 
 
-class ConstLink(BaseLink):
+class ConstLink(LinkBase):
     """Class implementing :class:`ConstLink`."""
 
     def __init__(self, ext_no: int, offset: int) -> None:
@@ -120,7 +120,7 @@ class ConstLink(BaseLink):
         return self.constant.label
 
 
-class AreaLink(BaseLink):
+class AreaLink(LinkBase):
     """Class implementing :class:`AreaLink`."""
 
     def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
@@ -193,7 +193,7 @@ class AreaLink(BaseLink):
                 d.add_reference(address, RefType.DATA)
 
 
-class SymbolLink(BaseLink):
+class SymbolLink(LinkBase):
     """Class implementing :class:`SymbolLink`."""
 
     def __init__(self, ext_no: int, offset: int, *, module: str, symbol: str) -> None:
@@ -243,7 +243,7 @@ class SymbolLink(BaseLink):
         return self.import_.label
 
 
-class GlobalCodeLink(BaseLink):
+class GlobalCodeLink(LinkBase):
     """Class implementing :class:`GlobalCodeLink`."""
 
     def __init__(self, ext_no: int, offset: int, *, module: str, symbol: str) -> None:
@@ -288,7 +288,7 @@ class GlobalCodeLink(BaseLink):
         return self.import_.label
 
 
-class LocalCodeLink(BaseLink):
+class LocalCodeLink(LinkBase):
     """Class implementing :class:`LocalCodeLink`."""
 
     def __init__(self, ext_no: int, offset: int, *, area: CodeArea) -> None:
@@ -352,7 +352,7 @@ class LocalCodeLink(BaseLink):
         d.add_entry(address)
 
 
-class AreaLenLink(BaseLink):
+class AreaLenLink(LinkBase):
     """Class implementing :class:`AreaLenLink`."""
 
     def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:
@@ -392,7 +392,7 @@ class AreaLenLink(BaseLink):
         return self.constant.label
 
 
-class AreaEndLink(BaseLink):
+class AreaEndLink(LinkBase):
     """Class implementing :class:`AreaEndLink`."""
 
     def __init__(self, ext_no: int, offset: int, *, area: Area) -> None:

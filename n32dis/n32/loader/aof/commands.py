@@ -116,7 +116,7 @@ class SBType(IntEnum):
 
 
 @dataclass(slots=True, frozen=True)
-class BaseCmd:
+class CmdBase:
     """Base dataclass of module commands."""
 
     command: ClassVar[Cmd]
@@ -152,7 +152,7 @@ class BaseCmd:
 
 
 @dataclass(slots=True, frozen=True)
-class ModuleHeaderCmd(BaseCmd):
+class ModuleHeaderCmd(CmdBase):
     """Dataclass for module header command."""
 
     command: ClassVar[Cmd] = Cmd.MODULE_HEADER
@@ -239,7 +239,7 @@ class ModuleHeaderCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class ModuleEndCmd(BaseCmd):
+class ModuleEndCmd(CmdBase):
     """Dataclass for module end command."""
 
     command: ClassVar[Cmd] = Cmd.MODULE_END
@@ -247,7 +247,7 @@ class ModuleEndCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class FileEndCmd(BaseCmd):
+class FileEndCmd(CmdBase):
     """Dataclass for file end command."""
 
     command: ClassVar[Cmd] = Cmd.FILE_END
@@ -255,7 +255,7 @@ class FileEndCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class AreaCmd(BaseCmd):
+class AreaCmd(CmdBase):
     """Dataclass for declare area command."""
 
     command: ClassVar[Cmd] = Cmd.AREA
@@ -334,7 +334,7 @@ class AreaCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class SymbolCmd(BaseCmd):
+class SymbolCmd(CmdBase):
     """Dataclass for define global symbol command."""
 
     command: ClassVar[Cmd] = Cmd.SYMBOL
@@ -406,7 +406,7 @@ class SymbolCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class PosCmd(BaseCmd):
+class PosCmd(CmdBase):
     """Dataclass for set position command."""
 
     command: ClassVar[Cmd] = Cmd.POS
@@ -439,7 +439,7 @@ class PosCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class StoreCmd(BaseCmd):
+class StoreCmd(CmdBase):
     """Dataclass for store block command."""
 
     command: ClassVar[Cmd] = Cmd.STORE
@@ -468,7 +468,7 @@ class StoreCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class RepeatStoreCmd(BaseCmd):
+class RepeatStoreCmd(CmdBase):
     """Dataclass for repeat store command."""
 
     command: ClassVar[Cmd] = Cmd.REPEAT_STORE
@@ -501,7 +501,7 @@ class RepeatStoreCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class LinkCmd(BaseCmd):
+class LinkCmd(CmdBase):
     """Dataclass for initialise link command."""
 
     command: ClassVar[Cmd] = Cmd.LINK
@@ -598,7 +598,7 @@ class LinkCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class CheckCmd(BaseCmd):
+class CheckCmd(CmdBase):
     """Dataclass for check use command."""
 
     command: ClassVar[Cmd] = Cmd.CHECK
@@ -642,7 +642,7 @@ class CheckCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class RelocCmd(BaseCmd):
+class RelocCmd(CmdBase):
     """Dataclass for relocate doubleword command."""
 
     command: ClassVar[Cmd] = Cmd.RELOC
@@ -735,7 +735,7 @@ class RelocCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class NopCmd(BaseCmd):
+class NopCmd(CmdBase):
     """Dataclass for nop command."""
 
     command: ClassVar[Cmd] = Cmd.NOP
@@ -743,7 +743,7 @@ class NopCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class RepeatNopCmd(BaseCmd):
+class RepeatNopCmd(CmdBase):
     """Dataclass for repeat nop command."""
 
     command: ClassVar[Cmd] = Cmd.REPEAT_NOP
@@ -772,7 +772,7 @@ class RepeatNopCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class CommentCmd(BaseCmd):
+class CommentCmd(CmdBase):
     """Dataclass for comment command."""
 
     command: ClassVar[Cmd] = Cmd.COMMENT
@@ -801,7 +801,7 @@ class CommentCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class SBCmd(BaseCmd):
+class SBCmd(CmdBase):
     """Dataclass for define SB command."""
 
     command: ClassVar[Cmd] = Cmd.SB
@@ -883,7 +883,7 @@ class SBCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class EntryCmd(BaseCmd):
+class EntryCmd(CmdBase):
     """Dataclass for define entry command."""
 
     command: ClassVar[Cmd] = Cmd.ENTRY
@@ -912,7 +912,7 @@ class EntryCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class HandlerCmd(BaseCmd):
+class HandlerCmd(CmdBase):
     """Dataclass for define handler command."""
 
     command: ClassVar[Cmd] = Cmd.HANDLER
@@ -941,7 +941,7 @@ class HandlerCmd(BaseCmd):
 
 
 @dataclass(slots=True, frozen=True)
-class TypeDictCmd(BaseCmd):
+class TypeDictCmd(CmdBase):
     """Dataclass for define type dictionary command."""
 
     command: ClassVar[Cmd] = Cmd.TYPE_DICT

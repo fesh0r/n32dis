@@ -21,11 +21,11 @@ if TYPE_CHECKING:
     from n32dis.base import CfType, ConstantABC, CpuABC, LoaderABC, MemorySpaceABC, OpcodeABC, SubCB
 
 
-class Dis(DisRefABC, ABC):
+class DisBase(DisRefABC, ABC):
     """Disassembler base class."""
 
     def __init__(self, *, mem: MemorySpaceABC, cpu: CpuABC, loader: LoaderABC | None = None) -> None:
-        """Initialise Dis.
+        """Initialise DisBase.
 
         :param mem: instance of MemorySpaceABC
         :type mem: MemorySpaceABC

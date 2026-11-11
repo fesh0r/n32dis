@@ -11,7 +11,7 @@ from n32dis.cpu import (
     JsrOpcode,
     JumpOpcode,
     Opcode,
-    Operand,
+    OperandBase,
     OperandType,
     StopOpcode,
     UndError,
@@ -227,10 +227,10 @@ class N32Cpu(CpuBase):
             return sign_extend14((byte0 & 0b0011_1111) << 8 | byte1)
         return sign_extend7(byte0 & 0b0111_1111)
 
-    def _gen(self, gen: list[GenMode]) -> list[GenOperand]:
+    def _gen(self, gen: list[GenMode]) -> list[GenOperandBase]:
         msg: str
         assert 0 < len(gen) <= 2
-        op: list[GenOperand] = [GenOperand(m.size, m.gen) for m in gen]
+        op: list[GenOperandBase] = [GenOperandBase(m.size, m.gen) for m in gen]
         indexed: dict[int, GenIndex] = {}
         disp1: int
         disp2: int
@@ -303,7 +303,7 @@ class N32Cpu(CpuBase):
             print(f"f0 cond:{op_cond:04b}")
         op_imp1: int = self._disp()
         inst: str = f"B{_COND_STR[op_cond]}"
-        operands: list[Operand] = [PCDispOperand(op_imp1)]
+        operands: list[OperandBase] = [PCDispOperand(op_imp1)]
         match op_cond:
             case 14:
                 return JumpOpcode(self.offset, inst, operands, t=0)
@@ -320,7 +320,7 @@ class N32Cpu(CpuBase):
         if self.debug_dis:
             print(f"f1 opcode:{opcode:04b}")
         inst: str = ""
-        operands: list[Operand] = []
+        operands: list[OperandBase] = []
         match opcode:
             case 0x0:
                 op_imp1 = self._disp()
@@ -330,7 +330,7 @@ class N32Cpu(CpuBase):
             case 0x1:
                 op_imp1 = self._disp()
                 inst = "RET"
-                operands = [Operand(op_imp1)]
+                operands = [OperandBase(op_imp1)]
                 return StopOpcode(self.offset, inst, operands)
             case 0x2:
                 op_imp1 = self._disp()
@@ -340,12 +340,12 @@ class N32Cpu(CpuBase):
             case 0x3:
                 op_imp1 = self._disp()
                 inst = "RXP"
-                operands = [Operand(op_imp1)]
+                operands = [OperandBase(op_imp1)]
                 return RxpOpcode(self.offset, inst, operands)
             case 0x4:
                 op_imp1 = self._disp()
                 inst = "RETT"
-                operands = [Operand(op_imp1)]
+                operands = [OperandBase(op_imp1)]
                 return StopOpcode(self.offset, inst, operands)
             case 0x5:
                 inst = "RETI"
@@ -362,7 +362,7 @@ class N32Cpu(CpuBase):
                 op_imp1 = self.fetch_byte()
                 op_imp2 = self._disp()
                 inst = "ENTER"
-                operands = [RegListOperand(op_imp1), Operand(op_imp2)]
+                operands = [RegListOperand(op_imp1), OperandBase(op_imp2)]
             case 0x9:
                 op_imp1 = self.fetch_byte()
                 inst = "EXIT"
@@ -403,9 +403,9 @@ class N32Cpu(CpuBase):
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
-        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s)])
+        gen: list[GenOperandBase] = self._gen([GenMode(op_gen1, s)])
         gen[0].set_type(OperandType.DATA)
-        operands: list[Operand] = []
+        operands: list[OperandBase] = []
         match opcode:
             case 0:
                 inst = f"ADDQ{s}"
@@ -452,9 +452,9 @@ class N32Cpu(CpuBase):
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
-        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s)])
+        gen: list[GenOperandBase] = self._gen([GenMode(op_gen1, s)])
         gen[0].set_type(OperandType.DATA)
-        operands: list[Operand] = [gen[0]]
+        operands: list[OperandBase] = [gen[0]]
         match opcode:
             case 0x0:
                 inst = "CXPD"
@@ -498,10 +498,10 @@ class N32Cpu(CpuBase):
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
-        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s)])
+        gen: list[GenOperandBase] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s)])
         gen[0].set_type(OperandType.DATA)
         gen[1].set_type(OperandType.DATA)
-        operands: list[Operand] = [gen[0], gen[1]]
+        operands: list[OperandBase] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
                 inst = f"ADD{s}"
@@ -564,7 +564,7 @@ class N32Cpu(CpuBase):
         s: str = _INT_STR[op_int]
         if op_short & 0b0001:
             s = "T"
-        operands: list[Operand] = []
+        operands: list[OperandBase] = []
         match opcode:
             case 0x0:
                 inst = f"MOVS{s}"
@@ -605,10 +605,10 @@ class N32Cpu(CpuBase):
         s1: str = s
         if opcode in {0x0, 0x1, 0x5}:
             s1 = "B"
-        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s1), GenMode(op_gen2, s)])
+        gen: list[GenOperandBase] = self._gen([GenMode(op_gen1, s1), GenMode(op_gen2, s)])
         gen[0].set_type(OperandType.DATA)
         gen[1].set_type(OperandType.DATA)
-        operands: list[Operand] = [gen[0], gen[1]]
+        operands: list[OperandBase] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
                 inst = f"ROT{s}"
@@ -683,34 +683,34 @@ class N32Cpu(CpuBase):
             s2 = "D"
         elif opcode in {0x9, 0xB}:
             s2 = _DBLREG[s]
-        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s1), GenMode(op_gen2, s2)])
+        gen: list[GenOperandBase] = self._gen([GenMode(op_gen1, s1), GenMode(op_gen2, s2)])
         gen[0].set_type(OperandType.DATA)
         gen[1].set_type(OperandType.DATA)
-        operands: list[Operand] = [gen[0], gen[1]]
+        operands: list[OperandBase] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
                 op_imp1 = self._disp()
                 inst = f"MOVM{s}"
-                operands.append(Operand(op_imp1 // REG_SIZE[s] + 1))
+                operands.append(OperandBase(op_imp1 // REG_SIZE[s] + 1))
                 gen[0].set_type(OperandType.ADDRESS)
                 gen[1].set_type(OperandType.ADDRESS)
             case 0x1:
                 op_imp1 = self._disp()
                 inst = f"CMPM{s}"
-                operands.append(Operand(op_imp1 // REG_SIZE[s] + 1))
+                operands.append(OperandBase(op_imp1 // REG_SIZE[s] + 1))
                 gen[0].set_type(OperandType.ADDRESS)
                 gen[1].set_type(OperandType.ADDRESS)
             case 0x2:
                 op_imp1 = self.fetch_byte()
                 inst = f"INSS{s}"
-                operands.append(Operand(op_imp1 >> 5))
-                operands.append(Operand(op_imp1 & 0b11111 + 1))
+                operands.append(OperandBase(op_imp1 >> 5))
+                operands.append(OperandBase(op_imp1 & 0b11111 + 1))
                 gen[1].set_type(OperandType.OTHER)
             case 0x3:
                 op_imp1 = self.fetch_byte()
                 inst = f"EXTS{s}"
-                operands.append(Operand(op_imp1 >> 5))
-                operands.append(Operand(op_imp1 & 0b11111 + 1))
+                operands.append(OperandBase(op_imp1 >> 5))
+                operands.append(OperandBase(op_imp1 & 0b11111 + 1))
                 gen[0].set_type(OperandType.OTHER)
             case 0x4:
                 inst = f"MOVX{s1}{s2}"
@@ -768,15 +768,15 @@ class N32Cpu(CpuBase):
             s2 = "D"
         elif opcode == 0x5:
             s2 = "B"
-        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s2)])
+        gen: list[GenOperandBase] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s2)])
         gen[0].set_type(OperandType.DATA)
         gen[1].set_type(OperandType.DATA)
-        operands: list[Operand] = []
+        operands: list[OperandBase] = []
         match opcode:
             case 0x0:
                 op_imp1 = self._disp()
                 inst = f"EXT{s}"
-                operands = [RegOperand(op_reg), gen[0], gen[1], Operand(op_imp1)]
+                operands = [RegOperand(op_reg), gen[0], gen[1], OperandBase(op_imp1)]
                 gen[0].set_type(OperandType.OTHER)
             case 0x1:
                 inst = "CVTP"
@@ -785,7 +785,7 @@ class N32Cpu(CpuBase):
             case 0x2:
                 op_imp1 = self._disp()
                 inst = f"INS{s}"
-                operands = [RegOperand(op_reg), gen[0], gen[1], Operand(op_imp1)]
+                operands = [RegOperand(op_reg), gen[0], gen[1], OperandBase(op_imp1)]
                 gen[1].set_type(OperandType.OTHER)
             case 0x3:
                 inst = f"CHECK{s}"
@@ -847,8 +847,8 @@ class N32Cpu(CpuBase):
         inst: str = ""
         si: str = _INT_STR[op_int]
         sf: str = _FLT_STR[op_flt]
-        gen: list[GenOperand]
-        operands: list[Operand] = []
+        gen: list[GenOperandBase]
+        operands: list[OperandBase] = []
         match opcode:
             case 0x0:
                 gen = self._gen([GenMode(op_gen1, si), GenMode(op_gen2, sf)])
@@ -931,10 +931,10 @@ class N32Cpu(CpuBase):
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _FLT_STR[op_flt]
-        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s)])
+        gen: list[GenOperandBase] = self._gen([GenMode(op_gen1, s), GenMode(op_gen2, s)])
         gen[0].set_type(OperandType.DATA)
         gen[1].set_type(OperandType.DATA)
-        operands: list[Operand] = [gen[0], gen[1]]
+        operands: list[OperandBase] = [gen[0], gen[1]]
         match opcode:
             case 0x0:
                 inst = f"ADD{s}"
@@ -1004,8 +1004,8 @@ class N32Cpu(CpuBase):
             raise UndError(op8, self.pc, msg)
         inst: str = ""
         s: str = _INT_STR[op_int]
-        gen: list[GenOperand] = self._gen([GenMode(op_gen1, s)])
-        operands: list[Operand] = []
+        gen: list[GenOperandBase] = self._gen([GenMode(op_gen1, s)])
+        operands: list[OperandBase] = []
         match opcode:
             case 0x0:
                 inst = "RDVAL"
@@ -1136,7 +1136,7 @@ def make_case_data(d: DisRefABC, size: str, address: int, base: int, count: int 
     return length
 
 
-class QuickOperand(Operand):
+class QuickOperand(OperandBase):
     """Quick Operand class."""
 
     @override
@@ -1144,7 +1144,7 @@ class QuickOperand(Operand):
         return f"={self.value}"
 
 
-class ExternalOperand(Operand):
+class ExternalOperand(OperandBase):
     """External Operand class."""
 
     @override
@@ -1183,7 +1183,7 @@ class ExternalOperand(Operand):
         return str(self)
 
 
-class PCDispOperand(Operand):
+class PCDispOperand(OperandBase):
     """PCDisp Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.ADDRESS) -> None:
@@ -1232,7 +1232,7 @@ class PCDispOperand(Operand):
         return f":{target:X}"
 
 
-class RegListOperand(Operand):
+class RegListOperand(OperandBase):
     """RegList Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1261,7 +1261,7 @@ class RegListROperand(RegListOperand):
         return f"[{regs}]"
 
 
-class ProcRegOperand(Operand):
+class ProcRegOperand(OperandBase):
     """ProcReg Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1280,7 +1280,7 @@ class ProcRegOperand(Operand):
         return PROCREG_STR[self.value]
 
 
-class StrOperand(Operand):
+class StrOperand(OperandBase):
     """Str Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1308,7 +1308,7 @@ class StrOperand(Operand):
         return ""
 
 
-class CfgListOperand(Operand):
+class CfgListOperand(OperandBase):
     """CfgList Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1336,7 +1336,7 @@ class CfgListOperand(Operand):
         return f"[{','.join(o)}]"
 
 
-class RegOperand(Operand):
+class RegOperand(OperandBase):
     """Register Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1355,7 +1355,7 @@ class RegOperand(Operand):
         return f"R{self.value}"
 
 
-class MMURegOperand(Operand):
+class MMURegOperand(OperandBase):
     """MMUReg Operand class."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1374,7 +1374,7 @@ class MMURegOperand(Operand):
         return MMUREG_STR[self.value]
 
 
-class GenOperand(Operand):
+class GenOperandBase(OperandBase):
     """Gen Operand class."""
 
     def __init__(self, s: str, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1403,7 +1403,7 @@ class GenOperand(Operand):
     def __eq__(self, value: object, /) -> bool:
         if type(self) is not type(value):
             return NotImplemented
-        if not isinstance(value, GenOperand):
+        if not isinstance(value, GenOperandBase):
             return NotImplemented
         return (self.size, self.value) == (value.size, value.value)
 
@@ -1431,7 +1431,7 @@ class GenOperand(Operand):
                     d.add_note(address, str(exc))
 
 
-class RegGenOperand(GenOperand):
+class RegGenOperand(GenOperandBase):
     """Register Gen Operand class."""
 
     def __init__(self, s: str, v: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1512,7 +1512,7 @@ class RegRelGenOperand(RegGenOperand):
         return hash((type(self), self.size, self.value, self.offset))
 
 
-class MemRelGenOperand(GenOperand):
+class MemRelGenOperand(GenOperandBase):
     """Memory Relative Gen Operand class."""
 
     def __init__(self, s: str, v: int, o1: int, o2: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1622,7 +1622,7 @@ class SBRelGenOperand(MemRelGenOperand):
         return str(self)
 
 
-class ImmGenOperand(GenOperand):
+class ImmGenOperand(GenOperandBase):
     """Immediate Gen Operand class."""
 
     @override
@@ -1630,7 +1630,7 @@ class ImmGenOperand(GenOperand):
         return f"={self.value}"
 
 
-class ImmFGenOperand(GenOperand):
+class ImmFGenOperand(GenOperandBase):
     """Immediate Float Gen Operand class."""
 
     @override
@@ -1652,7 +1652,7 @@ class ImmFGenOperand(GenOperand):
         return f"={v}"
 
 
-class AbsGenOperand(GenOperand):
+class AbsGenOperand(GenOperandBase):
     """Absolute Gen Operand class."""
 
     @override
@@ -1696,7 +1696,7 @@ class AbsGenOperand(GenOperand):
         return str(self)
 
 
-class ExtGenOperand(GenOperand):
+class ExtGenOperand(GenOperandBase):
     """External Gen Operand class."""
 
     def __init__(self, s: str, v: int, o: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1770,7 +1770,7 @@ class ExtGenOperand(GenOperand):
         return str(self)
 
 
-class TOSGenOperand(GenOperand):
+class TOSGenOperand(GenOperandBase):
     """TOS Gen Operand class."""
 
     def __init__(self, s: str, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1792,7 +1792,7 @@ class TOSGenOperand(GenOperand):
         return "TOS"
 
 
-class MemGenOperand(GenOperand):
+class MemGenOperand(GenOperandBase):
     """Memory Gen Operand class."""
 
     def __init__(self, s: str, v: int, o: int, *, t: OperandType = OperandType.OTHER) -> None:
@@ -1946,10 +1946,10 @@ class PCGenOperand(MemGenOperand):
         return f":{target:X}"
 
 
-class IndexGenOperand(GenOperand):
+class IndexGenOperand(GenOperandBase):
     """Indexed Gen Operand class."""
 
-    def __init__(self, s: str, v: int, sc: str, op: GenOperand, *, t: OperandType = OperandType.OTHER) -> None:
+    def __init__(self, s: str, v: int, sc: str, op: GenOperandBase, *, t: OperandType = OperandType.OTHER) -> None:
         """Initialise IndexGenOperand.
 
         :param s: gen size
@@ -1959,7 +1959,7 @@ class IndexGenOperand(GenOperand):
         :param sc: index scale
         :type sc: str
         :param op: base operand
-        :type op: GenOperand
+        :type op: GenOperandBase
         :param t: operand data type
         :type t: OperandType, optional
         """
@@ -1968,7 +1968,7 @@ class IndexGenOperand(GenOperand):
         super().__init__(s, v, t=t)
         self.scale: str = sc
         """Index scale."""
-        self.operand: GenOperand = op
+        self.operand: GenOperandBase = op
         """Base Operand."""
         self._target: int | None = None
         """Target address for operand."""
@@ -2092,7 +2092,7 @@ class CxpOpcode(JsrOpcode):
         super().update_references(address, d)
         assert isinstance(d, N32DisRefABC)
         assert self.target_operand is not None
-        o: Operand = self.operands[self.target_operand]
+        o: OperandBase = self.operands[self.target_operand]
         assert isinstance(o, ExternalOperand)
         sub: int | str | None = d.get_ext_address(o.value, address)
         if sub is None:
@@ -2124,7 +2124,7 @@ class RxpOpcode(StopOpcode):
 class SvcOpcode(JumpOpcode):
     """SVC Opcode class."""
 
-    def __init__(self, l: int, i: str, op: list[Operand]) -> None:
+    def __init__(self, l: int, i: str, op: list[OperandBase]) -> None:
         """Initialise SvcOpcode.
 
         :param l: length of instruction in bytes
@@ -2132,7 +2132,7 @@ class SvcOpcode(JumpOpcode):
         :param i: instruction
         :type i: str
         :param op: operands
-        :type op: list[Operand]
+        :type op: list[OperandBase]
         """
         super().__init__(l, i, op, t=None)
 
@@ -2201,7 +2201,7 @@ class CaseOpcode(JumpOpcode):
         :rtype: int|None
         """
         if self.target_operand is not None:
-            o: Operand = self.operands[self.target_operand]
+            o: OperandBase = self.operands[self.target_operand]
             if isinstance(o, ImmGenOperand):
                 return address + o.value
         return None
@@ -2218,7 +2218,7 @@ class CaseOpcode(JumpOpcode):
         :rtype: list[int|None]
         """
         if self.target_operand is not None:
-            o: Operand = self.operands[self.target_operand]
+            o: OperandBase = self.operands[self.target_operand]
             if isinstance(o, IndexGenOperand):
                 target: int | None = o.target_indirect(address, d)
                 if target is not None:
@@ -2241,8 +2241,8 @@ class CheckOpcode(Opcode):
         :type d: DisRefABC
         """
         super().update_references(address, d)
-        o: Operand = self.operands[1]
-        assert isinstance(o, GenOperand)
+        o: OperandBase = self.operands[1]
+        assert isinstance(o, GenOperandBase)
         target: int | None = o.target(address, d)
         if target is not None and d.data_valid(target):
             try:

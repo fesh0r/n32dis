@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, override
 
 from n32dis.base import DataDir, DisError, LoaderABC, ProcessorType, RefType
-from n32dis.dis import Dis
+from n32dis.dis import DisBase
 from n32dis.m6502.cpu import ADDRESS_BITS, M6502Cpu, M6502Variant
 from n32dis.memory import MemorySpaceFull
 from n32dis.util import emit, is_printable
@@ -29,7 +29,7 @@ _ASM_DATA: dict[DataDir, dict[int, str]] = {
 }
 
 
-class M6502Dis(Dis):
+class M6502Dis(DisBase):
     """M6502 disassembler class."""
 
     def __init__(

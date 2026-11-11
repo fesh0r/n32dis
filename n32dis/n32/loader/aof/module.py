@@ -13,8 +13,8 @@ from n32dis.n32.loader.aof.area import Area, CodeArea, CommonArea
 from n32dis.n32.loader.aof.commands import (
     AreaCmd,
     AreaFlag,
-    BaseCmd,
     Cmd,
+    CmdBase,
     EntryCmd,
     HandlerCmd,
     HeaderFlag,
@@ -35,9 +35,9 @@ from n32dis.n32.loader.aof.link import (
     AreaEndLink,
     AreaLenLink,
     AreaLink,
-    BaseLink,
     ConstLink,
     GlobalCodeLink,
+    LinkBase,
     LocalCodeLink,
     SymbolLink,
 )
@@ -45,10 +45,10 @@ from n32dis.n32.loader.aof.reloc import (
     AreaEndReloc,
     AreaLenReloc,
     AreaReloc,
-    BaseReloc,
     ConstReloc,
     GlobalCodeReloc,
     LocalCodeReloc,
+    RelocBase,
     SymbolReloc,
 )
 from n32dis.n32.loader.aof.sb import AbsoluteSB, AreaSB, SymbolSB
@@ -60,8 +60,8 @@ if TYPE_CHECKING:
     from n32dis.base import ConstantABC, DisRefABC, MemorySpaceABC, RefType
     from n32dis.binstream import BinaryStream
     from n32dis.n32.loader.aof.area import Import
-    from n32dis.n32.loader.aof.sb import BaseSB
-    from n32dis.n32.loader.aof.symbol import BaseSymbol
+    from n32dis.n32.loader.aof.sb import SBBase
+    from n32dis.n32.loader.aof.symbol import SymbolBase
 
 RELOC_DATA: bytes = b"\xde\xad\xbe\xef"
 """Reloc placeholder bytes."""
@@ -73,11 +73,11 @@ class Module(N32LoaderABC):
     """Class implementing single :class:`Module` of aof file."""
 
     # build mapping of command byte to class
-    _cmd_map: ClassVar[dict[Cmd, type[BaseCmd]]] = {c.command: c for c in BaseCmd.__subclasses__()}
+    _cmd_map: ClassVar[dict[Cmd, type[CmdBase]]] = {c.command: c for c in CmdBase.__subclasses__()}
 
     def __init__(self) -> None:
         """Initialise new :class:`Module`."""
-        self.commands: list[BaseCmd] = []
+        self.commands: list[CmdBase] = []
         """List of all commands in module."""
         self.areas: dict[int, Area] = {}
         """Dict of areas in module, keyed by area tag."""
@@ -104,13 +104,13 @@ class Module(N32LoaderABC):
         """:class:`LanguageCode` field giving source language of module."""
         self.parsed: bool = False
         """When True command list of module has already been parsed."""
-        self.symbols: dict[str, BaseSymbol] = {}
+        self.symbols: dict[str, SymbolBase] = {}
         """Dict of symbols in module, keyed by symbol name."""
-        self.linktable: dict[int, BaseLink] = {}
+        self.linktable: dict[int, LinkBase] = {}
         """Dict of linktable entries in module, keyed by external number."""
         self.imports: dict[str, Import] = {}
         """Dict of link and reloc imports in module, keyed by import name."""
-        self.sb: BaseSB | None = None
+        self.sb: SBBase | None = None
         """SB type for module."""
         self.constants: dict[str, ConstantABC] = {}
         """Dict of constants in module, keyed by name."""
@@ -120,7 +120,7 @@ class Module(N32LoaderABC):
         """Module data."""
         self.data_type: bytearray = bytearray()
         """List of type of all module data."""
-        self.relocs: dict[int, BaseReloc] = {}
+        self.relocs: dict[int, RelocBase] = {}
         """Dict of relocs in module, keyed by address."""
         self.area_order: list[int] = []
         """Array of area tags in order of areas in memory."""
@@ -181,7 +181,7 @@ class Module(N32LoaderABC):
             msg = "Not yet parsed"
             raise AOFError(msg)
         bytes_written: int = 0
-        c: BaseCmd
+        c: CmdBase
         for c in self.commands:
             bytes_written += c.write(stream)
         return bytes_written
@@ -284,7 +284,7 @@ class Module(N32LoaderABC):
         area: Area
         for area in self.areas.values():
             area.update_references(d)
-        symbol: BaseSymbol
+        symbol: SymbolBase
         if "F_MAIN" in self.symbols and self.name in self.symbols:
             symbol = self.symbols[self.name]
             if isinstance(symbol, CodeSymbol) and symbol.offset == 0:
@@ -292,7 +292,7 @@ class Module(N32LoaderABC):
                 symbol.skip_entry = True
         for symbol in self.symbols.values():
             symbol.update_references(d)
-        link: BaseLink
+        link: LinkBase
         for link in self.linktable.values():
             link.update_references(d)
         if self.sb is not None:
@@ -304,7 +304,7 @@ class Module(N32LoaderABC):
         for n in self.imports:
             d.add_name(n)
         address: int
-        reloc: BaseReloc
+        reloc: RelocBase
         for address, reloc in self.relocs.items():
             _ = make_reloc(d, address, reloc)
 
@@ -535,7 +535,7 @@ class Module(N32LoaderABC):
     def _process_header(self) -> None:
         msg: str
         seen_header: bool = False
-        cmd: BaseCmd
+        cmd: CmdBase
         for cmd in filter(lambda c: c.command == Cmd.MODULE_HEADER, self.commands):
             assert isinstance(cmd, ModuleHeaderCmd)
             if seen_header:
@@ -562,7 +562,7 @@ class Module(N32LoaderABC):
         area: Area
         i: int
         area_tag: int
-        cmd: BaseCmd
+        cmd: CmdBase
         for area_tag, cmd in enumerate(filter(lambda c: c.command == Cmd.AREA, self.commands), start=1):
             assert isinstance(cmd, AreaCmd)
             flags: AreaFlag = cmd.flags & ~AreaFlag.OPT_ONLY
@@ -612,7 +612,7 @@ class Module(N32LoaderABC):
         msg: str
         cur_area: Area | None = self.areas.get(1)
         cur_offset: int = 0
-        cmd: BaseCmd
+        cmd: CmdBase
         for cmd in self.commands:
             match cmd:
                 case EntryCmd():
@@ -678,7 +678,7 @@ class Module(N32LoaderABC):
 
     def _process_sb(self, cmd: SBCmd) -> None:
         msg: str
-        sb: BaseSB
+        sb: SBBase
         match cmd.mode:
             case SBType.CONSTANT:
                 sb = AbsoluteSB(cmd.offset)
@@ -702,7 +702,7 @@ class Module(N32LoaderABC):
 
     def _process_symbol(self, cmd: SymbolCmd) -> None:
         msg: str
-        symbol: BaseSymbol
+        symbol: SymbolBase
         area: Area | None
         type_info: bytes | None = None
         if cmd.sym_type in {SymbolType.ABS_T, SymbolType.DATA_T, SymbolType.CODE_T}:
@@ -736,7 +736,7 @@ class Module(N32LoaderABC):
     def _process_link(self, cmd: LinkCmd) -> None:
         msg: str
         area: Area | None
-        link: BaseLink
+        link: LinkBase
         match cmd.mode:
             case LinkType.CONST:
                 assert cmd.offset is not None
@@ -794,7 +794,7 @@ class Module(N32LoaderABC):
     def _process_reloc(self, reloc_area: Area, reloc_offset: int, cmd: RelocCmd) -> None:
         msg: str
         area: Area | None
-        reloc: BaseReloc
+        reloc: RelocBase
         match cmd.mode:
             case LinkType.CONST:
                 assert cmd.offset is not None
