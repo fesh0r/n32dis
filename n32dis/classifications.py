@@ -627,7 +627,13 @@ class RelocCfBase(CfBase):
         assert self._address == address
         assert self._address is not None
         super().update_references(self._address, d)
-        self.reloc.update_references(self._address, d)
+        target: int | None = self.reloc.target()
+        if target is not None:
+            ref_type: RefType | None = self.reloc.ref_type()
+            assert ref_type is not None
+            d.add_reference(target, ref_type, self._address)
+            if ref_type in (RefType.JSR, RefType.JUMP):
+                d.add_entry(target)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -644,7 +650,7 @@ class RelocCfBase(CfBase):
         assert self._address is not None
         out: list[str] = []
         b: bytes = d.get_bytes(self._address, self.length)
-        line: str = self.reloc.emit(self._address, d)
+        line: str = self.reloc.emit(d)
         out.extend(d.format_line(self._address, line, b, cf=self))
         return out
 

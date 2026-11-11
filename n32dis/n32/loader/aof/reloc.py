@@ -72,11 +72,18 @@ class RelocBase(RelocABC):
         return None
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def ref_type(self) -> RefType | None:
+        """Get reference type of reloc.
+
+        :return: reference type
+        :rtype: RefType|None
+        """
+        return None
+
+    @override
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for reloc.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: reloc string
@@ -90,11 +97,9 @@ class ConstReloc(RelocBase):
     """Class implementing :class:`ConstReloc`."""
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for reloc.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: reloc string
@@ -143,11 +148,18 @@ class AreaReloc(RelocBase):
             return None
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def ref_type(self) -> RefType | None:
+        """Get reference type of reloc.
+
+        :return: reference type
+        :rtype: RefType|None
+        """
+        return RefType.DATA
+
+    @override
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for reloc.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: reloc string
@@ -162,19 +174,6 @@ class AreaReloc(RelocBase):
         else:
             operand = f"{self.area.label}{offset_sign(self.offset)}"
         return emit("ADDRESS", operand)
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for reloc.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        target: int | None = self.target()
-        if target is not None:
-            d.add_reference(target, RefType.DATA, address)
 
 
 class SymbolReloc(RelocBase):
@@ -272,11 +271,9 @@ class GlobalCodeReloc(RelocBase):
         return self.import_.label
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for reloc.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: reloc string
@@ -322,11 +319,18 @@ class LocalCodeReloc(RelocBase):
         return self.area.address(self.offset)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def ref_type(self) -> RefType | None:
+        """Get reference type of reloc.
+
+        :return: reference type
+        :rtype: RefType|None
+        """
+        return RefType.JSR
+
+    @override
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for reloc.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: reloc string
@@ -337,20 +341,6 @@ class LocalCodeReloc(RelocBase):
         label: str | None = d.get_label(target)
         assert label is not None
         return emit("CDESC", label)
-
-    @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for reloc.
-
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        target: int | None = self.target()
-        assert target is not None
-        d.add_reference(target, RefType.JSR, address)
-        d.add_entry(target)
 
 
 class AreaLenReloc(RelocBase):

@@ -131,23 +131,19 @@ class RelocABC(ABC):
         """
         ...
 
-    def update_references(self, address: int, d: DisRefABC) -> None:
-        """Update references for reloc.
+    @abstractmethod
+    def ref_type(self) -> RefType | None:
+        """Get reference type of reloc.
 
-        :param address: address of classification
-        :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :return: reference type
+        :rtype: RefType|None
         """
-        _ = address
-        _ = d
+        ...
 
     @abstractmethod
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string for reloc.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: reloc string
