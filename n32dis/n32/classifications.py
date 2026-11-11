@@ -30,33 +30,26 @@ class SvcNumCf(ByteCf):
         self._next_pc: int | None = None
         """Next PC."""
 
-    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
+    def next_pc(self, d: DisRefABC) -> list[int | None]:
         """Get list of possible next pc addresses.
 
-        :param address: instruction address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        assert self._base == address
-        assert self._base is not None
         _ = d
         return [self._next_pc]
 
     @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address == address
         assert self._address is not None
-        super().update_references(self._address, d)
+        super().update_references(d)
         assert isinstance(d, N32DisRefABC)
         svc: int = d.get_byte(self._address)
         label: str = d.make_constant(svc, name=d.get_svc(svc))
@@ -65,17 +58,14 @@ class SvcNumCf(ByteCf):
         self._next_pc = d.sub_callback(label, self._address + self.length)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
@@ -127,37 +117,29 @@ class CaseDataCf(DataCfBase):
     def __hash__(self) -> int:
         return hash((type(self), self.width, self.length))
 
-    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
+    def next_pc(self, d: DisRefABC) -> list[int | None]:
         """Get list of possible next pc addresses.
 
-        :param address: instruction address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        assert self._base == address
         assert self._address is not None
-        assert self._base is not None
         _ = d
         out: list[int | None] = [None]
         out.extend(self.targets)
         return out
 
     @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address == address
         assert self._address is not None
         _ = d
-        assert self._base is not None
         b: bytes
         for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
             val: int = int.from_bytes(b, byteorder="little", signed=True)
@@ -166,17 +148,14 @@ class CaseDataCf(DataCfBase):
             d.add_reference(target, RefType.JUMP)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         out: list[str] = []

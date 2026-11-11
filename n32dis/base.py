@@ -60,22 +60,18 @@ class CfABC(ABC):
         ...
 
     @abstractmethod
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
         ...
 
     @abstractmethod
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
@@ -88,11 +84,9 @@ class OpcodeABC(CfABC, ABC):
     """Opcode abstract base class."""
 
     @abstractmethod
-    def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
+    def next_pc(self, d: DisRefABC) -> list[int | None]:
         """Get list of possible next pc addresses.
 
-        :param address: instruction address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of next pc addresses

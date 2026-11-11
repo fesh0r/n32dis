@@ -49,15 +49,12 @@ class CfBase(CfABC, ABC):
         self._address = address
 
     @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address == address
         assert self._address is not None
 
 
@@ -103,17 +100,14 @@ class DataCfBase(CfBase):
         return hash((type(self), self.width, self.length))
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         directive: str | None
@@ -202,17 +196,14 @@ class FloatCfBase(DataCfBase):
     """Base of Float Cf classes."""
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         out: list[str] = []
@@ -296,17 +287,14 @@ class StringCf(CfBase):
         return hash((type(self), self.length))
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         out: list[str] = []
@@ -324,35 +312,29 @@ class PStringCf(StringCf):
     """PStringCf Cf class."""
 
     @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
-        super().update_references(self._address, d)
+        super().update_references(d)
         length: int = d.get_byte(self._address)
         if length != self.length - 1:
             msg = f"Invalid PString length: {length} != {self.length - 1}"
             raise DisError(msg)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         out: list[str] = []
@@ -370,17 +352,14 @@ class UninitCfBase(DataCfBase):
     """Base Uninit Cf class."""
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         out: list[str] = []
@@ -482,17 +461,14 @@ class SkipCf(CfBase):
         return f"{cn(self)}(l={self.length})"
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         return []
 
@@ -536,35 +512,29 @@ class AlignCf(CfBase):
         return hash((type(self), self.width, self.length))
 
     @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
-        super().update_references(self._address, d)
+        super().update_references(d)
         end_address: int = self._address + self.length
         if end_address % self.width != 0:
             msg = f"Invalid alignment end: 0x{end_address:04X} % {self.width}"
             raise DisError(msg)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         out: list[str] = []
@@ -616,17 +586,14 @@ class RelocCfBase(CfBase):
         return hash((type(self), self.width, self.reloc))
 
     @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address == address
         assert self._address is not None
-        super().update_references(self._address, d)
+        super().update_references(d)
         target: int | None = self.reloc.target()
         if target is not None:
             ref_type: RefType | None = self.reloc.ref_type()
@@ -636,17 +603,14 @@ class RelocCfBase(CfBase):
                 d.add_entry(target)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         out: list[str] = []
         b: bytes = d.get_bytes(self._address, self.length)
@@ -705,15 +669,12 @@ class OffsetDataCf(DataCfBase):
         return hash((type(self), self.width, self.length))
 
     @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address == address
         assert self._address is not None
         assert self.base is not None
         d.add_reference(self.base, RefType.DATA, self._address)
@@ -724,17 +685,14 @@ class OffsetDataCf(DataCfBase):
             d.add_reference(target, RefType.DATA, self._address)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         out: list[str] = []
@@ -779,15 +737,12 @@ class AddressCf(DataCfBase):
         return hash((type(self), self.width, self.length))
 
     @override
-    def update_references(self, address: int, d: DisRefABC) -> None:
+    def update_references(self, d: DisRefABC) -> None:
         """Update references for classification.
 
-        :param address: address of classification
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address == address
         assert self._address is not None
         b: bytes
         for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
@@ -795,17 +750,14 @@ class AddressCf(DataCfBase):
             d.add_reference(target, RefType.DATA, self._address)
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> list[str]:
+    def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
-        :param address: address
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address == address
         assert self._address is not None
         msg: str
         out: list[str] = []

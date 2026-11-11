@@ -205,7 +205,7 @@ def main() -> None:
     _ = make_case_data(d, "B", nmi_table, nmi_base, 6)
     cf = d.get_cf(nmi_table)
     assert isinstance(cf, CaseDataCf)
-    for i in cf.next_pc(nmi_base, d):
+    for i in cf.next_pc(d):
         if i is not None:
             make_entry(d, i)
 

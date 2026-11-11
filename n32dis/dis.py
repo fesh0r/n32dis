@@ -103,7 +103,7 @@ class DisBase(DisRefABC, ABC):
                 try:
                     o: OpcodeABC = self._cpu.disassemble_single(address)
                     self.add_cf(address, o)
-                    new_entry_points: list[int | None] = o.next_pc(address, self)
+                    new_entry_points: list[int | None] = o.next_pc(self)
                     next_pc: int | None = new_entry_points.pop(0)
                     a: int | None
                     for a in new_entry_points:
@@ -324,17 +324,6 @@ class DisBase(DisRefABC, ABC):
         result: str = "\n".join(out)
         return result
 
-    def update_references(self, address: int) -> None:
-        """Generate references for address.
-
-        :param address: address
-        :type address: int
-        """
-        c: CfType = self._cf.get_cf(address)
-        if not isinstance(c, CfABC):
-            return
-        c.update_references(address, self)
-
     @override
     def address_valid(self, address: int) -> bool:
         """Check if address is valid for processor.
@@ -497,7 +486,7 @@ class DisBase(DisRefABC, ABC):
             msg = f"Already classified: 0x{address:04X} {c_list} {c}"
             raise CfError(msg)
         self._cf.add_cf(address, c)
-        c.update_references(address, self)
+        c.update_references(self)
 
     @override
     def get_cf(self, address: int) -> CfType:
@@ -790,7 +779,7 @@ class DisBase(DisRefABC, ABC):
                 out.extend(self._label.get_all_labels(address))
                 if self._loader:
                     out.extend(self._loader.mid_lines(address, self))
-                out.extend(c.emit(address, self))
+                out.extend(c.emit(self))
                 if self._loader:
                     out.extend(self._loader.post_lines(address, self))
                 if address in self.offset_constants:

@@ -830,34 +830,28 @@ class RelOperand(OperandBase):
         return f"*{offset_sign_pc(self.value)}"
 
     @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
+    def target(self, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self._address + self.opcode_size + self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target(self._address, d)
+        target: int | None = self.target(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -884,34 +878,28 @@ class ZpOperand(OperandBase):
         return f"&{self.value:02X}"
 
     @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
+    def target(self, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target(self._address, d)
+        target: int | None = self.target(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -938,34 +926,28 @@ class ZpXOperand(OperandBase):
         return f"&{self.value:02X},X"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -992,34 +974,28 @@ class ZpYOperand(OperandBase):
         return f"&{self.value:02X},Y"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1046,34 +1022,28 @@ class AbsOperand(OperandBase):
         return f"&{self.value:04X}"
 
     @override
-    def target(self, address: int, d: DisRefABC) -> int | None:
+    def target(self, d: DisRefABC) -> int | None:
         """Return target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target(self._address, d)
+        target: int | None = self.target(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1100,34 +1070,28 @@ class AbsXOperand(OperandBase):
         return f"&{self.value:04X},X"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1154,34 +1118,28 @@ class AbsYOperand(OperandBase):
         return f"&{self.value:04X},Y"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1208,34 +1166,28 @@ class IndXOperand(OperandBase):
         return f"(&{self.value:02X},X)"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1262,34 +1214,28 @@ class IndYOperand(OperandBase):
         return f"(&{self.value:02X}),Y"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1316,34 +1262,28 @@ class IndAbsOperand(OperandBase):
         return f"&{self.value:04X}"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1370,34 +1310,28 @@ class IndOperand(OperandBase):
         return f"(&{self.value:02X})"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1424,34 +1358,28 @@ class IndAbsXOperand(OperandBase):
         return f"(&{self.value:04X},X)"
 
     @override
-    def target_indirect(self, address: int, d: DisRefABC) -> int | None:
+    def target_indirect(self, d: DisRefABC) -> int | None:
         """Return indirect target address of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address == address
         assert self._address is not None
         return self.value
 
     @override
-    def emit(self, address: int, d: DisRefABC) -> str:
+    def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
-        :param address: address of base opcode
-        :type address: int
         :param d: disassembler instance
         :type d: DisRefABC
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address == address
         assert self._address is not None
-        target: int | None = self.target_indirect(self._address, d)
+        target: int | None = self.target_indirect(d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
