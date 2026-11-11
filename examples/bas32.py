@@ -29,12 +29,6 @@ if TYPE_CHECKING:
     from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
 
 o_entries: list[Cmd2Args] = [
-    0x21B2,
-    0x21B4,
-    0x21B6,
-    0x21B8,
-    0x21BA,
-    0x21BC,
     0x2D76,
     0x2D7C,
     (0x5DC, "editor_entry"),
