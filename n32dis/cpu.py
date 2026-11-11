@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, override
 
 from n32dis.base import CpuABC, DisError, OpcodeABC, RefType
 from n32dis.classification import CfError
+from n32dis.classifications import CfBase
 from n32dis.util import cn, emit
 
 if TYPE_CHECKING:
@@ -104,6 +105,8 @@ class OperandBase:
         """
         self.value: int = v
         """Operand value."""
+        self._address: int | None = None
+        """Address of parent opcode."""
         self.type: OperandType = t
         """Operand data type."""
         self.is_jump_target: bool = False
@@ -128,6 +131,15 @@ class OperandBase:
     @override
     def __hash__(self) -> int:
         return hash((type(self), self.value))
+
+    def set_address(self, address: int) -> None:
+        """Set base address of operand.
+
+        :param address: address of classification
+        :type address: int
+        """
+        assert self._address is None
+        self._address = address
 
     def set_jump_target(self, *, is_jump_target: bool = True) -> None:
         """Set if this operand is a jump target.
@@ -155,7 +167,8 @@ class OperandBase:
         :return: target address
         :rtype: int|None
         """
-        _ = address
+        assert self._address == address
+        assert self._address is not None
         _ = d
         return None
 
@@ -169,7 +182,8 @@ class OperandBase:
         :return: indirect target address
         :rtype: int|None
         """
-        _ = address
+        assert self._address == address
+        assert self._address is not None
         _ = d
         return None
 
@@ -181,18 +195,20 @@ class OperandBase:
         :param d: disassembler instance
         :type d: DisRefABC
         """
+        assert self._address == address
+        assert self._address is not None
         target: int | None
-        target = self.target(address, d)
+        target = self.target(self._address, d)
         if target is not None and d.label_valid(target):
             ref_type: RefType
             if self.is_jump_target and self.type == OperandType.ADDRESS:
                 ref_type = RefType.JUMP
             else:
                 ref_type = RefType.DATA
-            d.add_reference(target, ref_type, address)
-        target = self.target_indirect(address, d)
+            d.add_reference(target, ref_type, self._address)
+        target = self.target_indirect(self._address, d)
         if target is not None and d.label_valid(target):
-            d.add_reference(target, RefType.DATA, address)
+            d.add_reference(target, RefType.DATA, self._address)
 
     def emit(self, address: int, d: DisRefABC) -> str:
         """Emit string representation of operand.
@@ -204,12 +220,13 @@ class OperandBase:
         :return: string representation of operand
         :rtype: str
         """
-        _ = address
+        assert self._address == address
+        assert self._address is not None
         _ = d
         return str(self)
 
 
-class Opcode(OpcodeABC):
+class Opcode(CfBase, OpcodeABC):
     """Base Opcode class."""
 
     def __init__(self, l: int, i: str, op: list[OperandBase]) -> None:
@@ -222,12 +239,11 @@ class Opcode(OpcodeABC):
         :param op: operands
         :type op: list[OperandBase]
         """
+        super().__init__(l)
         self.inst: str = i
         """String of instruction."""
         self.operands: list[OperandBase] = op
         """List of instruction operands."""
-        self._length: int = l
-        """Length of classification."""
 
     @override
     def __repr__(self) -> str:
@@ -252,16 +268,6 @@ class Opcode(OpcodeABC):
 
     @property
     @override
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        return self._length
-
-    @property
-    @override
     def is_code(self) -> bool:
         """Is this classification code.
 
@@ -280,6 +286,18 @@ class Opcode(OpcodeABC):
         return False
 
     @override
+    def set_address(self, address: int) -> None:
+        """Set address of classification.
+
+        :param address: address of classification
+        :type address: int
+        """
+        super().set_address(address)
+        o: OperandBase
+        for o in self.operands:
+            o.set_address(address)
+
+    @override
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
 
@@ -288,10 +306,12 @@ class Opcode(OpcodeABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
         o: OperandBase
         for o in self.operands:
-            o.update_references(address, d)
+            o.update_references(self._address, d)
 
     @override
     def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
@@ -304,8 +324,10 @@ class Opcode(OpcodeABC):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
+        assert self._address == address
+        assert self._address is not None
         _ = d
-        return [address + self.length]
+        return [self._address + self.length]
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -318,11 +340,13 @@ class Opcode(OpcodeABC):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
-        operands: str = ", ".join(i.emit(address, d) for i in self.operands)
+        b: bytes = d.get_bytes(self._address, self.length)
+        operands: str = ", ".join(i.emit(self._address, d) for i in self.operands)
         line: str = emit(self.inst, operands)
-        out.extend(d.format_line(address, line, b, cf=self))
+        out.extend(d.format_line(self._address, line, b, cf=self))
         if self.end_of_block:
             out.append("")
         return out
@@ -401,10 +425,12 @@ class JumpOpcode(Opcode):
         :return: jump address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         if self.target_operand is None:
             return None
         o: OperandBase = self.operands[self.target_operand]
-        return o.target(address, d)
+        return o.target(self._address, d)
 
     @override
     def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
@@ -417,7 +443,9 @@ class JumpOpcode(Opcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        return [self._next_pc, self.jump_target(address, d)]
+        assert self._address == address
+        assert self._address is not None
+        return [self._next_pc, self.jump_target(self._address, d)]
 
 
 class CondJumpOpcode(JumpOpcode):
@@ -442,8 +470,10 @@ class CondJumpOpcode(JumpOpcode):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
-        self._next_pc: int | None = address + self.length
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
+        self._next_pc: int | None = self._address + self.length
 
 
 class JsrOpcode(JumpOpcode):
@@ -468,11 +498,13 @@ class JsrOpcode(JumpOpcode):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
-        target: int | None = self.jump_target(address, d)
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
+        target: int | None = self.jump_target(self._address, d)
         if target is not None:
-            d.add_reference(target, RefType.JSR, address)
-        self._next_pc: int | None = d.sub_callback(target, address + self.length)
+            d.add_reference(target, RefType.JSR, self._address)
+        self._next_pc: int | None = d.sub_callback(target, self._address + self.length)
 
 
 class StopOpcode(Opcode):
@@ -499,4 +531,6 @@ class StopOpcode(Opcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
+        assert self._address == address
+        assert self._address is not None
         return [None]

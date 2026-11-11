@@ -1,5 +1,6 @@
 """Classification classes."""
 
+from abc import ABC
 from typing import TYPE_CHECKING, override
 
 from n32dis.base import CfABC, DataDir, DisError, RefType
@@ -10,7 +11,57 @@ if TYPE_CHECKING:
     from n32dis.base import DisRefABC, RelocABC
 
 
-class DataCfBase(CfABC):
+class CfBase(CfABC, ABC):
+    """Cf base class."""
+
+    def __init__(self, l: int) -> None:
+        """Initialise CfBase.
+
+        :param l: length of classification in bytes
+        :type l: int
+        """
+        if l <= 0:
+            msg = f"Invalid classification length: {l}"
+            raise CfError(msg)
+        self._length: int = l
+        """Length of classification in bytes."""
+        self._address: int | None = None
+        """Address of classification."""
+
+    @property
+    @override
+    def length(self) -> int:
+        """Get length of classification.
+
+        :return: length in bytes of classification
+        :rtype: int
+        """
+        return self._length
+
+    @override
+    def set_address(self, address: int) -> None:
+        """Set address of classification.
+
+        :param address: address of classification
+        :type address: int
+        """
+        assert self._address is None
+        self._address = address
+
+    @override
+    def update_references(self, address: int, d: DisRefABC) -> None:
+        """Update references for classification.
+
+        :param address: address of classification
+        :type address: int
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address == address
+        assert self._address is not None
+
+
+class DataCfBase(CfBase):
     """Data Cf base class."""
 
     def __init__(self, l: int, w: int) -> None:
@@ -31,10 +82,9 @@ class DataCfBase(CfABC):
         if l % w != 0:
             msg = f"Data length not multiple of width: {l}"
             raise CfError(msg)
+        super().__init__(l)
         self.width: int = w
         """Width of classification element in bytes."""
-        self._length: int = l
-        """Length of classification in bytes."""
 
     @override
     def __repr__(self) -> str:
@@ -52,16 +102,6 @@ class DataCfBase(CfABC):
     def __hash__(self) -> int:
         return hash((type(self), self.width, self.length))
 
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        return self._length
-
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
@@ -73,6 +113,8 @@ class DataCfBase(CfABC):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         directive: str | None
         b: bytes
@@ -81,30 +123,30 @@ class DataCfBase(CfABC):
         cnt: int = self.length // self.width
         t: int | None = d.repeat_data_threshold
         if t is not None and cnt >= t:
-            b = d.get_bytes(address, self.length)
+            b = d.get_bytes(self._address, self.length)
             if directive := d.get_data_directive(DataDir.REPEATD, self.width):
                 v: bytes = b[: self.width]
                 if b.count(b[: self.width]) == cnt:
                     line = emit(directive, f"{cnt}, {int.from_bytes(v)}")
-                    out.extend(d.format_line(address, line, b, cf=self))
+                    out.extend(d.format_line(self._address, line, b, cf=self))
                     return out
             if directive := d.get_data_directive(DataDir.REPEAT, self.width):
                 if b.count(0) == self.length:
                     line = emit(directive, f"{cnt}")
-                    out.extend(d.format_line(address, line, b, cf=self))
+                    out.extend(d.format_line(self._address, line, b, cf=self))
                     return out
         directive = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
         i: int
-        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), 8)):
+        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), 8)):
             vals: list[int] = [int.from_bytes(v, byteorder="little") for v in chunk_bytes(b, self.width)]
             line = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if i == 0:
-                out.extend(d.format_line(address + i * 8, line, b, cf=self))
+                out.extend(d.format_line(self._address + i * 8, line, b, cf=self))
             else:
-                out.extend(d.format_line(address + i * 8, line, b))
+                out.extend(d.format_line(self._address + i * 8, line, b))
         return out
 
 
@@ -170,6 +212,8 @@ class FloatCfBase(DataCfBase):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.FLOAT, self.width)
@@ -178,13 +222,13 @@ class FloatCfBase(DataCfBase):
             raise DisError(msg)
         i: int
         b: bytes
-        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), 8)):
+        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), 8)):
             vals: list[float] = [float_from_bytes(v) for v in chunk_bytes(b, self.width)]
             line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if i == 0:
-                out.extend(d.format_line(address + i * 8, line, b, cf=self))
+                out.extend(d.format_line(self._address + i * 8, line, b, cf=self))
             else:
-                out.extend(d.format_line(address + i * 8, line, b))
+                out.extend(d.format_line(self._address + i * 8, line, b))
         return out
 
 
@@ -220,7 +264,7 @@ class DoubleCf(FloatCfBase):
         return f"{cn(self)}(l={self.length})"
 
 
-class StringCf(CfABC):
+class StringCf(CfBase):
     """String Cf class."""
 
     def __init__(self, l: int) -> None:
@@ -233,8 +277,7 @@ class StringCf(CfABC):
         if l == 0:
             msg = "String empty"
             raise CfError(msg)
-        self._length: int = l
-        """Length of classification in bytes."""
+        super().__init__(l)
 
     @override
     def __repr__(self) -> str:
@@ -252,16 +295,6 @@ class StringCf(CfABC):
     def __hash__(self) -> int:
         return hash((type(self), self.length))
 
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        return self._length
-
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
@@ -273,15 +306,17 @@ class StringCf(CfABC):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
+        b: bytes = d.get_bytes(self._address, self.length)
         directive: str | None = d.get_data_directive(DataDir.STRING)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
         line: str = emit(directive, d.format_string(b))
-        out.extend(d.format_line(address, line, b, cf=self))
+        out.extend(d.format_line(self._address, line, b, cf=self))
         return out
 
 
@@ -297,9 +332,11 @@ class PStringCf(StringCf):
         :param d: disassembler instance
         :type d: DisRefABC
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
-        super().update_references(address, d)
-        length: int = d.get_byte(address)
+        super().update_references(self._address, d)
+        length: int = d.get_byte(self._address)
         if length != self.length - 1:
             msg = f"Invalid PString length: {length} != {self.length - 1}"
             raise DisError(msg)
@@ -315,15 +352,17 @@ class PStringCf(StringCf):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
+        b: bytes = d.get_bytes(self._address, self.length)
         directive: str | None = d.get_data_directive(DataDir.STRING)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
         line: str = emit(directive, d.format_string(b, is_pstring=True))
-        out.extend(d.format_line(address, line, b, cf=self))
+        out.extend(d.format_line(self._address, line, b, cf=self))
         return out
 
 
@@ -341,15 +380,17 @@ class UninitCfBase(DataCfBase):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
+        b: bytes = d.get_bytes(self._address, self.length)
         directive: str | None = d.get_data_directive(DataDir.UNINIT, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
         line: str = emit(directive, str(self.length // self.width))
-        out.extend(d.format_line(address, line, b, cf=self))
+        out.extend(d.format_line(self._address, line, b, cf=self))
         return out
 
 
@@ -433,31 +474,12 @@ class DoubleUninitCf(DWordUninitCf):
         return f"{cn(self)}(l={self.length})"
 
 
-class SkipCf(CfABC):
+class SkipCf(CfBase):
     """Skip Cf class."""
-
-    def __init__(self, l: int) -> None:
-        """Initialise SkipCf.
-
-        :param l: length of classification in bytes
-        :type l: int
-        """
-        self._length: int = l
-        """Length of classification in bytes."""
 
     @override
     def __repr__(self) -> str:
         return f"{cn(self)}(l={self.length})"
-
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        return self._length
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -470,10 +492,12 @@ class SkipCf(CfABC):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         return []
 
 
-class AlignCf(CfABC):
+class AlignCf(CfBase):
     """Align Cf class."""
 
     def __init__(self, l: int, w: int) -> None:
@@ -491,8 +515,7 @@ class AlignCf(CfABC):
         if l >= w:
             msg = f"Align too long: {l} >= {w}"
             raise CfError(msg)
-        self._length: int = l
-        """Length of classification in bytes."""
+        super().__init__(l)
         self.width: int = w
         """Alignment width."""
 
@@ -512,16 +535,6 @@ class AlignCf(CfABC):
     def __hash__(self) -> int:
         return hash((type(self), self.width, self.length))
 
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        return self._length
-
     @override
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
@@ -531,9 +544,11 @@ class AlignCf(CfABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
-        super().update_references(address, d)
-        end_address: int = address + self.length
+        super().update_references(self._address, d)
+        end_address: int = self._address + self.length
         if end_address % self.width != 0:
             msg = f"Invalid alignment end: 0x{end_address:04X} % {self.width}"
             raise DisError(msg)
@@ -549,19 +564,21 @@ class AlignCf(CfABC):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
+        b: bytes = d.get_bytes(self._address, self.length)
         directive: str | None = d.get_data_directive(DataDir.ALIGN)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
         line: str = emit(directive, d.get_align_string(self.width))
-        out.extend(d.format_line(address, line, b, cf=self))
+        out.extend(d.format_line(self._address, line, b, cf=self))
         return out
 
 
-class RelocCfBase(CfABC):
+class RelocCfBase(CfBase):
     """Base Reloc Cf class."""
 
     def __init__(self, w: int, r: RelocABC) -> None:
@@ -572,6 +589,7 @@ class RelocCfBase(CfABC):
         :param r: Reloc instance
         :type r: RelocABC
         """
+        super().__init__(l=w)
         self.width: int = w
         """Reloc width in bytes."""
         self.reloc: RelocABC = r
@@ -597,16 +615,6 @@ class RelocCfBase(CfABC):
     def __hash__(self) -> int:
         return hash((type(self), self.width, self.reloc))
 
-    @property
-    @override
-    def length(self) -> int:
-        """Get length of classification.
-
-        :return: length in bytes of classification
-        :rtype: int
-        """
-        return self.width
-
     @override
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
@@ -616,8 +624,10 @@ class RelocCfBase(CfABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
-        self.reloc.update_references(address, d)
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
+        self.reloc.update_references(self._address, d)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -630,10 +640,12 @@ class RelocCfBase(CfABC):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         out: list[str] = []
-        b: bytes = d.get_bytes(address, self.length)
-        line: str = self.reloc.emit(address, d)
-        out.extend(d.format_line(address, line, b, cf=self))
+        b: bytes = d.get_bytes(self._address, self.length)
+        line: str = self.reloc.emit(self._address, d)
+        out.extend(d.format_line(self._address, line, b, cf=self))
         return out
 
 
@@ -695,15 +707,15 @@ class OffsetDataCf(DataCfBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        _ = address
-        _ = d
+        assert self._address == address
+        assert self._address is not None
         assert self.base is not None
-        d.add_reference(self.base, RefType.DATA, address)
+        d.add_reference(self.base, RefType.DATA, self._address)
         b: bytes
-        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+        for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
             val: int = int.from_bytes(b, byteorder="little", signed=True)
             target: int = val + self.base
-            d.add_reference(target, RefType.DATA, address)
+            d.add_reference(target, RefType.DATA, self._address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -716,6 +728,8 @@ class OffsetDataCf(DataCfBase):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
@@ -726,16 +740,16 @@ class OffsetDataCf(DataCfBase):
         assert base_label is not None
         i: int
         b: bytes
-        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
+        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
             val: int = int.from_bytes(b, byteorder="little", signed=True)
             target: int = val + self.base
             label: str | None = d.get_label(target)
             assert label is not None
             line: str = emit(directive, f"{label}-{base_label}")
             if i == 0:
-                out.extend(d.format_line(address + i * self.width, line, b, cf=self))
+                out.extend(d.format_line(self._address + i * self.width, line, b, cf=self))
             else:
-                out.extend(d.format_line(address + i * self.width, line, b))
+                out.extend(d.format_line(self._address + i * self.width, line, b))
         return out
 
 
@@ -767,12 +781,12 @@ class AddressCf(DataCfBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        _ = address
-        _ = d
+        assert self._address == address
+        assert self._address is not None
         b: bytes
-        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+        for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
             target: int = int.from_bytes(b, byteorder="little", signed=True)
-            d.add_reference(target, RefType.DATA, address)
+            d.add_reference(target, RefType.DATA, self._address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -785,6 +799,8 @@ class AddressCf(DataCfBase):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
@@ -793,13 +809,13 @@ class AddressCf(DataCfBase):
             raise DisError(msg)
         i: int
         b: bytes
-        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
+        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
             target: int = int.from_bytes(b, byteorder="little", signed=True)
             label: str | None = d.get_label(target)
             assert label is not None
             line: str = emit(directive, label)
             if i == 0:
-                out.extend(d.format_line(address + i * self.width, line, b, cf=self))
+                out.extend(d.format_line(self._address + i * self.width, line, b, cf=self))
             else:
-                out.extend(d.format_line(address + i * self.width, line, b))
+                out.extend(d.format_line(self._address + i * self.width, line, b))
         return out

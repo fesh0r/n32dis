@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import DataDir, DisError
+from n32dis.base import DataDir, DisError, RefType
 from n32dis.classifications import ByteCf, DataCfBase
 from n32dis.n32.base import N32DisRefABC
 from n32dis.util import chunk_bytes, cn, emit
@@ -14,13 +14,19 @@ if TYPE_CHECKING:
 class SvcNumCf(ByteCf):
     """SvcNum Cf class."""
 
-    def __init__(self) -> None:
-        """Initialise SvcNumCf."""
+    def __init__(self, a: int) -> None:
+        """Initialise SvcNumCf.
+
+        :param a: address of SVC opcode
+        :type a: int
+        """
         super().__init__(l=1)
         self.svc: int | None = None
         """SVC number."""
         self.svc_label: str | None = None
         """SVC name."""
+        self._base: int = a
+        """Address of SVC opcode."""
         self._next_pc: int | None = None
         """Next PC."""
 
@@ -34,7 +40,8 @@ class SvcNumCf(ByteCf):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        _ = address
+        assert self._base == address
+        assert self._base is not None
         _ = d
         return [self._next_pc]
 
@@ -47,13 +54,15 @@ class SvcNumCf(ByteCf):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
         assert isinstance(d, N32DisRefABC)
-        svc: int = d.get_byte(address)
+        svc: int = d.get_byte(self._address)
         label: str = d.make_constant(svc, name=d.get_svc(svc))
         self.svc = svc
         self.svc_label = label
-        self._next_pc = d.sub_callback(label, address + self.length)
+        self._next_pc = d.sub_callback(label, self._address + self.length)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -66,18 +75,20 @@ class SvcNumCf(ByteCf):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
-        b: bytes = d.get_bytes(address, self.length)
+        b: bytes = d.get_bytes(self._address, self.length)
         assert self.svc is not None
         svc: str = str(self.svc)
         if self.svc_label:
             svc = self.svc_label
         line: str = emit(directive, svc)
-        out.extend(d.format_line(address, line, b, cf=self))
+        out.extend(d.format_line(self._address, line, b, cf=self))
         return out
 
 
@@ -95,7 +106,7 @@ class CaseDataCf(DataCfBase):
         :type a: int
         """
         super().__init__(l, w)
-        self.case_address: int = a
+        self._base: int = a
         """Address of CASE Opcode."""
         self.targets: list[int] = []
         """Target addresses."""
@@ -126,7 +137,9 @@ class CaseDataCf(DataCfBase):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        _ = address
+        assert self._base == address
+        assert self._address is not None
+        assert self._base is not None
         _ = d
         out: list[int | None] = [None]
         out.extend(self.targets)
@@ -141,14 +154,16 @@ class CaseDataCf(DataCfBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        _ = address
+        assert self._address == address
+        assert self._address is not None
         _ = d
-        assert self.case_address is not None
+        assert self._base is not None
         b: bytes
-        for b in chunk_bytes(d.get_bytes(address, self.length), self.width):
+        for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
             val: int = int.from_bytes(b, byteorder="little", signed=True)
-            target: int = val + self.case_address
+            target: int = val + self._base
             self.targets.append(target)
+            d.add_reference(target, RefType.JUMP)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -161,22 +176,24 @@ class CaseDataCf(DataCfBase):
         :return: list of lines of classification
         :rtype: list[str]
         """
+        assert self._address == address
+        assert self._address is not None
         msg: str
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
-        case_label: str | None = d.get_label(self.case_address)
+        case_label: str | None = d.get_label(self._base)
         assert case_label is not None
         i: int
         b: bytes
-        for i, b in enumerate(chunk_bytes(d.get_bytes(address, self.length), self.width)):
+        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
             label: str | None = d.get_label(self.targets[i])
             assert label is not None
             line: str = emit(directive, f"{label}-{case_label}")
             if i == 0:
-                out.extend(d.format_line(address + i * self.width, line, b, cf=self))
+                out.extend(d.format_line(self._address + i * self.width, line, b, cf=self))
             else:
-                out.extend(d.format_line(address + i * self.width, line, b))
+                out.extend(d.format_line(self._address + i * self.width, line, b))
         return out

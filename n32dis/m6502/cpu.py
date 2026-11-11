@@ -840,7 +840,9 @@ class RelOperand(OperandBase):
         :return: target address
         :rtype: int|None
         """
-        return address + self.opcode_size + self.value
+        assert self._address == address
+        assert self._address is not None
+        return self._address + self.opcode_size + self.value
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -853,7 +855,9 @@ class RelOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -890,6 +894,8 @@ class ZpOperand(OperandBase):
         :return: target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -903,7 +909,9 @@ class ZpOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -940,6 +948,8 @@ class ZpXOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -953,7 +963,9 @@ class ZpXOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -990,6 +1002,8 @@ class ZpYOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1003,7 +1017,9 @@ class ZpYOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1040,6 +1056,8 @@ class AbsOperand(OperandBase):
         :return: target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1053,7 +1071,9 @@ class AbsOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1090,6 +1110,8 @@ class AbsXOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1103,7 +1125,9 @@ class AbsXOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1140,6 +1164,8 @@ class AbsYOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1153,7 +1179,9 @@ class AbsYOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1190,6 +1218,8 @@ class IndXOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1203,7 +1233,9 @@ class IndXOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1240,6 +1272,8 @@ class IndYOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1253,7 +1287,9 @@ class IndYOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1290,6 +1326,8 @@ class IndAbsOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1303,7 +1341,9 @@ class IndAbsOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1340,6 +1380,8 @@ class IndOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1353,7 +1395,9 @@ class IndOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1390,6 +1434,8 @@ class IndAbsXOperand(OperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return self.value
 
     @override
@@ -1403,7 +1449,9 @@ class IndAbsXOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target_indirect(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target_indirect(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):

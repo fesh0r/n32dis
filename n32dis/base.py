@@ -50,6 +50,16 @@ class CfABC(ABC):
         """
         return False
 
+    @abstractmethod
+    def set_address(self, address: int) -> None:
+        """Set address of classification.
+
+        :param address: address of classification
+        :type address: int
+        """
+        ...
+
+    @abstractmethod
     def update_references(self, address: int, d: DisRefABC) -> None:
         """Update references for classification.
 
@@ -58,8 +68,7 @@ class CfABC(ABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        _ = address
-        _ = d
+        ...
 
     @abstractmethod
     def emit(self, address: int, d: DisRefABC) -> list[str]:
@@ -114,7 +123,7 @@ class RelocABC(ABC):
         ...
 
     @abstractmethod
-    def get_address(self) -> int | None:
+    def target(self) -> int | None:
         """Get target address of reloc.
 
         :return: address of reloc

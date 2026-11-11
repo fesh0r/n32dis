@@ -63,7 +63,7 @@ class RelocBase(RelocABC):
         raise NotImplementedError
 
     @override
-    def get_address(self) -> int | None:
+    def target(self) -> int | None:
         """Get target address of reloc.
 
         :return: address of reloc
@@ -131,7 +131,7 @@ class AreaReloc(RelocBase):
         return f"{cn(self)} offset:{self.offset} area:{self.area.label!r}"
 
     @override
-    def get_address(self) -> int | None:
+    def target(self) -> int | None:
         """Get target address of reloc.
 
         :return: address of reloc
@@ -154,7 +154,7 @@ class AreaReloc(RelocBase):
         :rtype: str
         """
         operand: str
-        target: int | None = self.get_address()
+        target: int | None = self.target()
         if target is not None:
             label: str | None = d.get_label(target)
             assert label is not None
@@ -172,7 +172,7 @@ class AreaReloc(RelocBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        target: int | None = self.get_address()
+        target: int | None = self.target()
         if target is not None:
             d.add_reference(target, RefType.DATA, address)
 
@@ -313,7 +313,7 @@ class LocalCodeReloc(RelocBase):
         return f"{cn(self)} offset:{self.offset}"
 
     @override
-    def get_address(self) -> int | None:
+    def target(self) -> int | None:
         """Get target address of reloc.
 
         :return: address of reloc
@@ -332,7 +332,7 @@ class LocalCodeReloc(RelocBase):
         :return: reloc string
         :rtype: str
         """
-        target: int | None = self.get_address()
+        target: int | None = self.target()
         assert target is not None
         label: str | None = d.get_label(target)
         assert label is not None
@@ -347,7 +347,7 @@ class LocalCodeReloc(RelocBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        target: int | None = self.get_address()
+        target: int | None = self.target()
         assert target is not None
         d.add_reference(target, RefType.JSR, address)
         d.add_entry(target)

@@ -1167,8 +1167,10 @@ class ExternalOperand(OperandBase):
         :return: target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
-        return d.get_ext_address(self.value, address)
+        return d.get_ext_address(self.value, self._address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -1181,9 +1183,11 @@ class ExternalOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
         label: str | None
-        if label := d.get_ext_label(self.value, address):
+        if label := d.get_ext_label(self.value, self._address):
             return label
         return str(self)
 
@@ -1216,7 +1220,9 @@ class PCDispOperand(OperandBase):
         :return: target address
         :rtype: int|None
         """
-        return address + self.value
+        assert self._address == address
+        assert self._address is not None
+        return self._address + self.value
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -1229,7 +1235,9 @@ class PCDispOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1425,15 +1433,17 @@ class GenOperandBase(OperandBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
         assert isinstance(d, N32DisRefABC)
-        target: int | None = self.target(address, d)
+        target: int | None = self.target(self._address, d)
         if target is not None and d.data_valid(target):
             if self.type == OperandType.DATA:
                 try:
                     _ = make_gen_data(d, self.size, target)
                 except CfError as exc:
-                    d.add_note(address, str(exc))
+                    d.add_note(self._address, str(exc))
 
 
 class RegGenOperand(GenOperandBase):
@@ -1602,8 +1612,10 @@ class SBRelGenOperand(MemRelGenOperand):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
-        return d.get_sb_address(self.offset1, address)
+        return d.get_sb_address(self.offset1, self._address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -1616,13 +1628,15 @@ class SBRelGenOperand(MemRelGenOperand):
         :return: string representation of operand
         :rtype: str
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
         label: str | None
-        target: int | None = self.target_indirect(address, d)
+        target: int | None = self.target_indirect(self._address, d)
         if target is not None:
             if label := d.get_label(target):
                 return f"{self.offset2}({label})"
-        if label := d.get_sb_label(address):
+        if label := d.get_sb_label(self._address):
             return f"{self.offset2}({label}{offset_sign(self.offset1)})"
         return str(self)
 
@@ -1653,6 +1667,8 @@ class ImmFGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
+        assert self._address == address
+        assert self._address is not None
         v: float = int_to_float(self.value, REG_SIZE[self.size])
         return f"={v}"
 
@@ -1676,7 +1692,8 @@ class AbsGenOperand(GenOperandBase):
         :return: target address
         :rtype: int|None
         """
-        _ = address
+        assert self._address == address
+        assert self._address is not None
         _ = d
         v: int = to_unsigned32(self.value)
         return v
@@ -1692,8 +1709,10 @@ class AbsGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
-        target: int | None = self.target(address, d)
+        target: int | None = self.target(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -1750,8 +1769,10 @@ class ExtGenOperand(GenOperandBase):
         :return: target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
-        return d.get_ext_address(self.value, address, self.offset)
+        return d.get_ext_address(self.value, self._address, self.offset)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -1764,13 +1785,15 @@ class ExtGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
         label: str | None
-        target: int | None = self.target(address, d)
+        target: int | None = self.target(self._address, d)
         if target is not None:
             if label := d.get_label(target):
                 return label
-        if label := d.get_ext_label(self.value, address):
+        if label := d.get_ext_label(self.value, self._address):
             return f"{label}{offset_sign(self.offset)}"
         return str(self)
 
@@ -1871,8 +1894,10 @@ class SBGenOperand(MemGenOperand):
         :return: target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
-        return d.get_sb_address(self.offset, address)
+        return d.get_sb_address(self.offset, self._address)
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -1885,13 +1910,15 @@ class SBGenOperand(MemGenOperand):
         :return: string representation of operand
         :rtype: str
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
         label: str | None
-        target: int | None = self.target(address, d)
+        target: int | None = self.target(self._address, d)
         if target is not None:
             if label := d.get_label(target):
                 return label
-        if label := d.get_sb_label(address):
+        if label := d.get_sb_label(self._address):
             return f"{label}{offset_sign(self.offset)}"
         return str(self)
 
@@ -1930,7 +1957,9 @@ class PCGenOperand(MemGenOperand):
         :return: target address
         :rtype: int|None
         """
-        return address + self.offset
+        assert self._address == address
+        assert self._address is not None
+        return self._address + self.offset
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -1943,7 +1972,9 @@ class PCGenOperand(MemGenOperand):
         :return: string representation of operand
         :rtype: str
         """
-        target: int | None = self.target(address, d)
+        assert self._address == address
+        assert self._address is not None
+        target: int | None = self.target(self._address, d)
         assert target is not None
         label: str | None
         if label := d.get_label(target):
@@ -2006,6 +2037,17 @@ class IndexGenOperand(GenOperandBase):
         return hash((type(self), self.size, self.value, self.scale, self.operand))
 
     @override
+    def set_address(self, address: int) -> None:
+        """Set base address of operand.
+
+        :param address: address of classification
+        :type address: int
+        """
+        assert self._address is None
+        super().set_address(address)
+        self.operand.set_address(address)
+
+    @override
     def set_jump_target(self, *, is_jump_target: bool = True) -> None:
         """Set if this operand is a jump target.
 
@@ -2026,9 +2068,11 @@ class IndexGenOperand(GenOperandBase):
         :return: indirect target address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         if self._target is not None:
             return self._target
-        return self.operand.target(address, d)
+        return self.operand.target(self._address, d)
 
     @override
     def update_references(self, address: int, d: DisRefABC) -> None:
@@ -2039,28 +2083,31 @@ class IndexGenOperand(GenOperandBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
         base: int | None
-        base = d.get_indextarget(address)
+        base = d.get_indextarget(self._address)
         if base is None:
-            base = self.operand.target(address, d)
+            base = self.operand.target(self._address, d)
         if base is not None:
             self._index_data = d.get_indexdata(base)
             if self._index_data is not None:
                 self._target = base + self._index_data.offset
                 assert self._target is not None
-                d.add_note(self._target, f"IndexGen ref: 0x{address:04X}")
+                d.add_note(self._target, f"IndexGen ref: 0x{self._address:04X}")
                 try:
                     if self.is_jump_target and self.type == OperandType.OTHER:
-                        _ = make_case_data(d, self.size, self._target, address, self._index_data.size)
+                        _ = make_case_data(d, self.size, self._target, self._address, self._index_data.size)
                     elif self.type == OperandType.DATA:
                         _ = make_gen_data(d, self.size, self._target, self._index_data.size)
                 except CfError as exc:
-                    d.add_note(address, str(exc))
+                    d.add_note(self._address, str(exc))
             else:
-                d.add_note(base, f"IndexGen without index_data ref: 0x{address:04X} {self!r}")
-        super().update_references(address, d)
+                d.add_note(base, f"IndexGen without index_data ref: 0x{self._address:04X} {self!r}")
+        super().update_references(self._address, d)
         # super call done after self._target update
+        # don't call update_references on operand to avoid a direct reference to the base of the case data
 
     @override
     def emit(self, address: int, d: DisRefABC) -> str:
@@ -2073,9 +2120,11 @@ class IndexGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
+        assert self._address == address
+        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
-        base_operand: str = self.operand.emit(address, d)
-        if self._target is not None and self._index_data is not None and d.get_indextarget(address) is None:
+        base_operand: str = self.operand.emit(self._address, d)
+        if self._target is not None and self._index_data is not None and d.get_indextarget(self._address) is None:
             label: str | None
             if label := d.get_label(self._target):
                 base_operand = f"{label}{offset_sign(-self._index_data.offset)}"
@@ -2094,15 +2143,17 @@ class CxpOpcode(JsrOpcode):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
         assert isinstance(d, N32DisRefABC)
         assert self.target_operand is not None
         o: OperandBase = self.operands[self.target_operand]
         assert isinstance(o, ExternalOperand)
-        sub: int | str | None = d.get_ext_address(o.value, address)
+        sub: int | str | None = d.get_ext_address(o.value, self._address)
         if sub is None:
-            sub = d.get_ext_label(o.value, address)
-        self._next_pc: int | None = d.sub_callback(sub, address + self.length)
+            sub = d.get_ext_label(o.value, self._address)
+        self._next_pc: int | None = d.sub_callback(sub, self._address + self.length)
 
 
 class CxpdOpcode(JsrOpcode):
@@ -2119,6 +2170,8 @@ class CxpdOpcode(JsrOpcode):
         :return: jump address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         return None
 
 
@@ -2160,8 +2213,10 @@ class SvcOpcode(JumpOpcode):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
-        d.add_cf(address + self.length, SvcNumCf())
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
+        d.add_cf(self._address + self.length, SvcNumCf(a=self._address))
 
     @override
     def next_pc(self, address: int, d: DisRefABC) -> list[int | None]:
@@ -2174,9 +2229,11 @@ class SvcOpcode(JumpOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        cf: CfType = d.get_cf(address + self.length)
+        assert self._address == address
+        assert self._address is not None
+        cf: CfType = d.get_cf(self._address + self.length)
         assert isinstance(cf, SvcNumCf)
-        return cf.next_pc(address, d)
+        return cf.next_pc(self._address, d)
 
 
 class CaseOpcode(JumpOpcode):
@@ -2191,8 +2248,10 @@ class CaseOpcode(JumpOpcode):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
-        d.add_reference(address, RefType.JUMP)
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
+        d.add_reference(self._address, RefType.JUMP)
 
     @override
     def jump_target(self, address: int, d: DisRefABC) -> int | None:
@@ -2205,10 +2264,12 @@ class CaseOpcode(JumpOpcode):
         :return: jump address
         :rtype: int|None
         """
+        assert self._address == address
+        assert self._address is not None
         if self.target_operand is not None:
             o: OperandBase = self.operands[self.target_operand]
             if isinstance(o, ImmGenOperand):
-                return address + o.value
+                return self._address + o.value
         return None
 
     @override
@@ -2222,15 +2283,17 @@ class CaseOpcode(JumpOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
+        assert self._address == address
+        assert self._address is not None
         if self.target_operand is not None:
             o: OperandBase = self.operands[self.target_operand]
             if isinstance(o, IndexGenOperand):
-                target: int | None = o.target_indirect(address, d)
+                target: int | None = o.target_indirect(self._address, d)
                 if target is not None:
                     cf: CfType = d.get_cf(target)
                     if isinstance(cf, CaseDataCf):
-                        return cf.next_pc(address, d)
-        return super().next_pc(address, d)
+                        return cf.next_pc(self._address, d)
+        return super().next_pc(self._address, d)
 
 
 class CheckOpcode(Opcode):
@@ -2245,12 +2308,14 @@ class CheckOpcode(Opcode):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        super().update_references(address, d)
+        assert self._address == address
+        assert self._address is not None
+        super().update_references(self._address, d)
         o: OperandBase = self.operands[1]
         assert isinstance(o, GenOperandBase)
-        target: int | None = o.target(address, d)
+        target: int | None = o.target(self._address, d)
         if target is not None and d.data_valid(target):
             try:
                 _ = make_gen_data(d, o.size, target, 2)
             except CfError as exc:
-                d.add_note(address, str(exc))
+                d.add_note(self._address, str(exc))

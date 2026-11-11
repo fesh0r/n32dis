@@ -36,7 +36,7 @@ def make_fstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
     if not isinstance(cfa, DWordRelocCf):
         msg = f"Missing address Reloc in fstring: 0x{address:04X}"
         raise CfError(msg)
-    target: int | None = cfa.reloc.get_address()
+    target: int | None = cfa.reloc.target()
     if target is None:
         msg = f"Missing address in fstring: 0x{address:04X}"
         raise CfError(msg)

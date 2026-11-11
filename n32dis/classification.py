@@ -44,6 +44,7 @@ class CfStore:
             msg = f"Already classified: 0x{address:04X}"
             raise CfError(msg)
         self._cf[address] = c
+        c.set_address(address)
         i: int
         for i in range(1, c.length):
             self._cf[address + i] = INSIDE_CF
