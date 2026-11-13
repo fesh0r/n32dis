@@ -15,7 +15,7 @@ from n32dis.commands import (
     make_string,
     make_word,
 )
-from n32dis.n32.commands import make_indexdata
+from n32dis.n32.commands import make_indexdata, make_indextarget
 from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
 from n32dis.n32.loader.absfile import ABSFile
@@ -61,6 +61,7 @@ o_cstring: list[Cmd2Args] = [
     0x16A0,
 ]
 o_indexdata: list[Cmd4Args] = []
+o_indextarget: list[Cmd3Args] = []
 
 
 def main() -> None:
@@ -103,6 +104,8 @@ def main() -> None:
         _ = make_cstring(d, i)
     for i in o_indexdata:
         make_indexdata(d, i)
+    for i in o_indextarget:
+        make_indextarget(d, i)
 
     out: str = d.dis()
     print(d.get_notes())

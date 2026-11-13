@@ -2,7 +2,7 @@
 .venv/
 .vscode/
 __pycache__/
-examples/out/
+examples/out*/
 *.pyc
 *.aof
 *.rif

@@ -19,7 +19,7 @@ from n32dis.commands import (
     make_string,
     make_word,
 )
-from n32dis.n32.commands import make_indexdata
+from n32dis.n32.commands import make_indexdata, make_indextarget
 from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
 from n32dis.n32.loader.absfile import ABSFile
@@ -253,6 +253,7 @@ o_indexdata: list[Cmd4Args] = [
     (0x15C3, 3),
     (0x15CF, 3),
 ]
+o_indextarget: list[Cmd3Args] = []
 
 
 def brk_sub(address: int, d: DisRefABC) -> int | None:
@@ -374,6 +375,8 @@ def main() -> None:
         _ = make_align(d, i, 2)
     for i in o_indexdata:
         make_indexdata(d, i)
+    for i in o_indextarget:
+        make_indextarget(d, i)
 
     out: str = d.dis()
     print(d.get_notes())

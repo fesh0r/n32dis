@@ -17,7 +17,7 @@ from n32dis.commands import (
     make_string,
     make_word,
 )
-from n32dis.n32.commands import make_fstring, make_indexdata
+from n32dis.n32.commands import make_fstring, make_indexdata, make_indextarget
 from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
 from n32dis.n32.loader.aoffile import AOFFile
@@ -139,6 +139,7 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
         (0x1303, 8, 0x1304),
     ],
 }
+o_indextarget: dict[str, list[Cmd3Args]] = {}
 
 
 def main() -> None:
@@ -191,6 +192,8 @@ def main() -> None:
                 _ = make_align(d, i)
             for i in o_indexdata.get(mod.name, []):
                 make_indexdata(d, i)
+            for i in o_indextarget.get(mod.name, []):
+                make_indextarget(d, i)
 
             out: str = d.dis()
             print(d.get_notes())
