@@ -1391,6 +1391,9 @@ class GenOperandBase(OperandBase):
         assert s in REG_SIZE
         super().__init__(v, t=t)
         self.size: str = s
+        """gen size."""
+        self.indexed: bool = False
+        """Is this part of an indexed operand?"""
 
     @override
     def __repr__(self) -> str:
@@ -1420,6 +1423,7 @@ class GenOperandBase(OperandBase):
         :type d: DisRefABC
         """
         assert self._address is not None
+        assert not self.indexed
         super().update_references(d)
         assert isinstance(d, N32DisRefABC)
         target: int | None = self.target(d)
@@ -1490,6 +1494,7 @@ class RegRelGenOperand(RegGenOperand):
         """
         super().__init__(s, v, t=t)
         self.offset: int = o
+        """Relative offset."""
 
     @override
     def __repr__(self) -> str:
@@ -1533,7 +1538,9 @@ class MemRelGenOperand(GenOperandBase):
         _ = t
         super().__init__(s, v)
         self.offset1: int = o1
+        """Inner offset."""
         self.offset2: int = o2
+        """Outer offset."""
 
     @override
     def __repr__(self) -> str:
@@ -1707,6 +1714,7 @@ class ExtGenOperand(GenOperandBase):
         """
         super().__init__(s, v, t=t)
         self.offset: int = o
+        """Link offset."""
 
     @override
     def __repr__(self) -> str:
@@ -1802,6 +1810,7 @@ class MemGenOperand(GenOperandBase):
         assert 0 <= v <= 3
         super().__init__(s, v, t=t)
         self.offset: int = o
+        """Memory offset."""
 
     @override
     def __repr__(self) -> str:
@@ -1958,10 +1967,13 @@ class IndexGenOperand(GenOperandBase):
         """Index scale."""
         self.operand: GenOperandBase = op
         """Base Operand."""
-        self._target: int | None = None
+        self._index_target: int | None = None
         """Target address for operand."""
         self._index_data: IndexData | None = None
         """Index data for operand."""
+        self._has_target_override: bool = False
+        """Does an index target exist for operand."""
+        self.operand.indexed = True
 
     @override
     def __repr__(self) -> str:
@@ -2019,8 +2031,8 @@ class IndexGenOperand(GenOperandBase):
         :rtype: int|None
         """
         assert self._address is not None
-        if self._target is not None:
-            return self._target
+        if self._index_target is not None:
+            return self._index_target
         return self.operand.target(d)
 
     @override
@@ -2032,27 +2044,28 @@ class IndexGenOperand(GenOperandBase):
         """
         assert self._address is not None
         assert isinstance(d, N32DisRefABC)
-        base: int | None
-        base = d.get_indextarget(self._address)
-        if base is None:
-            base = self.operand.target(d)
+        base: int | None = self.operand.target(d)
+        target_override: int | None = d.get_indextarget(self._address)
+        if target_override is not None:
+            base = target_override
+            self._has_target_override = True
         if base is not None:
             self._index_data = d.get_indexdata(base)
             if self._index_data is not None:
-                self._target = base + self._index_data.offset
-                assert self._target is not None
-                d.add_note(self._target, f"IndexGen ref: 0x{self._address:04X}")
+                self._index_target = base + self._index_data.offset
+                assert self._index_target is not None
+                d.add_note(self._index_target, f"IndexGen ref: 0x{self._address:04X}")
                 try:
                     if self.is_jump_target and self.type == OperandType.OTHER:
-                        _ = make_case_data(d, self.size, self._target, self._address, self._index_data.size)
+                        _ = make_case_data(d, self.size, self._index_target, self._address, self._index_data.size)
                     elif self.type == OperandType.DATA:
-                        _ = make_gen_data(d, self.size, self._target, self._index_data.size)
+                        _ = make_gen_data(d, self.size, self._index_target, self._index_data.size)
                 except CfError as exc:
                     d.add_note(self._address, str(exc))
             else:
                 d.add_note(base, f"IndexGen without index_data ref: 0x{self._address:04X} {self!r}")
+        # super call done after self._index_target update
         super().update_references(d)
-        # super call done after self._target update
         # don't call update_references on operand to avoid a direct reference to the base of the case data
 
     @override
@@ -2067,9 +2080,9 @@ class IndexGenOperand(GenOperandBase):
         assert self._address is not None
         assert isinstance(d, N32DisRefABC)
         base_operand: str = self.operand.emit(d)
-        if self._target is not None and self._index_data is not None and d.get_indextarget(self._address) is None:
+        if self._index_target is not None and self._index_data is not None and not self._has_target_override:
             label: str | None
-            if label := d.get_label(self._target):
+            if label := d.get_label(self._index_target):
                 base_operand = f"{label}{offset_sign(-self._index_data.offset)}"
         return f"{base_operand}[R{self.value}:{self.scale}]"
 

@@ -188,8 +188,9 @@ class OperandBase:
         :type d: DisRefABC
         """
         assert self._address is not None
-        target: int | None
-        target = self.target(d)
+        target: int | None = self.target(d)
+        target_indirect: int | None = self.target_indirect(d)
+        assert target is None or target_indirect is None
         if target is not None and d.label_valid(target):
             ref_type: RefType
             if self.is_jump_target and self.type == OperandType.ADDRESS:
@@ -197,9 +198,8 @@ class OperandBase:
             else:
                 ref_type = RefType.DATA
             d.add_reference(target, ref_type, self._address)
-        target = self.target_indirect(d)
-        if target is not None and d.label_valid(target):
-            d.add_reference(target, RefType.DATA, self._address)
+        if target_indirect is not None and d.label_valid(target_indirect):
+            d.add_reference(target_indirect, RefType.DATA, self._address)
 
     def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
