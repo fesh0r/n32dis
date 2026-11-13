@@ -9,6 +9,7 @@ from n32dis.base import CfABC, DisError, DisRefABC, MemTypeFlag, RefType
 from n32dis.classification import CfError, CfStore
 from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
+from n32dis.config import Config
 from n32dis.constant import AddressOffsetConstant, Constant
 from n32dis.cpu import UndError
 from n32dis.label import Label, LabelStore
@@ -34,6 +35,8 @@ class DisBase(DisRefABC, ABC):
         :param loader: instance of LoaderABC
         :type loader: LoaderABC, optional
         """
+        self._config: Config = Config()
+        """Disassembler config instance."""
         self._loader: LoaderABC | None = loader
         """Data provider instance."""
         self._mem: MemorySpaceABC = mem
@@ -44,14 +47,6 @@ class DisBase(DisRefABC, ABC):
         """Classification store instance."""
         self._label: LabelStore = LabelStore(mem=mem)
         """Label store instance."""
-        self.include_hexdump: bool = True
-        """Include hexdump of data in output."""
-        self.dump_cf: bool = True
-        """Include dump of classifications in output."""
-        self.include_notes: bool = True
-        """Include disassembly notes in output."""
-        self._repeat_data_threshold: int | None = 16
-        """Minimum count to use repeat data directives"""
         self._traced: bool = False
         """If tracing been done yet."""
         self.constants: dict[str, ConstantABC] = {}
@@ -66,8 +61,6 @@ class DisBase(DisRefABC, ABC):
         """Dict of callbacks for subroutines."""
         self.notes: dict[int, list[str]] = defaultdict(list)
         """Dict of notes per address."""
-        self.allow_pstrings: bool = False
-        """Allow pstrings."""
         if self._loader:
             self._loader.update_references(d=self)
 
@@ -79,7 +72,7 @@ class DisBase(DisRefABC, ABC):
         """
         self.classify_align()
         self.trace()
-        if self.allow_pstrings:
+        if self.config.allow_pstrings:
             self.classify_pstrings()
         self.classify_strings()
         self.classify_uninit()
@@ -299,6 +292,16 @@ class DisBase(DisRefABC, ABC):
                             else:
                                 self.add_note(target, "Inner label")
                 address += c.length
+
+    @property
+    @override
+    def config(self) -> Config:
+        """Get disassembler config.
+
+        :return: config instance
+        :rtype: Config
+        """
+        return self._config
 
     @override
     def add_note(self, address: int, note: str) -> None:
@@ -722,25 +725,6 @@ class DisBase(DisRefABC, ABC):
         self._label.add_name(label)
         self.constants[label] = constant
 
-    @property
-    @override
-    def repeat_data_threshold(self) -> int | None:
-        """Get the threshold value at which to use repeat data directives.
-
-        :return: threshold value
-        :rtype: int|None
-        """
-        return self._repeat_data_threshold
-
-    @repeat_data_threshold.setter
-    def repeat_data_threshold(self, value: int | None) -> None:
-        """Set the threshold value at which to use repeat data directives.
-
-        :param value: threshold value
-        :type value: int|None
-        """
-        self._repeat_data_threshold = value
-
     def emit(self) -> str:
         """Emit disassembly for all bytes."""
         msg: str
@@ -787,12 +771,12 @@ class DisBase(DisRefABC, ABC):
                         constant.emit(self)
                         for constant in sorted(self.offset_constants[address], key=attrgetter("value"))
                     )
-                if self.include_notes and address in self.notes:
+                if self.config.notes and address in self.notes:
                     out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
                 if c.length > 1:
                     a: int
                     for a in range(address + 1, address + c.length):
-                        if self.include_notes and a in self.notes:
+                        if self.config.notes and a in self.notes:
                             out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
                         if self._loader:
                             if self._loader.pre_lines(a, self):
@@ -875,15 +859,15 @@ class DisBase(DisRefABC, ABC):
         :rtype: list[str]
         """
         out: list[str] = []
-        if self.include_hexdump:
+        if self.config.hexdump:
             bc: list[bytes] = chunk_bytes(b, 8)
             line = hexdump(address, bc[0]) + " " + line.lstrip()
-            if cf is not None and self.dump_cf:
+            if cf is not None and self.config.dump_cf:
                 line = f"{line:80}; {cf}"
             out.append(line)
             out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
         else:
-            if cf is not None and self.dump_cf:
+            if cf is not None and self.config.dump_cf:
                 line = f"{line:60}; {cf}"
             out.append(line)
         return out
@@ -899,8 +883,8 @@ class DisBase(DisRefABC, ABC):
         :return: line
         :rtype: str
         """
-        if d is not None and self.dump_cf:
-            if self.include_hexdump:
+        if d is not None and self.config.dump_cf:
+            if self.config.hexdump:
                 # noinspection PyStringConversionWithoutDunderMethod
                 line = f"{line:80}; {d}"
             else:

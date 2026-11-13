@@ -36,9 +36,9 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     d: M6502Dis = M6502Dis()
-    # d.include_notes = False
-    # d.dump_cf = False
-    # d.include_hexdump = False
+    # d.config.hexdump = False
+    # d.config.notes = False
+    # d.config.dump_cf = False
 
     _ = d.add_data(base, file_path=root_dir / in_file)
 

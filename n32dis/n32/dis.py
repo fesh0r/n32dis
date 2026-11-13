@@ -94,14 +94,14 @@ class N32Dis(DisBase, N32DisRefABC):
             cpu = N32Cpu(mem=mem, cfg_f=cfg_f, cfg_m=cfg_m)
         assert isinstance(cpu, N32Cpu)
         super().__init__(mem=mem, cpu=cpu, loader=loader)
-        self.allow_pstrings: bool = True
-        """Allow pstrings."""
         self.index_data: dict[int, IndexData] = {}
         """Dict of Index operand data references."""
         self.indextarget: dict[int, int] = {}
         """Dict of CASE target overrides."""
         self.svc: dict[int, str] = {}
         """Dict of SVC names."""
+        self.config.allow_pstrings = True
+        # allow pstrings for N32 code
 
     @override
     def generate_label(self, address: int, ref_type: RefType) -> str | None:

@@ -115,7 +115,7 @@ class DataCfBase(CfBase):
         line: str
         out: list[str] = []
         cnt: int = self.length // self.width
-        t: int | None = d.repeat_data_threshold
+        t: int | None = d.config.repeat_data_threshold
         if t is not None and cnt >= t:
             b = d.get_bytes(self._address, self.length)
             if directive := d.get_data_directive(DataDir.REPEATD, self.width):

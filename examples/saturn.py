@@ -56,9 +56,9 @@ def main() -> None:
             print(mod.name)
 
             d: N32Dis = N32Dis(loader=mod)
-            # d.include_notes = False
-            # d.include_hexdump = False
-            # d.dump_cf = False
+            # d.config.hexdump = False
+            # d.config.notes = False
+            # d.config.dump_cf = False
 
             acorn.data_panos(d)
 

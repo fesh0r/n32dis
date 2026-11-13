@@ -9,6 +9,8 @@ from n32dis.util import Sentinel, cn
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from n32dis.config import Config
+
     type CfType = CfABC | InsideCf | None
 
 
@@ -169,6 +171,16 @@ class DataDir(enum.Enum):
 
 class DisRefABC(ABC):
     """Disassembler reference interface class."""
+
+    @property
+    @abstractmethod
+    def config(self) -> Config:
+        """Get disassembler config.
+
+        :return: config instance
+        :rtype: Config
+        """
+        ...
 
     @abstractmethod
     def add_note(self, address: int, note: str) -> None:
@@ -472,16 +484,6 @@ class DisRefABC(ABC):
 
         :param constant: constant instance to add
         :type constant: ConstantABC
-        """
-        ...
-
-    @property
-    @abstractmethod
-    def repeat_data_threshold(self) -> int | None:
-        """Get the threshold value at which to use repeat data directives.
-
-        :return: threshold value
-        :rtype: int|None
         """
         ...
 
