@@ -24,7 +24,7 @@ class ABSFile(N32LoaderABC):
     def __init__(
         self,
         base: int,
-        entry: int,
+        entry: int | None,
         *,
         data: bytes | None = None,
         file_path: Path | str | None = None,
@@ -37,7 +37,7 @@ class ABSFile(N32LoaderABC):
         :param base: load offset of data
         :type base: int
         :param entry: entry point
-        :type entry: int
+        :type entry: int, optional
         :param data: bytes to use as data
         :type data: bytes, optional
         :param file_path: filename to read data from
@@ -48,7 +48,7 @@ class ABSFile(N32LoaderABC):
         self._mem: MemorySpaceABC = MemorySpaceSparse(ADDRESS_BITS)
         end: int
         _, end = self._mem.add_data(address=base, data=data, file_path=file_path)
-        if not self._mem.data_valid(entry):
+        if entry is not None and not self._mem.data_valid(entry):
             msg = f"Invalid entry point: 0x{entry:04X}"
             raise ABSError(msg)
         if extra_size > 0:
@@ -56,7 +56,7 @@ class ABSFile(N32LoaderABC):
         self._mem.set_read_only()
         self._base: int = base
         """Base of data."""
-        self.entry: int = entry
+        self.entry: int | None = entry
         """Entry point."""
 
     @property
@@ -86,10 +86,11 @@ class ABSFile(N32LoaderABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        address: int = self.entry
-        d.add_label(address, name="entry_", auto=True)
-        d.add_reference(address, RefType.JSR)
-        d.add_entry(address)
+        address: int | None = self.entry
+        if address is not None:
+            d.add_label(address, name="entry_", auto=True)
+            d.add_reference(address, RefType.JSR)
+            d.add_entry(address)
 
     @override
     def header_lines(self, d: DisRefABC) -> list[str]:
