@@ -7,6 +7,7 @@ from n32dis.classification import CfError
 from n32dis.classifications import DWordRelocCf
 from n32dis.commands import make_dword, make_string
 from n32dis.n32.base import N32DisRefABC
+from n32dis.util import int_from_bytes
 
 if TYPE_CHECKING:
     from n32dis.base import CfType, DisRefABC
@@ -49,7 +50,7 @@ def make_fstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> in
     if name is not None:
         d.add_label(address, name)
     _ = make_dword(d, address + 4)
-    length: int = int.from_bytes(d.get_bytes(address + 4, 4), byteorder="little")
+    length: int = int_from_bytes(d.get_bytes(address + 4, 4))
     _ = make_string(d, target, length)
     d.add_reference(target, RefType.DATA, address)
     return 8

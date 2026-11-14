@@ -23,6 +23,7 @@ from n32dis.n32.commands import make_indexdata, make_indextarget
 from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
 from n32dis.n32.loader.absfile import ABSFile
+from n32dis.util import int_from_bytes
 
 if TYPE_CHECKING:
     from n32dis.base import DisRefABC
@@ -336,7 +337,7 @@ def main() -> None:
     # keyword table
     _ = make_offset_data(d, 2, 0x22EF, 0x23EF, 128)
     for i in range(0x22EF, 0x23EF, 2):
-        target = int.from_bytes(d.get_bytes(i, 2), byteorder="little") + 0x23EF
+        target = int_from_bytes(d.get_bytes(i, 2)) + 0x23EF
         if target != 0x23F2:
             l, s = make_histring(d, target)
             s = s.replace("$", "_")

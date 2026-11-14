@@ -14,7 +14,7 @@ from n32dis.cpu import (
     StopOpcode,
     UndError,
 )
-from n32dis.util import cn, offset_sign_pc, sign_extend8
+from n32dis.util import cn, int_from_bytes, offset_sign_pc, sign_extend8
 
 if TYPE_CHECKING:
     from n32dis.base import DisRefABC, MemorySpaceABC, OpcodeABC
@@ -730,17 +730,17 @@ class M6502Cpu(CpuBase):
 
     def _op_abs(self) -> OperandBase:
         """Absolute addressing mode."""
-        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        op: int = int_from_bytes(self.fetch_bytes(2))
         return AbsOperand(op)
 
     def _op_absx(self) -> OperandBase:
         """Absolute X addressing mode."""
-        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        op: int = int_from_bytes(self.fetch_bytes(2))
         return AbsXOperand(op)
 
     def _op_absy(self) -> OperandBase:
         """Absolute Y addressing mode."""
-        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        op: int = int_from_bytes(self.fetch_bytes(2))
         return AbsYOperand(op)
 
     def _op_ind(self) -> OperandBase:
@@ -760,7 +760,7 @@ class M6502Cpu(CpuBase):
 
     def _op_indabs(self) -> OperandBase:
         """Absolute indirect addressing mode."""
-        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        op: int = int_from_bytes(self.fetch_bytes(2))
         return IndAbsOperand(op)
 
     def _op_zp(self) -> OperandBase:
@@ -770,7 +770,7 @@ class M6502Cpu(CpuBase):
 
     def _op_indabsx(self) -> OperandBase:
         """Absolute indirect X addressing mode."""
-        op: int = int.from_bytes(self.fetch_bytes(2), byteorder="little")
+        op: int = int_from_bytes(self.fetch_bytes(2))
         return IndAbsXOperand(op)
 
 

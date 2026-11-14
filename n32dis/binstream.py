@@ -3,7 +3,17 @@
 import io
 from pathlib import Path
 
-from n32dis.util import float_from_bytes, float_to_bytes, sign_extend7, sign_extend14, sign_extend29
+from n32dis.util import (
+    float_from_bytes,
+    float_to_bytes,
+    int_from_bytes,
+    int_from_bytes_be,
+    int_to_bytes,
+    int_to_bytes_be,
+    sign_extend7,
+    sign_extend14,
+    sign_extend29,
+)
 
 
 class BinaryStream(io.BytesIO):
@@ -107,15 +117,15 @@ class BinaryStream(io.BytesIO):
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
-            value = int.from_bytes(self.read(1)) & 0x7F
+            value = int_from_bytes_be(self.read(1)) & 0x7F
             value = sign_extend7(value)
         elif t & 0x40 == 0:
-            value = int.from_bytes(self.read(2)) & 0x3FFF
+            value = int_from_bytes_be(self.read(2)) & 0x3FFF
             value = sign_extend14(value)
             if -0x40 <= value < 0x40:
                 self.oversize_disp_found = True
         elif t & 0x20 == 0:
-            value = int.from_bytes(self.read(4)) & 0x1FFF_FFFF
+            value = int_from_bytes_be(self.read(4)) & 0x1FFF_FFFF
             value = sign_extend29(value)
             if -0x2000 <= value < 0x2000:
                 self.oversize_disp_found = True
@@ -144,11 +154,11 @@ class BinaryStream(io.BytesIO):
         """
         if not full:
             if -0x40 <= value < 0x40:
-                return self.write((value & 0x7F).to_bytes())
+                return self.write(int_to_bytes_be(value & 0x7F))
             if -0x2000 <= value < 0x2000:
-                return self.write((value & 0x3FFF | 0x8000).to_bytes(2))
+                return self.write(int_to_bytes_be(value & 0x3FFF | 0x8000, width=2))
             if -0x1000_0000 <= value < 0x1000_0000:
-                return self.write((value & 0x1FFF_FFFF | 0xC000_0000).to_bytes(4))
+                return self.write(int_to_bytes_be(value & 0x1FFF_FFFF | 0xC000_0000, width=4))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_int32(value)
         return bytes_written
@@ -169,13 +179,13 @@ class BinaryStream(io.BytesIO):
         t: int = self.peek(1)[0]
         value: int
         if t & 0x80 == 0:
-            value = int.from_bytes(self.read(1)) & 0x7F
+            value = int_from_bytes_be(self.read(1)) & 0x7F
         elif t & 0x40 == 0:
-            value = int.from_bytes(self.read(2)) & 0x3FFF
+            value = int_from_bytes_be(self.read(2)) & 0x3FFF
             if value < 0x80:
                 self.oversize_disp_found = True
         elif t & 0x20 == 0:
-            value = int.from_bytes(self.read(4)) & 0x1FFF_FFFF
+            value = int_from_bytes_be(self.read(4)) & 0x1FFF_FFFF
             if value < 0x4000:
                 self.oversize_disp_found = True
         elif t & 0x1F == 0:
@@ -211,11 +221,11 @@ class BinaryStream(io.BytesIO):
             return self.write_sdisp(value, full=full)
         if not full:
             if value < 0x80:
-                return self.write((value & 0x7F).to_bytes())
+                return self.write(int_to_bytes_be(value & 0x7F))
             if value < 0x4000:
-                return self.write((value & 0x3FFF | 0x8000).to_bytes(2))
+                return self.write(int_to_bytes_be(value & 0x3FFF | 0x8000, width=2))
             if value < 0x2000_0000:
-                return self.write((value & 0x1FFF_FFFF | 0xC000_0000).to_bytes(4))
+                return self.write(int_to_bytes_be(value & 0x1FFF_FFFF | 0xC000_0000, width=4))
         bytes_written: int = self.write_uint8(0xE0)
         bytes_written += self.write_uint32(value)
         return bytes_written
@@ -337,7 +347,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return int.from_bytes(self.read(1), byteorder="little", signed=True)
+        return int_from_bytes(self.read(1), signed=True)
 
     def write_int8(self, value: int) -> int:
         """Write signed 8-bit value to stream.
@@ -347,7 +357,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(value.to_bytes(byteorder="little", signed=True))
+        return self.write(int_to_bytes(value, signed=True))
 
     def read_uint8(self) -> int:
         """Read unsigned 8-bit value from stream.
@@ -355,7 +365,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return int.from_bytes(self.read(1), byteorder="little")
+        return int_from_bytes(self.read(1))
 
     def write_uint8(self, value: int) -> int:
         """Write unsigned 8-bit value to stream.
@@ -365,7 +375,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(value.to_bytes(byteorder="little"))
+        return self.write(int_to_bytes(value))
 
     def read_int16(self) -> int:
         """Read signed 16-bit little-endian value from stream.
@@ -373,7 +383,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return int.from_bytes(self.read(2), byteorder="little", signed=True)
+        return int_from_bytes(self.read(2), signed=True)
 
     def write_int16(self, value: int) -> int:
         """Write signed 16-bit little-endian value to stream.
@@ -383,7 +393,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(value.to_bytes(2, byteorder="little", signed=True))
+        return self.write(int_to_bytes(value, width=2, signed=True))
 
     def read_uint16(self) -> int:
         """Read unsigned 16-bit little-endian value from stream.
@@ -391,7 +401,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return int.from_bytes(self.read(2), byteorder="little")
+        return int_from_bytes(self.read(2))
 
     def write_uint16(self, value: int) -> int:
         """Write unsigned 16-bit little-endian value to stream.
@@ -401,7 +411,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(value.to_bytes(2, byteorder="little"))
+        return self.write(int_to_bytes(value, width=2))
 
     def read_int32(self) -> int:
         """Read signed 32-bit little-endian value from stream.
@@ -409,7 +419,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return int.from_bytes(self.read(4), byteorder="little", signed=True)
+        return int_from_bytes(self.read(4), signed=True)
 
     def write_int32(self, value: int) -> int:
         """Write signed 32-bit little-endian value to stream.
@@ -419,7 +429,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(value.to_bytes(4, byteorder="little", signed=True))
+        return self.write(int_to_bytes(value, width=4, signed=True))
 
     def read_uint32(self) -> int:
         """Read unsigned 32-bit little-endian value from stream.
@@ -427,7 +437,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return int.from_bytes(self.read(4), byteorder="little")
+        return int_from_bytes(self.read(4))
 
     def write_uint32(self, value: int) -> int:
         """Write unsigned 32-bit little-endian value to stream.
@@ -437,7 +447,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(value.to_bytes(4, byteorder="little"))
+        return self.write(int_to_bytes(value, width=4))
 
     def read_int64(self) -> int:
         """Read signed 64-bit little-endian value from stream.
@@ -445,7 +455,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return int.from_bytes(self.read(8), byteorder="little", signed=True)
+        return int_from_bytes(self.read(8), signed=True)
 
     def write_int64(self, value: int) -> int:
         """Write signed 64-bit little-endian value to stream.
@@ -455,7 +465,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(value.to_bytes(8, byteorder="little", signed=True))
+        return self.write(int_to_bytes(value, width=8, signed=True))
 
     def read_uint64(self) -> int:
         """Read unsigned 64-bit little-endian value from stream.
@@ -463,7 +473,7 @@ class BinaryStream(io.BytesIO):
         :return: value read
         :rtype: int
         """
-        return int.from_bytes(self.read(8), byteorder="little")
+        return int_from_bytes(self.read(8))
 
     def write_uint64(self, value: int) -> int:
         """Write unsigned 64-bit little-endian value to stream.
@@ -473,7 +483,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(value.to_bytes(8, byteorder="little"))
+        return self.write(int_to_bytes(value, width=8))
 
     def read_single(self) -> float:
         """Read 32-bit little-endian float value from stream.
@@ -491,7 +501,7 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype int
         """
-        return self.write(float_to_bytes(value, 4))
+        return self.write(float_to_bytes(value))
 
     def read_double(self) -> float:
         """Read 64-bit little-endian float value from stream.
@@ -509,4 +519,4 @@ class BinaryStream(io.BytesIO):
         :return: count of bytes written
         :rtype: int
         """
-        return self.write(float_to_bytes(value, 8))
+        return self.write(float_to_bytes(value, width=8))

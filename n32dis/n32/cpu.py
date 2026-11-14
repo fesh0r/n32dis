@@ -21,6 +21,7 @@ from n32dis.n32.classifications import CaseDataCf, SvcNumCf
 from n32dis.util import (
     cn,
     float_from_int,
+    int_from_bytes_be,
     offset_sign,
     offset_sign_pc,
     sign_extend4,
@@ -271,10 +272,10 @@ class N32Cpu(CpuBase):
                 b: bytes = self.fetch_bytes(REG_SIZE[m.size])
                 vi: int
                 if m.size in {"F", "L"}:
-                    vi = int.from_bytes(b)
+                    vi = int_from_bytes_be(b)
                     op = ImmFGenOperand(m.size, vi)
                 else:
-                    vi = int.from_bytes(b, signed=True)
+                    vi = int_from_bytes_be(b, signed=True)
                     op = ImmGenOperand(m.size, vi)
             elif m.gen == 21:
                 disp1 = self._disp()

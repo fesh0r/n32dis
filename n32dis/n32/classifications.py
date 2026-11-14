@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, override
 from n32dis.base import DataDir, DisError, RefType
 from n32dis.classifications import ByteCf, DataCfBase
 from n32dis.n32.base import N32DisRefABC
-from n32dis.util import chunk_bytes, cn, emit
+from n32dis.util import chunk_bytes, cn, emit, int_from_bytes
 
 if TYPE_CHECKING:
     from n32dis.base import DisRefABC
@@ -142,7 +142,7 @@ class CaseDataCf(DataCfBase):
         _ = d
         b: bytes
         for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
-            val: int = int.from_bytes(b, byteorder="little", signed=True)
+            val: int = int_from_bytes(b, signed=True)
             target: int = val + self._base
             self.targets.append(target)
             d.add_reference(target, RefType.JUMP)
