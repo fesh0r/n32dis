@@ -204,12 +204,8 @@ class DisBase(DisRefABC, ABC):
                 else:
                     address += make_string(self, address, c)
 
-    def classify_uninit(self, *, allow_multibyte: bool = False) -> None:
-        """Classify uninited bytes.
-
-        :param allow_multibyte: allow multibyte classifications
-        :type allow_multibyte: bool, optional
-        """
+    def classify_uninit(self) -> None:
+        """Classify uninited bytes."""
         start_address: int
         end_address: int
         for start_address, end_address in self._mem.get_regions():
@@ -223,23 +219,19 @@ class DisBase(DisRefABC, ABC):
                     if self._label.has_label(ca):
                         break
                 if c:
-                    if not allow_multibyte or self.is_code(address):
+                    if not self.config.allow_multibyte_uninit or self.is_code(address):
                         address += make_byte(self, address, c)
-                    elif c % 4 == 0:
-                        address += make_dword(self, address, c)
-                    elif c % 2 == 0:
-                        address += make_word(self, address, c)
+                    elif c == 4 and self.data_valid(ca):
+                        address += make_dword(self, address, c // 4)
+                    elif c == 2 and self.data_valid(ca):
+                        address += make_word(self, address, c // 2)
                     else:
                         address += make_byte(self, address, c)
                 else:
                     address += 1
 
-    def classify_remaining(self, *, allow_multibyte: bool = False) -> None:
-        """Classify all remaining bytes.
-
-        :param allow_multibyte: allow multibyte classifications
-        :type allow_multibyte: bool, optional
-        """
+    def classify_remaining(self) -> None:
+        """Classify all remaining bytes."""
         start_address: int
         end_address: int
         for start_address, end_address in self._mem.get_regions():
@@ -253,12 +245,12 @@ class DisBase(DisRefABC, ABC):
                     if self._label.has_label(ca):
                         break
                 if c:
-                    if not allow_multibyte or self.is_code(address):
+                    if not self.config.allow_multibyte_remaining or self.is_code(address):
                         address += make_byte(self, address, c)
-                    elif c % 4 == 0:
-                        address += make_dword(self, address, c)
-                    elif c % 2 == 0:
-                        address += make_word(self, address, c)
+                    elif c == 4 and self.data_valid(ca):
+                        address += make_dword(self, address, c // 4)
+                    elif c == 2 and self.data_valid(ca):
+                        address += make_word(self, address, c // 2)
                     else:
                         address += make_byte(self, address, c)
                 else:

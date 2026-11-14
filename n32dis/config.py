@@ -21,3 +21,9 @@ class Config:
 
     allow_pstrings: bool = False
     """Allow pstrings."""
+
+    allow_multibyte_uninit: bool = True
+    """Allow multibyte uninit classifications."""
+
+    allow_multibyte_remaining: bool = True
+    """Allow multibyte remaining classifications."""
