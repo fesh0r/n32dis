@@ -20,7 +20,7 @@ from n32dis.n32.base import IndexData, N32DisRefABC
 from n32dis.n32.classifications import CaseDataCf, SvcNumCf
 from n32dis.util import (
     cn,
-    int_to_float,
+    float_from_int,
     offset_sign,
     offset_sign_pc,
     sign_extend4,
@@ -1652,7 +1652,7 @@ class ImmFGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
-        v: float = int_to_float(self.value, REG_SIZE[self.size])
+        v: float = float_from_int(self.value, REG_SIZE[self.size])
         return f"={v}"
 
 

@@ -10,166 +10,166 @@ _FLT_s: Struct = Struct("<f")
 _DBL_s: Struct = Struct("<d")
 
 
-def sign_extend(value: int, bits: int) -> int:
+def sign_extend(v: int, bits: int) -> int:
     """Return sign extended value of the given bit size.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :param bits: size of value in bits
     :type bits: int
     :return: sign extended value
     :rtype: int
     """
     sign_bit: int = 1 << (bits - 1)
-    return (value & (sign_bit - 1)) - (value & sign_bit)
+    return (v & (sign_bit - 1)) - (v & sign_bit)
 
 
-def sign_extend4(value: int) -> int:
+def sign_extend4(v: int) -> int:
     """Return sign extended 4 bit value.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :return: sign extended value
     :rtype: int
     """
-    return (value & 0x7) - (value & 0x8)
+    return (v & 0x7) - (v & 0x8)
 
 
-def sign_extend7(value: int) -> int:
+def sign_extend7(v: int) -> int:
     """Return sign extended 7 bit value.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :return: sign extended value
     :rtype: int
     """
-    return (value & 0x3F) - (value & 0x40)
+    return (v & 0x3F) - (v & 0x40)
 
 
-def sign_extend8(value: int) -> int:
+def sign_extend8(v: int) -> int:
     """Return sign extended 8 bit value.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :return: sign extended value
     :rtype: int
     """
-    return (value & 0x7F) - (value & 0x80)
+    return (v & 0x7F) - (v & 0x80)
 
 
-def sign_extend14(value: int) -> int:
+def sign_extend14(v: int) -> int:
     """Return sign extended 14 bit value.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :return: sign extended value
     :rtype: int
     """
-    return (value & 0x1FFF) - (value & 0x2000)
+    return (v & 0x1FFF) - (v & 0x2000)
 
 
-def sign_extend16(value: int) -> int:
+def sign_extend16(v: int) -> int:
     """Return sign extended 16 bit value.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :return: sign extended value
     :rtype: int
     """
-    return (value & 0x7FFF) - (value & 0x8000)
+    return (v & 0x7FFF) - (v & 0x8000)
 
 
-def sign_extend29(value: int) -> int:
+def sign_extend29(v: int) -> int:
     """Return sign extended 29 bit value.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :return: sign extended value
     :rtype: int
     """
-    return (value & 0x0FFF_FFFF) - (value & 0x1000_0000)
+    return (v & 0x0FFF_FFFF) - (v & 0x1000_0000)
 
 
-def sign_extend30(value: int) -> int:
+def sign_extend30(v: int) -> int:
     """Return sign extended 30 bit value.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :return: sign extended value
     :rtype: int
     """
-    return (value & 0x1FFF_FFFF) - (value & 0x2000_0000)
+    return (v & 0x1FFF_FFFF) - (v & 0x2000_0000)
 
 
-def sign_extend32(value: int) -> int:
+def sign_extend32(v: int) -> int:
     """Return sign extended 32 bit value.
 
-    :param value: value to sign extend
-    :type value: int
+    :param v: value to sign extend
+    :type v: int
     :return: sign extended value
     :rtype: int
     """
-    return (value & 0x7FFF_FFFF) - (value & 0x8000_0000)
+    return (v & 0x7FFF_FFFF) - (v & 0x8000_0000)
 
 
-def to_unsigned(value: int, bits: int) -> int:
+def to_unsigned(v: int, bits: int) -> int:
     """Return unsigned value of given bit size.
 
-    :param value: value
-    :type value: int
+    :param v: value
+    :type v: int
     :param bits: size of value in bits
     :type bits: int
     :return: unsigned value
     :rtype: int
     """
     all_bits: int = (1 << bits) - 1
-    return value & all_bits
+    return v & all_bits
 
 
-def to_unsigned8(value: int) -> int:
+def to_unsigned8(v: int) -> int:
     """Return unsigned 8 bit value.
 
-    :param value: value
-    :type value: int
+    :param v: value
+    :type v: int
     :return: unsigned value
     :rtype: int
     """
-    return value & 0xFF
+    return v & 0xFF
 
 
-def to_unsigned16(value: int) -> int:
+def to_unsigned16(v: int) -> int:
     """Return unsigned 16 bit value.
 
-    :param value: value
-    :type value: int
+    :param v: value
+    :type v: int
     :return: unsigned value
     :rtype: int
     """
-    return value & 0xFFFF
+    return v & 0xFFFF
 
 
-def to_unsigned32(value: int) -> int:
+def to_unsigned32(v: int) -> int:
     """Return unsigned 32 bit value.
 
-    :param value: value
-    :type value: int
+    :param v: value
+    :type v: int
     :return: unsigned value
     :rtype: int
     """
-    return value & 0xFFFF_FFFF
+    return v & 0xFFFF_FFFF
 
 
-def round_up(value: int, multiple: int = 4) -> int:
+def round_up(v: int, multiple: int = 4) -> int:
     """Round up an integer to the next multiple of the specified number.
 
-    :param value: value to round
-    :type value: int
+    :param v: value to round
+    :type v: int
     :param multiple: multiple
     :type multiple: int
     :return: rounded up number
     :rtype: int
     """
-    return ((value + (multiple - 1)) // multiple) * multiple
+    return ((v + (multiple - 1)) // multiple) * multiple
 
 
 def is_printable(c: int) -> bool:
@@ -198,41 +198,41 @@ def _make_ascii_trans() -> bytes:
 _ascii_trans: bytes = _make_ascii_trans()
 
 
-def bytes_to_ascii(v: bytes) -> str:
+def bytes_to_ascii(b: bytes) -> str:
     """Convert bytes to string replacing characters outside 0x20-0x7E.
 
-    :param v: input bytes
-    :type v: bytes
+    :param b: input bytes
+    :type b: bytes
     :return: output string
     :rtype: str
     """
-    return v.translate(_ascii_trans).decode("latin_1")
+    return b.translate(_ascii_trans).decode("latin_1")
 
 
-def chunk_bytes(v: bytes, s: int = 4) -> list[bytes]:
-    """Split bytes or str to list limited to given length.
+def chunk_bytes(b: bytes, s: int = 4) -> list[bytes]:
+    """Split bytes to list limited to given length.
 
-    :param v: input bytes
-    :type v: bytes|str
+    :param b: input bytes
+    :type b: bytes
     :param s: length
     :type s: int
     :return: output list
     :rtype: list[bytes]
     """
-    if v == b"":
+    if b == b"":
         return [b""]
-    return [v[i : i + s] for i in range(0, len(v), s)]
+    return [b[i : i + s] for i in range(0, len(b), s)]
 
 
-def hexdump(address: int, v: bytes) -> str:
+def hexdump(a: int, b: bytes) -> str:
     """Hexdump of given bytes.
 
-    :param address: address
-    :type address: int
-    :param v: bytes
-    :type v: bytes
+    :param a: address
+    :type a: int
+    :param b: bytes
+    :type b: bytes
     """
-    return f"{address:04x}: {bytes_to_ascii(v):8} {v.hex():16}"
+    return f"{a:04x}: {bytes_to_ascii(b):8} {b.hex():16}"
 
 
 def emit(o: str, p: str = "", n: str = "") -> str:
@@ -250,41 +250,84 @@ def emit(o: str, p: str = "", n: str = "") -> str:
     return f"{n:7} {o:7} {p}".rstrip()
 
 
-def float_from_bytes(v: bytes | bytearray) -> float:
-    """Convert bytes to little-endian float.
+def int_from_bytes(b: bytes | bytearray, *, signed: bool = False) -> int:
+    """Convert little-endian bytes to int.
 
-    :param v: input bytes
-    :type v: bytes|bytearray
-    :return: float value
-    :rtype: float
+    :param b: input bytes
+    :type b: bytes|bytearray
+    :param signed: output signed int
+    :type signed: bool, optional
+    :return: int value
+    :rtype: int
     """
-    if len(v) == 4:
-        return cast(float, _FLT_s.unpack(v)[0])
-    if len(v) == 8:
-        return cast(float, _DBL_s.unpack(v)[0])
-    raise ValueError
+    return int.from_bytes(b, byteorder="little", signed=signed)
 
 
-def int_to_float(v: int, width: int) -> float:
-    """Convert int to little-endian float.
+def int_from_bytes_be(b: bytes | bytearray, *, signed: bool = False) -> int:
+    """Convert big-endian bytes to int.
+
+    :param b: input bytes
+    :type b: bytes|bytearray
+    :param signed: output signed int
+    :type signed: bool, optional
+    :return: int value
+    :rtype: int
+    """
+    return int.from_bytes(b, signed=signed)
+
+
+def int_to_bytes(v: int, width: int = 1, *, signed: bool = False) -> bytes:
+    """Convert int to little-endian bytes.
 
     :param v: input int
     :type v: int
-    :param width: width of float in bytes
-    :type width: int
+    :param width: width of int in bytes
+    :type width: int, optional
+    :param signed: signed int input
+    :type signed: bool, optional
+    :return: int value
+    :rtype: int
+    """
+    return v.to_bytes(byteorder="little", length=width, signed=signed)
+
+
+def int_to_bytes_be(v: int, width: int = 1, *, signed: bool = False) -> bytes:
+    """Convert int to big-endian bytes.
+
+    :param v: input bytes
+    :type v: int
+    :param width: width of int in bytes
+    :type width: int, optional
+    :param signed: signed int input
+    :type signed: bool, optional
+    :return: int value
+    :rtype: int
+    """
+    return v.to_bytes(length=width, signed=signed)
+
+
+def float_from_bytes(b: bytes | bytearray) -> float:
+    """Convert little-endian bytes to float.
+
+    :param b: input bytes
+    :type b: bytes|bytearray
     :return: float value
     :rtype: float
     """
-    return float_from_bytes(v.to_bytes(length=width, byteorder="little"))
+    if len(b) == 4:
+        return cast(float, _FLT_s.unpack(b)[0])
+    if len(b) == 8:
+        return cast(float, _DBL_s.unpack(b)[0])
+    raise ValueError
 
 
-def float_to_bytes(v: float, width: int) -> bytes:
+def float_to_bytes(v: float, width: int = 4) -> bytes:
     """Convert float to little-endian bytes.
 
     :param v: input float
     :type v: float
     :param width: width of float in bytes
-    :type width: int
+    :type width: int, optional
     :return: little-endian bytes
     :rtype: bytes
     """
@@ -293,6 +336,19 @@ def float_to_bytes(v: float, width: int) -> bytes:
     if width == 8:
         return _DBL_s.pack(v)
     raise ValueError
+
+
+def float_from_int(v: int, width: int = 4) -> float:
+    """Convert int to little-endian float.
+
+    :param v: input int
+    :type v: int
+    :param width: width of float in bytes
+    :type width: int, optional
+    :return: float value
+    :rtype: float
+    """
+    return float_from_bytes(int_to_bytes(v, width))
 
 
 def cn(o: object) -> str:
