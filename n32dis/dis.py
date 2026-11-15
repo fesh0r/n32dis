@@ -150,7 +150,7 @@ class DisBase(DisRefABC, ABC):
                 c: int = 0
                 ca: int = address + c
                 cb: int = self.get_byte(ca)
-                while c < length and self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
+                while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
                     c += 1
                     ca = address + c
                     if not self._cf_check(ca):
