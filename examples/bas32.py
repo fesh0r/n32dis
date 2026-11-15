@@ -68,11 +68,13 @@ o_afloat_array: list[int] = [
 ]
 o_string: list[Cmd3Args] = [
     (0x22C4, 43),
+    (0x242E, 5),
     (0x2961, 77),
     (0x29AE, 1),
     (0x29B6, 1),
     (0x29CF, 1),
     (0x29D9, 1),
+    (0x29DB, 4),
     (0x29DF, 1),
     (0x29E1, 22),
     (0x29F7, 3),

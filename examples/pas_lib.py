@@ -33,8 +33,30 @@ o_word: dict[str, list[Cmd3Args]] = {}
 o_dword: dict[str, list[Cmd3Args]] = {}
 o_float: dict[str, list[Cmd3Args]] = {}
 o_double: dict[str, list[Cmd3Args]] = {}
-o_string: dict[str, list[Cmd3Args]] = {}
-o_pstring: dict[str, list[Cmd2Args]] = {}
+o_string: dict[str, list[Cmd3Args]] = {
+    "LL_PASCALIO": [(0x2C18, 4), (0x2C1C, 4), (0x2C20, 5)],
+}
+o_pstring: dict[str, list[Cmd2Args]] = {
+    "LL_IOLIB": [0x1EAE, 0x1EB2, 0x1EB5, 0x1F46, 0x1F6D],
+    "LL_MDIAG": [
+        0x1E86,
+        0x1E8A,
+        0x1EA3,
+        0x1ECF,
+        0x1F05,
+        0x1FDD,
+        0x2363,
+        0x2370,
+        0x2382,
+        0x2387,
+        0x23BC,
+        0x256C,
+        0x2572,
+        0x207F,
+        0x239E,
+    ],
+    "LL_PASCALIO": [0x23E2, 0x243C, 0x2484, 0x2491, 0x249E, 0x24A2, 0x24E0, 0x2501],
+}
 o_cstring: dict[str, list[Cmd2Args]] = {}
 o_align: dict[str, list[Cmd3Args]] = {}
 o_indexdata: dict[str, list[Cmd4Args]] = {}

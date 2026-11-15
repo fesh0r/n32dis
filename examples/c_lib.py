@@ -45,7 +45,13 @@ o_double: dict[str, list[Cmd3Args]] = {}
 o_string: dict[str, list[Cmd3Args]] = {
     "C_DOPRNT": [(0x1800, 16)],
 }
-o_pstring: dict[str, list[Cmd2Args]] = {}
+o_pstring: dict[str, list[Cmd2Args]] = {
+    "C_EXP": [0x118F],
+    "C_INIT": [0x1198, 0x119E],
+    "C_IO": [0x141A],
+    "C_LOG": [0x11A4],
+    "C_REW": [0x1070],
+}
 o_cstring: dict[str, list[Cmd2Args]] = {}
 o_align: dict[str, list[Cmd3Args]] = {}
 o_indexdata: dict[str, list[Cmd4Args]] = {

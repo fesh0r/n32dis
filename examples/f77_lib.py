@@ -74,6 +74,11 @@ o_double: dict[str, list[Cmd3Args]] = {
 }
 o_string: dict[str, list[Cmd3Args]] = {
     "F77_IOERR": [(0x138D, 3), (0x1390, 8)],
+    "F_FNEW": [(0x15B8, 4), (0x15D5, 4), (0x15D9, 4), (0x15B8, 4), (0x15D5, 4), (0x15D9, 4), (0x165E, 4), (0x16A0, 4)],
+    "F_FOUN": [(0x1784, 5)],
+    "F_I105": [(0x12C4, 4), (0x1323, 4)],
+    "F_I106": [(0x1070, 5)],
+    "F_I107": [(0x11C8, 4), (0x11CC, 4)],
 }
 o_pstring: dict[str, list[Cmd2Args]] = {
     "F77_INIT": [0x11BA, 0x11BD, 0x11BF, 0x11C2],
