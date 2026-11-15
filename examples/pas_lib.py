@@ -37,6 +37,7 @@ o_string: dict[str, list[Cmd3Args]] = {
     "LL_PASCALIO": [(0x2C18, 4), (0x2C1C, 4), (0x2C20, 5)],
 }
 o_pstring: dict[str, list[Cmd2Args]] = {
+    "LL_LLHAND": [0x13BB, 0x13D7],
     "LL_IOLIB": [0x1EAE, 0x1EB2, 0x1EB5, 0x1F46, 0x1F6D],
     "LL_MDIAG": [
         0x1E86,
@@ -45,6 +46,14 @@ o_pstring: dict[str, list[Cmd2Args]] = {
         0x1ECF,
         0x1F05,
         0x1FDD,
+        0x1FEC,
+        0x204D,
+        0x205D,
+        0x2129,
+        0x2237,
+        0x22A7,
+        0x22D6,
+        0x22EC,
         0x2363,
         0x2370,
         0x2382,
@@ -55,7 +64,23 @@ o_pstring: dict[str, list[Cmd2Args]] = {
         0x207F,
         0x239E,
     ],
-    "LL_PASCALIO": [0x23E2, 0x243C, 0x2484, 0x2491, 0x249E, 0x24A2, 0x24E0, 0x2501],
+    "LL_PASCALIO": [
+        0x2388,
+        0x239F,
+        0x23F3,
+        0x23E2,
+        0x240C,
+        0x243C,
+        0x2484,
+        0x2491,
+        0x249E,
+        0x24A2,
+        0x24A8,
+        0x24E0,
+        0x2501,
+        0x2507,
+        0x2592,
+    ],
 }
 o_cstring: dict[str, list[Cmd2Args]] = {}
 o_align: dict[str, list[Cmd3Args]] = {}
