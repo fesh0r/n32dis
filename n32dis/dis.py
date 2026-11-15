@@ -72,9 +72,10 @@ class DisBase(DisRefABC, ABC):
         """
         self.classify_align()
         self.trace()
-        if self.config.allow_pstrings:
-            self.classify_pstrings()
-        self.classify_strings()
+        if self.config.auto_string_length:
+            if self.config.allow_pstrings:
+                self.classify_pstrings()
+            self.classify_strings()
         self.classify_uninit()
         self.classify_remaining()
         self.add_interior_labels()
@@ -143,7 +144,7 @@ class DisBase(DisRefABC, ABC):
                     continue
                 length: int = self.get_byte(address)
                 address += 1
-                if length < 4 or not self._cf_check(address):
+                if length < self.config.auto_string_length or not self._cf_check(address):
                     # string too short, or first byte not accessible
                     continue
                 c: int = 0
@@ -194,7 +195,7 @@ class DisBase(DisRefABC, ABC):
                     cb = self.get_byte(ca)
                     if self._label.has_label(ca):
                         break
-                if c < 4:
+                if c < self.config.auto_string_length:
                     # string too short
                     address += 1
                     continue

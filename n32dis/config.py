@@ -19,6 +19,9 @@ class Config:
     repeat_data_threshold: int | None = 16
     """Minimum count to use repeat data directives"""
 
+    auto_string_length: int = 6
+    """Minimum length of automatically classified strings, 0 will not classify strings."""
+
     allow_pstrings: bool = False
     """Allow pstrings."""
 
