@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, override
 
 from n32dis.base import CfABC, DataDir, DisError, RefType
 from n32dis.classification import CfError
-from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, int_from_bytes, int_from_bytes_be
+from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, int_from_bytes
 
 if TYPE_CHECKING:
     from n32dis.base import DisRefABC, RelocABC
@@ -120,8 +120,9 @@ class DataCfBase(CfBase):
             b = d.get_bytes(self._address, self.length)
             if directive := d.get_data_directive(DataDir.REPEATD, self.width):
                 v: bytes = b[: self.width]
-                if b.count(b[: self.width]) == cnt:
-                    line = emit(directive, f"{cnt}, {int_from_bytes_be(v)}")
+                val: int = int_from_bytes(v)
+                if b.count(v) == cnt:
+                    line = emit(directive, f"{cnt}, {val}")
                     out.extend(d.format_line(self._address, line, b, cf=self))
                     return out
             if directive := d.get_data_directive(DataDir.REPEAT, self.width):
@@ -135,12 +136,13 @@ class DataCfBase(CfBase):
             raise DisError(msg)
         i: int
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), 8)):
+            address: int = self._address + i * 8
             vals: list[int] = [int_from_bytes(v) for v in chunk_bytes(b, self.width)]
             line = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if i == 0:
-                out.extend(d.format_line(self._address + i * 8, line, b, cf=self))
+                out.extend(d.format_line(address, line, b, cf=self))
             else:
-                out.extend(d.format_line(self._address + i * 8, line, b))
+                out.extend(d.format_line(address, line, b))
         return out
 
 
@@ -214,12 +216,13 @@ class FloatCfBase(DataCfBase):
         i: int
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), 8)):
+            address: int = self._address + i * 8
             vals: list[float] = [float_from_bytes(v) for v in chunk_bytes(b, self.width)]
             line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if i == 0:
-                out.extend(d.format_line(self._address + i * 8, line, b, cf=self))
+                out.extend(d.format_line(address, line, b, cf=self))
             else:
-                out.extend(d.format_line(self._address + i * 8, line, b))
+                out.extend(d.format_line(address, line, b))
         return out
 
 
@@ -651,6 +654,8 @@ class OffsetDataCf(DataCfBase):
         super().__init__(l, w)
         self.base: int = a
         """Base address."""
+        self.targets: list[int] = []
+        """Target addresses."""
 
     @override
     def __repr__(self) -> str:
@@ -682,6 +687,7 @@ class OffsetDataCf(DataCfBase):
         for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
             val: int = int_from_bytes(b, signed=True)
             target: int = val + self.base
+            self.targets.append(target)
             d.add_reference(target, RefType.DATA, self._address)
 
     @override
@@ -705,20 +711,31 @@ class OffsetDataCf(DataCfBase):
         i: int
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
-            val: int = int_from_bytes(b, signed=True)
-            target: int = val + self.base
-            label: str | None = d.get_label(target)
+            address: int = self._address + i * self.width
+            label: str | None = d.get_label(self.targets[i])
             assert label is not None
             line: str = emit(directive, f"{label}-{base_label}")
             if i == 0:
-                out.extend(d.format_line(self._address + i * self.width, line, b, cf=self))
+                out.extend(d.format_line(address, line, b, cf=self))
             else:
-                out.extend(d.format_line(self._address + i * self.width, line, b))
+                out.extend(d.format_line(address, line, b))
         return out
 
 
 class AddressCf(DataCfBase):
     """Address Cf class."""
+
+    def __init__(self, l: int, w: int) -> None:
+        """Initialise AddressCf.
+
+        :param l: length of data in bytes
+        :type l: int
+        :param w: width of data element in bytes
+        :type w: int
+        """
+        super().__init__(l, w)
+        self.targets: list[int] = []
+        """Target addresses."""
 
     @override
     def __repr__(self) -> str:
@@ -746,7 +763,8 @@ class AddressCf(DataCfBase):
         assert self._address is not None
         b: bytes
         for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
-            target: int = int_from_bytes(b, signed=True)
+            target: int = int_from_bytes(b)
+            self.targets.append(target)
             d.add_reference(target, RefType.DATA, self._address)
 
     @override
@@ -768,12 +786,12 @@ class AddressCf(DataCfBase):
         i: int
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
-            target: int = int_from_bytes(b, signed=True)
-            label: str | None = d.get_label(target)
+            address: int = self._address + i * self.width
+            label: str | None = d.get_label(self.targets[i])
             assert label is not None
             line: str = emit(directive, label)
             if i == 0:
-                out.extend(d.format_line(self._address + i * self.width, line, b, cf=self))
+                out.extend(d.format_line(address, line, b, cf=self))
             else:
-                out.extend(d.format_line(self._address + i * self.width, line, b))
+                out.extend(d.format_line(address, line, b))
         return out

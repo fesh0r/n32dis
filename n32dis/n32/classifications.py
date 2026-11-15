@@ -168,11 +168,12 @@ class CaseDataCf(DataCfBase):
         i: int
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
+            address: int = self._address + i * self.width
             label: str | None = d.get_label(self.targets[i])
             assert label is not None
             line: str = emit(directive, f"{label}-{case_label}")
             if i == 0:
-                out.extend(d.format_line(self._address + i * self.width, line, b, cf=self))
+                out.extend(d.format_line(address, line, b, cf=self))
             else:
-                out.extend(d.format_line(self._address + i * self.width, line, b))
+                out.extend(d.format_line(address, line, b))
         return out
