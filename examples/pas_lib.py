@@ -1,0 +1,104 @@
+"""Disassemble pas.lib."""
+
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from n32dis.commands import (
+    make_align,
+    make_byte,
+    make_cstring,
+    make_double,
+    make_dword,
+    make_entry,
+    make_float,
+    make_label,
+    make_nonentry,
+    make_pstring,
+    make_string,
+    make_word,
+)
+from n32dis.n32.commands import make_indexdata, make_indextarget
+from n32dis.n32.data import acorn
+from n32dis.n32.dis import N32Dis
+from n32dis.n32.loader.aoffile import AOFFile
+
+if TYPE_CHECKING:
+    from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
+
+o_entries: dict[str, list[Cmd2Args]] = {}
+o_nonentries: dict[str, list[int]] = {}
+o_label: dict[str, list[Cmd2Args]] = {}
+o_byte: dict[str, list[Cmd3Args]] = {}
+o_word: dict[str, list[Cmd3Args]] = {}
+o_dword: dict[str, list[Cmd3Args]] = {}
+o_float: dict[str, list[Cmd3Args]] = {}
+o_double: dict[str, list[Cmd3Args]] = {}
+o_string: dict[str, list[Cmd3Args]] = {}
+o_pstring: dict[str, list[Cmd2Args]] = {}
+o_cstring: dict[str, list[Cmd2Args]] = {}
+o_align: dict[str, list[Cmd3Args]] = {}
+o_indexdata: dict[str, list[Cmd4Args]] = {}
+o_indextarget: dict[str, list[Cmd3Args]] = {}
+
+
+def main() -> None:
+    """Disassemble file."""
+    in_file: str = "pas.lib"
+
+    root: Path = Path(__file__).parent
+    out_dir: Path = root / "out" / in_file.replace(".", "_")
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    aof: AOFFile = AOFFile(file_path=root / in_file)
+    aof.split_modules(out_dir)
+
+    for mod in aof.modules.values():
+        if mod.has_data():
+            print(mod.name)
+
+            d: N32Dis = N32Dis(loader=mod)
+            # d.config.hexdump = False
+            # d.config.notes = False
+            # d.config.dump_cf = False
+
+            acorn.data_panos(d)
+
+            for i in o_entries.get(mod.name, []):
+                make_entry(d, i)
+            for i in o_nonentries.get(mod.name, []):
+                make_nonentry(d, i)
+            for i in o_label.get(mod.name, []):
+                make_label(d, i)
+            for i in o_byte.get(mod.name, []):
+                _ = make_byte(d, i)
+            for i in o_word.get(mod.name, []):
+                _ = make_word(d, i)
+            for i in o_dword.get(mod.name, []):
+                _ = make_dword(d, i)
+            for i in o_float.get(mod.name, []):
+                _ = make_float(d, i)
+            for i in o_double.get(mod.name, []):
+                _ = make_double(d, i)
+            for i in o_string.get(mod.name, []):
+                _ = make_string(d, i)
+            for i in o_pstring.get(mod.name, []):
+                _ = make_pstring(d, i)
+            for i in o_cstring.get(mod.name, []):
+                _ = make_cstring(d, i)
+            for i in o_align.get(mod.name, []):
+                _ = make_align(d, i)
+            for i in o_indexdata.get(mod.name, []):
+                make_indexdata(d, i)
+            for i in o_indextarget.get(mod.name, []):
+                make_indextarget(d, i)
+
+            out: str = d.dis()
+            print(d.get_notes())
+            print()
+
+            out_file: Path = out_dir / (mod.name + ".asm")
+            _ = out_file.write_text(out)
+
+
+if __name__ == "__main__":
+    main()
