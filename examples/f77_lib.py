@@ -73,26 +73,72 @@ o_double: dict[str, list[Cmd3Args]] = {
     "F77_MATH-SUP": [0x10A2],
 }
 o_string: dict[str, list[Cmd3Args]] = {
-    "F77_IOERR": [(0x138D, 3), (0x1390, 8)],
-    "F_FNEW": [(0x15B8, 4), (0x15D5, 4), (0x15D9, 4), (0x15B8, 4), (0x15D5, 4), (0x15D9, 4), (0x165E, 4), (0x16A0, 4)],
-    "F_FOUN": [(0x1784, 5)],
-    "F_I105": [(0x12C4, 4), (0x1323, 4)],
-    "F_I106": [(0x1070, 5)],
-    "F_I107": [(0x11C8, 4), (0x11CC, 4)],
+    "F77_IOERR": [(0x138D, 3)],
 }
 o_pstring: dict[str, list[Cmd2Args]] = {
-    "F77_INIT": [0x11BA, 0x11BD, 0x11BF, 0x11C2],
+    "F77_INIT": [0x11BA, 0x11BD, 0x11BF, 0x11C2, 0x11C4, 0x11E0],
 }
 o_cstring: dict[str, list[Cmd2Args]] = {}
 o_fstring: dict[str, list[Cmd2Args]] = {
-    "F_ZDPD": [0x111C],
-    "F_ZRPR": [0x1118],
-    "F_DEXP": [0x1240],
-    "F_DLOG": [0x1210],
+    "F_ACOS": [0x110C],
+    "F_ALOG": [0x1124],
+    "F_ASIN": [0x1108],
+    "F_ATA2": [0x1224],
     "F_CABS": [0x1148],
     "F_DACO": [0x1110],
     "F_DASI": [0x1108],
+    "F_DAT2": [0x1240],
+    "F_DSQR": [0x1210],
+    "F_DEXP": [0x1240],
+    "F_DLOG": [0x1210],
+    "F_EXP": [0x111C],
     "F_FINN": [0x1310, 0x135C, 0x1370, 0x1390, 0x13A8, 0x13C0, 0x13D4, 0x1408],
+    "F_FFRN": [0x1218],
+    "F_FNEW": [
+        0x17F4,
+        0x181C,
+        0x185C,
+        0x1894,
+        0x18A4,
+        0x18B0,
+        0x18BC,
+        0x18D4,
+        0x18EC,
+        0x18FC,
+        0x190C,
+        0x1918,
+        0x1928,
+        0x1934,
+        0x1940,
+        0x194C,
+        0x1958,
+    ],
+    "F_FOUN": [0x1818, 0x1878],
+    "F_I017": [0x1128],
+    "F_I025": [0x1128],
+    "F_I037": [0x1158, 0x1178],
+    "F_I039": [0x1258, 0x1278],
+    "F_I045": [0x1158],
+    "F_I047": [0x1158],
+    "F_I049": [0x1124],
+    "F_I057": [0x1124],
+    "F_I065": [0x1474, 0x14E0],
+    "F_I066": [0x1114],
+    "F_I067": [0x1114],
+    "F_I068": [0x1114],
+    "F_I069": [0x1114],
+    "F_I070": [0x111C],
+    "F_I071": [0x1220, 0x122C],
+    "F_I105": [0x141C, 0x142C, 0x1440, 0x1450, 0x1460, 0x1498, 0x14A8, 0x14B4, 0x14C4, 0x14D4, 0x14F8],
+    "F_I106": [0x1108, 0x1138],
+    "F_I107": [0x1220, 0x1230, 0x1238, 0x1240, 0x1248, 0x1250, 0x1258, 0x1260],
+    "F_I108": [0x1220],
+    "F_I109": [0x1114],
+    "F_I110": [0x1230],
+    "F_IBRL": [0x1118],
+    "F_IBRN": [0x123C],
+    "F_INIT": [0x172C, 0x1784, 0x1808],
+    "F_SQRT": [0x110C],
     "F_T001": [
         0x1710,
         0x1718,
@@ -121,6 +167,8 @@ o_fstring: dict[str, list[Cmd2Args]] = {
         0x1864,
         0x18AC,
     ],
+    "F_ZDPD": [0x111C],
+    "F_ZRPR": [0x1118],
 }
 o_align: dict[str, list[Cmd3Args]] = {
     "F_DASI": [0x1056],
@@ -166,8 +214,12 @@ def main() -> None:
             # d.config.hexdump = False
             # d.config.notes = False
             # d.config.dump_cf = False
+            if mod.name not in ("F77_IOERR", "F77_INIT"):
+                d.config.auto_string_length = 0
 
             acorn.data_panos(d)
+
+            _ = make_string(d, 0x1000, 12)
 
             for i in o_entries.get(mod.name, []):
                 make_entry(d, i)

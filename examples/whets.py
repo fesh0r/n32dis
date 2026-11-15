@@ -156,8 +156,11 @@ def main() -> None:
             # d.config.hexdump = False
             # d.config.notes = False
             # d.config.dump_cf = False
+            d.config.auto_string_length = 0
 
             acorn.data_panos(d)
+
+            _ = make_string(d, 0x1000, 12)
 
             for i in o_entries.get(mod.name, []):
                 make_entry(d, i)
