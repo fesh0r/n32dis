@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, override
 
 from n32dis.base import CfABC, DataDir, DisError, RefType
 from n32dis.classification import CfError
-from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, int_from_bytes
+from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, int_from_bytes, round_down
 
 if TYPE_CHECKING:
     from n32dis.base import DisRefABC, RelocABC
@@ -134,9 +134,10 @@ class DataCfBase(CfBase):
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
+        bytes_per_line: int = round_down(d.config.bytes_per_line, self.width)
         i: int
-        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), 8)):
-            address: int = self._address + i * 8
+        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), bytes_per_line)):
+            address: int = self._address + i * bytes_per_line
             vals: list[int] = [int_from_bytes(v) for v in chunk_bytes(b, self.width)]
             line = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if i == 0:
@@ -213,10 +214,11 @@ class FloatCfBase(DataCfBase):
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
+        bytes_per_line: int = round_down(d.config.bytes_per_line, self.width)
         i: int
         b: bytes
-        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), 8)):
-            address: int = self._address + i * 8
+        for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), bytes_per_line)):
+            address: int = self._address + i * bytes_per_line
             vals: list[float] = [float_from_bytes(v) for v in chunk_bytes(b, self.width)]
             line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
             if i == 0:

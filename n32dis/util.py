@@ -169,7 +169,20 @@ def round_up(v: int, multiple: int = 4) -> int:
     :return: rounded up number
     :rtype: int
     """
-    return ((v + (multiple - 1)) // multiple) * multiple
+    return (v + (multiple - 1)) // multiple * multiple
+
+
+def round_down(v: int, multiple: int = 4) -> int:
+    """Round down an integer to the lowest multiple of the specified number.
+
+    :param v: value to round
+    :type v: int
+    :param multiple: multiple
+    :type multiple: int
+    :return: rounded down number
+    :rtype: int
+    """
+    return v // multiple * multiple
 
 
 def is_printable(c: int) -> bool:

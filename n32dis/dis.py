@@ -852,12 +852,12 @@ class DisBase(DisRefABC, ABC):
         """
         out: list[str] = []
         if self.config.hexdump:
-            bc: list[bytes] = chunk_bytes(b, 8)
+            bc: list[bytes] = chunk_bytes(b, self.config.hex_bytes_per_line)
             line = hexdump(address, bc[0]) + " " + line.lstrip()
             if cf is not None and self.config.dump_cf:
                 line = f"{line:80}; {cf}"
             out.append(line)
-            out.extend(hexdump(address + i * 8, b) for i, b in enumerate(bc[1:], start=1))
+            out.extend(hexdump(address + i * self.config.hex_bytes_per_line, b) for i, b in enumerate(bc[1:], start=1))
         else:
             if cf is not None and self.config.dump_cf:
                 line = f"{line:60}; {cf}"

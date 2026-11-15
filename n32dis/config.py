@@ -27,3 +27,9 @@ class Config:
 
     allow_multibyte_remaining: bool = True
     """Allow multibyte remaining classifications."""
+
+    bytes_per_line: int = 8
+    """Count of bytes per data line."""
+
+    hex_bytes_per_line: int = 8
+    """Count of bytes per line in hexdump."""
