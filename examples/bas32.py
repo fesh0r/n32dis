@@ -324,7 +324,7 @@ def main() -> None:
     d: N32Dis = N32Dis(loader=ABSFile(base, entry, file_path=root_dir / in_file, extra_size=0x4C0))
     # d.config.hexdump = False
     # d.config.notes = False
-    d.config.dump_cf = False
+    # d.config.dump_cf = False
 
     acorn.data_pandora(d)
 
