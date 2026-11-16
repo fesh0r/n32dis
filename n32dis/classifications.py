@@ -27,6 +27,8 @@ class CfBase(CfABC, ABC):
         """Length of classification in bytes."""
         self._address: int | None = None
         """Address of classification."""
+        self._finalised: bool = False
+        """Has classification been finalised?"""
 
     @property
     @override
@@ -56,6 +58,16 @@ class CfBase(CfABC, ABC):
         :type d: DisRefABC
         """
         assert self._address is not None
+
+    @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        self._finalised = True
 
 
 class DataCfBase(CfBase):
@@ -109,6 +121,7 @@ class DataCfBase(CfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         directive: str | None
         b: bytes
@@ -208,6 +221,7 @@ class FloatCfBase(DataCfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.FLOAT, self.width)
@@ -301,6 +315,7 @@ class StringCf(CfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         out: list[str] = []
         b: bytes = d.get_bytes(self._address, self.length)
@@ -341,6 +356,7 @@ class PStringCf(StringCf):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         out: list[str] = []
         b: bytes = d.get_bytes(self._address, self.length)
@@ -366,6 +382,7 @@ class UninitCfBase(DataCfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         out: list[str] = []
         b: bytes = d.get_bytes(self._address, self.length)
@@ -541,6 +558,7 @@ class AlignCf(CfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         out: list[str] = []
         b: bytes = d.get_bytes(self._address, self.length)
@@ -617,6 +635,7 @@ class RelocCfBase(CfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         out: list[str] = []
         b: bytes = d.get_bytes(self._address, self.length)
         line: str = self.reloc.emit(d)
@@ -654,10 +673,14 @@ class OffsetDataCf(DataCfBase):
         :type a: int
         """
         super().__init__(l, w)
-        self.base: int = a
+        self._base: int = a
         """Base address."""
         self.targets: list[int] = []
         """Target addresses."""
+        self._base_label: str | None = None
+        """Label of base address."""
+        self._labels: list[str] = []
+        """Target labels."""
 
     @override
     def __repr__(self) -> str:
@@ -683,14 +706,31 @@ class OffsetDataCf(DataCfBase):
         :type d: DisRefABC
         """
         assert self._address is not None
-        assert self.base is not None
-        d.add_reference(self.base, RefType.DATA, self._address)
+        assert self._base is not None
+        d.add_reference(self._base, RefType.DATA, self._address)
         b: bytes
         for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
             val: int = int_from_bytes(b, signed=True)
-            target: int = val + self.base
+            target: int = val + self._base
             self.targets.append(target)
             d.add_reference(target, RefType.DATA, self._address)
+
+    @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        super().finalise(d)
+        self._base_label = d.get_label(self._base)
+        assert self._base_label is not None
+        a: int
+        for a in self.targets:
+            label: str | None = d.get_label(a)
+            assert label is not None
+            self._labels.append(label)
 
     @override
     def emit(self, d: DisRefABC) -> list[str]:
@@ -702,21 +742,20 @@ class OffsetDataCf(DataCfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
-        base_label: str | None = d.get_label(self.base)
-        assert base_label is not None
+        assert self._base_label is not None
         i: int
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
             address: int = self._address + i * self.width
-            label: str | None = d.get_label(self.targets[i])
-            assert label is not None
-            line: str = emit(directive, f"{label}-{base_label}")
+            assert self._labels[i] is not None
+            line: str = emit(directive, f"{self._labels[i]}-{self._base_label}")
             if i == 0:
                 out.extend(d.format_line(address, line, b, cf=self))
             else:
@@ -738,6 +777,8 @@ class AddressCf(DataCfBase):
         super().__init__(l, w)
         self.targets: list[int] = []
         """Target addresses."""
+        self._labels: list[str] = []
+        """Target labels."""
 
     @override
     def __repr__(self) -> str:
@@ -770,6 +811,21 @@ class AddressCf(DataCfBase):
             d.add_reference(target, RefType.DATA, self._address)
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        super().finalise(d)
+        a: int
+        for a in self.targets:
+            label: str | None = d.get_label(a)
+            assert label is not None
+            self._labels.append(label)
+
+    @override
     def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
@@ -779,6 +835,7 @@ class AddressCf(DataCfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
@@ -789,9 +846,8 @@ class AddressCf(DataCfBase):
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
             address: int = self._address + i * self.width
-            label: str | None = d.get_label(self.targets[i])
-            assert label is not None
-            line: str = emit(directive, label)
+            assert self._labels[i] is not None
+            line: str = emit(directive, self._labels[i])
             if i == 0:
                 out.extend(d.format_line(address, line, b, cf=self))
             else:

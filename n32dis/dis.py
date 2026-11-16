@@ -79,7 +79,7 @@ class DisBase(DisRefABC, ABC):
         self.classify_uninit()
         self.classify_remaining()
         self.add_interior_labels()
-        self._label.finalise_labels(self)
+        self.finalise()
 
         out: str = self.emit()
         return out
@@ -284,6 +284,21 @@ class DisBase(DisRefABC, ABC):
                                 self.add_note(target, "Inner label inside SkipCf")
                             else:
                                 self.add_note(target, "Inner label")
+                address += c.length
+
+    def finalise(self) -> None:
+        """Finalise targets and labels for all classifications."""
+        self._label.finalise_labels(self)
+        start_address: int
+        end_address: int
+        for start_address, end_address in self._mem.get_regions():
+            address: int = start_address
+            while address < end_address:
+                c: CfType = self._cf.get_cf(address)
+                if not isinstance(c, CfABC):
+                    address += 1
+                    continue
+                c.finalise(self)
                 address += c.length
 
     @property

@@ -1171,6 +1171,18 @@ class ExternalOperand(OperandBase):
         return d.get_ext_address(self.value, self._address)
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        assert isinstance(d, N32DisRefABC)
+        super().finalise(d)
+        self._label: str | None = d.get_ext_label(self.value, self._address)
+
+    @override
     def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
@@ -1180,10 +1192,9 @@ class ExternalOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        assert isinstance(d, N32DisRefABC)
-        label: str | None
-        if label := d.get_ext_label(self.value, self._address):
-            return label
+        assert self._finalised
+        if self._label is not None:
+            return self._label
         return str(self)
 
 
@@ -1226,12 +1237,11 @@ class PCDispOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return label
-        return f":{target:X}"
+        assert self._finalised
+        assert self._target is not None
+        if self._label is not None:
+            return self._label
+        return f":{self._target:X}"
 
 
 class RegListOperand(OperandBase):
@@ -1608,6 +1618,19 @@ class SBRelGenOperand(MemRelGenOperand):
         return d.get_sb_address(self.offset1, self._address)
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        assert isinstance(d, N32DisRefABC)
+        super().finalise(d)
+        if self._label is None:
+            self._label: str | None = d.get_sb_label(self._address)
+
+    @override
     def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
@@ -1617,14 +1640,11 @@ class SBRelGenOperand(MemRelGenOperand):
         :rtype: str
         """
         assert self._address is not None
-        assert isinstance(d, N32DisRefABC)
-        label: str | None
-        target: int | None = self.target_indirect(d)
-        if target is not None:
-            if label := d.get_label(target):
-                return f"{self.offset2}({label})"
-        if label := d.get_sb_label(self._address):
-            return f"{self.offset2}({label}{offset_sign(self.offset1)})"
+        assert self._finalised
+        if self._label is not None:
+            if self._target is not None:
+                return f"{self.offset2}({self._label})"
+            return f"{self.offset2}({self._label}{offset_sign(self.offset1)})"
         return str(self)
 
 
@@ -1653,6 +1673,7 @@ class ImmFGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._finalised
         v: float = float_from_int(self.value, REG_SIZE[self.size])
         return f"={v}"
 
@@ -1689,12 +1710,9 @@ class AbsGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
-        assert isinstance(d, N32DisRefABC)
-        target: int | None = self.target(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"@{label}"
+        assert self._finalised
+        if self._label is not None:
+            return f"@{self._label}"
         return str(self)
 
 
@@ -1751,6 +1769,19 @@ class ExtGenOperand(GenOperandBase):
         return d.get_ext_address(self.value, self._address, self.offset)
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        assert isinstance(d, N32DisRefABC)
+        super().finalise(d)
+        if self._label is None:
+            self._label: str | None = d.get_ext_label(self.value, self._address)
+
+    @override
     def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
@@ -1760,14 +1791,11 @@ class ExtGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
-        assert isinstance(d, N32DisRefABC)
-        label: str | None
-        target: int | None = self.target(d)
-        if target is not None:
-            if label := d.get_label(target):
-                return label
-        if label := d.get_ext_label(self.value, self._address):
-            return f"{label}{offset_sign(self.offset)}"
+        assert self._finalised
+        if self._label is not None:
+            if self._target is not None:
+                return self._label
+            return f"{self._label}{offset_sign(self.offset)}"
         return str(self)
 
 
@@ -1871,6 +1899,19 @@ class SBGenOperand(MemGenOperand):
         return d.get_sb_address(self.offset, self._address)
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        assert isinstance(d, N32DisRefABC)
+        super().finalise(d)
+        if self._label is None:
+            self._label: str | None = d.get_sb_label(self._address)
+
+    @override
     def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
@@ -1880,14 +1921,11 @@ class SBGenOperand(MemGenOperand):
         :rtype: str
         """
         assert self._address is not None
-        assert isinstance(d, N32DisRefABC)
-        label: str | None
-        target: int | None = self.target(d)
-        if target is not None:
-            if label := d.get_label(target):
-                return label
-        if label := d.get_sb_label(self._address):
-            return f"{label}{offset_sign(self.offset)}"
+        assert self._finalised
+        if self._label is not None:
+            if self._target is not None:
+                return self._label
+            return f"{self._label}{offset_sign(self.offset)}"
         return str(self)
 
 
@@ -1936,12 +1974,11 @@ class PCGenOperand(MemGenOperand):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return label
-        return f":{target:X}"
+        assert self._finalised
+        assert self._target is not None
+        if self._label is not None:
+            return self._label
+        return f":{self._target:X}"
 
 
 class IndexGenOperand(GenOperandBase):
@@ -2070,6 +2107,24 @@ class IndexGenOperand(GenOperandBase):
         # don't call update_references on operand to avoid a direct reference to the base of the case data
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        assert isinstance(d, N32DisRefABC)
+        super().finalise(d)
+        self.operand.finalise(d)
+        if self._index_target is not None and self._index_data is not None and not self._has_target_override:
+            assert self._target == self._index_target
+            assert self._target is not None
+        else:
+            # clear label set in super so we use base_operand instead
+            self._label: str | None = None
+
+    @override
     def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
@@ -2079,12 +2134,11 @@ class IndexGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
-        assert isinstance(d, N32DisRefABC)
+        assert self._finalised
         base_operand: str = self.operand.emit(d)
-        if self._index_target is not None and self._index_data is not None and not self._has_target_override:
-            label: str | None
-            if label := d.get_label(self._index_target):
-                base_operand = f"{label}{offset_sign(-self._index_data.offset)}"
+        if self._label is not None:
+            assert self._index_data is not None
+            base_operand = f"{self._label}{offset_sign(-self._index_data.offset)}"
         return f"{base_operand}[R{self.value}:{self.scale}]"
 
 

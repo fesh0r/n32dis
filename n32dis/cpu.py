@@ -111,6 +111,12 @@ class OperandBase:
         """Operand data type."""
         self.is_jump_target: bool = False
         """Is this operand a jump target."""
+        self._finalised: bool = False
+        """Has operand been finalised?"""
+        self._target: int | None = None
+        """Finalised target for operand."""
+        self._label: str | None = None
+        """Finalised label for operand."""
 
     @override
     def __repr__(self) -> str:
@@ -201,6 +207,24 @@ class OperandBase:
         if target_indirect is not None and d.label_valid(target_indirect):
             d.add_reference(target_indirect, RefType.DATA, self._address)
 
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        target: int | None = self.target(d)
+        target_indirect: int | None = self.target_indirect(d)
+        assert target is None or target_indirect is None
+        if target is not None and d.label_valid(target):
+            self._target = target
+        if target_indirect is not None and d.label_valid(target_indirect):
+            self._target = target_indirect
+        if self._target is not None:
+            self._label = d.get_label(self._target)
+        self._finalised = True
+
     def emit(self, d: DisRefABC) -> str:
         """Emit string representation of operand.
 
@@ -210,6 +234,7 @@ class OperandBase:
         :rtype: str
         """
         assert self._address is not None
+        assert self._finalised
         _ = d
         return str(self)
 
@@ -312,6 +337,19 @@ class Opcode(CfBase, OpcodeABC):
         return [self._address + self.length]
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        super().finalise(d)
+        o: OperandBase
+        for o in self.operands:
+            o.finalise(d)
+
+    @override
     def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
@@ -321,6 +359,7 @@ class Opcode(CfBase, OpcodeABC):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         out: list[str] = []
         b: bytes = d.get_bytes(self._address, self.length)
         operands: str = ", ".join(i.emit(d) for i in self.operands)

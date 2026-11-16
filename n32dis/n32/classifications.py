@@ -67,17 +67,15 @@ class SvcNumCf(ByteCf):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
         b: bytes = d.get_bytes(self._address, self.length)
-        assert self.svc is not None
-        svc: str = str(self.svc)
-        if self.svc_label:
-            svc = self.svc_label
-        line: str = emit(directive, svc)
+        assert self.svc_label is not None
+        line: str = emit(directive, self.svc_label)
         out.extend(d.format_line(self._address, line, b, cf=self))
         return out
 
@@ -100,6 +98,10 @@ class CaseDataCf(DataCfBase):
         """Address of CASE Opcode."""
         self.targets: list[int] = []
         """Target addresses."""
+        self._base_label: str | None = None
+        """Label of CASE Opcode."""
+        self._labels: list[str] = []
+        """Target labels."""
 
     @override
     def __repr__(self) -> str:
@@ -148,6 +150,23 @@ class CaseDataCf(DataCfBase):
             d.add_reference(target, RefType.JUMP)
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        super().finalise(d)
+        self._base_label = d.get_label(self._base)
+        assert self._base_label is not None
+        a: int
+        for a in self.targets:
+            label: str | None = d.get_label(a)
+            assert label is not None
+            self._labels.append(label)
+
+    @override
     def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 
@@ -157,21 +176,20 @@ class CaseDataCf(DataCfBase):
         :rtype: list[str]
         """
         assert self._address is not None
+        assert self._finalised
         msg: str
         out: list[str] = []
         directive: str | None = d.get_data_directive(DataDir.DATA, self.width)
         if directive is None:
             msg = "Invalid data directive"
             raise DisError(msg)
-        case_label: str | None = d.get_label(self._base)
-        assert case_label is not None
+        assert self._base_label is not None
         i: int
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
             address: int = self._address + i * self.width
-            label: str | None = d.get_label(self.targets[i])
-            assert label is not None
-            line: str = emit(directive, f"{label}-{case_label}")
+            assert self._labels[i] is not None
+            line: str = emit(directive, f"{self._labels[i]}-{self._base_label}")
             if i == 0:
                 out.extend(d.format_line(address, line, b, cf=self))
             else:

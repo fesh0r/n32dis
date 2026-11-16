@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import ConstantABC
+from n32dis.base import ConstantABC, DisError
 from n32dis.util import cn, offset_label, offset_sign
 
 if TYPE_CHECKING:
@@ -20,6 +20,10 @@ class Constant(ConstantABC):
         :param label: constant label
         :type label: str, optional
         """
+        msg: str
+        if label == "":
+            msg = "Empty label for constant"
+            raise DisError(msg)
         self.value: int = value
         """Constant value."""
         self._label: str | None = label
@@ -41,7 +45,7 @@ class Constant(ConstantABC):
         :return: label
         :rtype: str|None
         """
-        if self._label:
+        if self._label is not None:
             return self._label
         return f"const{offset_label(self.value, include_zero=True)}"
 

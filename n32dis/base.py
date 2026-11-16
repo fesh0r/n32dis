@@ -71,6 +71,15 @@ class CfABC(ABC):
         ...
 
     @abstractmethod
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        ...
+
+    @abstractmethod
     def emit(self, d: DisRefABC) -> list[str]:
         """Get string lines for classification.
 

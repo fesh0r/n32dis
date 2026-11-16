@@ -851,12 +851,11 @@ class RelOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return label
-        return f"&{target:04X}"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return self._label
+        return f"&{self._target:04X}"
 
 
 class ZpOperand(OperandBase):
@@ -899,12 +898,11 @@ class ZpOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return label
-        return f"&{target:02X}"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return self._label
+        return f"&{self._target:02X}"
 
 
 class ZpXOperand(OperandBase):
@@ -947,12 +945,11 @@ class ZpXOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"{label},X"
-        return f"&{target:02X},X"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"{self._label},X"
+        return f"&{self._target:02X},X"
 
 
 class ZpYOperand(OperandBase):
@@ -995,12 +992,11 @@ class ZpYOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"{label},Y"
-        return f"&{target:02X},Y"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"{self._label},Y"
+        return f"&{self._target:02X},Y"
 
 
 class AbsOperand(OperandBase):
@@ -1043,12 +1039,11 @@ class AbsOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return label
-        return f"&{target:04X}"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return self._label
+        return f"&{self._target:04X}"
 
 
 class AbsXOperand(OperandBase):
@@ -1091,12 +1086,11 @@ class AbsXOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"{label},X"
-        return f"&{target:04X},X"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"{self._label},X"
+        return f"&{self._target:04X},X"
 
 
 class AbsYOperand(OperandBase):
@@ -1139,12 +1133,11 @@ class AbsYOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"{label},Y"
-        return f"&{target:04X},Y"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"{self._label},Y"
+        return f"&{self._target:04X},Y"
 
 
 class IndXOperand(OperandBase):
@@ -1187,12 +1180,11 @@ class IndXOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"({label},X)"
-        return f"(&{target:02X},X)"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"({self._label},X)"
+        return f"(&{self._target:02X},X)"
 
 
 class IndYOperand(OperandBase):
@@ -1235,12 +1227,11 @@ class IndYOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"({label}),Y"
-        return f"(&{target:02X}),Y"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"({self._label}),Y"
+        return f"(&{self._target:02X}),Y"
 
 
 class IndAbsOperand(OperandBase):
@@ -1283,12 +1274,11 @@ class IndAbsOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"({label})"
-        return f"(&{target:04X})"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"({self._label})"
+        return f"(&{self._target:04X})"
 
 
 class IndOperand(OperandBase):
@@ -1331,12 +1321,11 @@ class IndOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"({label})"
-        return f"(&{target:02X})"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"({self._label})"
+        return f"(&{self._target:02X})"
 
 
 class IndAbsXOperand(OperandBase):
@@ -1379,9 +1368,8 @@ class IndAbsXOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
-        target: int | None = self.target_indirect(d)
-        assert target is not None
-        label: str | None
-        if label := d.get_label(target):
-            return f"({label},X)"
-        return f"(&{target:04X},X)"
+        assert self._finalised
+        assert self._target is not None
+        if self._label:
+            return f"({self._label},X)"
+        return f"(&{self._target:04X},X)"

@@ -277,7 +277,7 @@ class Label:
             ref_types: list[RefType] = self._sort_ref_types()
             if ref_types[0] != RefType.UNNAMED:
                 name: str | None = d.generate_label(self.address, ref_types[0])
-                if name is None:
+                if name is None or name == "":
                     msg = "Got empty label from generate_label"
                     raise LabelError(msg)
                 self.add_name(name, auto=True)
