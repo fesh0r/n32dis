@@ -287,14 +287,13 @@ class Label:
         self.finalised = True
 
     def _sort_names(self) -> list[str]:
-        """Sort names by priority and name.
+        """Sort names by priority.
 
         :return: sorted list of names
         :rtype: list[str]
         """
         names: list[tuple[str, int]] = list(self.names.items())
         names.sort(key=itemgetter(1), reverse=True)
-        names.sort(key=itemgetter(0))
         return [n for n, _ in names]
 
     def _sort_ref_types(self) -> list[RefType]:
