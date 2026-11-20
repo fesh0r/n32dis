@@ -145,7 +145,7 @@ class M6502Dis(DisBase):
         return ", ".join(out)
 
     @override
-    def emit_constant(self, name: str, value: str, *, directive: str = "=") -> str:
+    def emit_constant(self, name: str, value: str, *, directive: str | None = None) -> str:
         """Emit constant.
 
         :param name: constant name
@@ -157,6 +157,8 @@ class M6502Dis(DisBase):
         :return: constant string
         :rtype: str
         """
+        if directive is None:
+            directive = "="
         operand: str = f"{name} {directive}"
         return emit(operand, value)
 
@@ -176,5 +178,4 @@ class M6502Dis(DisBase):
             value = f"&{address:02X}"
         else:
             value = f"&{address:04X}"
-        operand: str = f"{name} ="
-        return emit(operand, value)
+        return self.emit_constant(name, value)

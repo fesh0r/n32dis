@@ -777,7 +777,7 @@ class DisBase(DisRefABC, ABC):
                 if address in self.offset_constants:
                     out.extend(
                         constant.emit(self)
-                        for constant in sorted(self.offset_constants[address], key=attrgetter("value"))
+                        for constant in sorted(self.offset_constants[address], key=attrgetter("_value"))
                     )
                 if self.config.notes and address in self.notes:
                     out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])

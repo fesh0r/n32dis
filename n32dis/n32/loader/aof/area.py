@@ -505,37 +505,33 @@ class OffsetConstant(Constant):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(value={self.value},base={self.base!r},label={self._label!r})"
+        return f"{cn(self)}(value={self._value},base={self.base!r},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} value:{self.value} base:{self.base!r} label:{self.label!r}"
+        return f"{cn(self)} value:{self._value} base:{self.base!r} label:{self.label!r}"
 
     @property
     @override
-    def label(self) -> str | None:
+    def label(self) -> str:
         """Get label for Constant.
 
         :return: label
-        :rtype: str|None
-        """
-        if self._label:
-            return self._label
-        return f"off_{self.base}{offset_label(self.value, include_zero=True)}"
-
-    @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: constant line
         :rtype: str
         """
-        label: str | None = self.label
-        assert label is not None
-        line: str = d.emit_constant(label, f"{self.base}{offset_sign(self.value)}")
-        return d.format_header(line, self)
+        if self._label is not None:
+            return self._label
+        return f"off_{self.base}{offset_label(self._value, include_zero=True)}"
+
+    @property
+    @override
+    def value(self) -> str:
+        """Get value for Constant.
+
+        :return: value
+        :rtype: str
+        """
+        return f"{self.base}{offset_sign(self._value)}"
 
 
 class ImportOffsetConstant(Constant):
@@ -561,37 +557,33 @@ class ImportOffsetConstant(Constant):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(value={self.value},import_={self.import_!r},label={self._label!r})"
+        return f"{cn(self)}(value={self._value},import_={self.import_!r},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} value:{self.value} import:{self.import_.label} label:{self.label!r}"
+        return f"{cn(self)} value:{self._value} import:{self.import_.label} label:{self.label!r}"
 
     @property
     @override
-    def label(self) -> str | None:
+    def label(self) -> str:
         """Get label for Constant.
 
         :return: label
-        :rtype: str|None
-        """
-        if self._label:
-            return self._label
-        return f"off_{self.import_.symbol}{offset_label(self.value, include_zero=True)}"
-
-    @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: constant line
         :rtype: str
         """
-        label: str | None = self.label
-        assert label is not None
-        line: str = d.emit_constant(label, f"{self.import_.label}{offset_sign(self.value)}")
-        return d.format_header(line, self)
+        if self._label is not None:
+            return self._label
+        return f"off_{self.import_.symbol}{offset_label(self._value, include_zero=True)}"
+
+    @property
+    @override
+    def value(self) -> str:
+        """Get value for Constant.
+
+        :return: value
+        :rtype: str
+        """
+        return f"{self.import_.label}{offset_sign(self._value)}"
 
 
 class AreaLenConstant(Constant):
@@ -613,37 +605,43 @@ class AreaLenConstant(Constant):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(value={self.value},area={self.area!r},label={self._label!r})"
+        return f"{cn(self)}(value={self._value},area={self.area!r},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} value:{self.value} area:{self.area.label!r} label:{self.label!r}"
+        return f"{cn(self)} value:{self._value} area:{self.area.label!r} label:{self.label!r}"
 
     @property
     @override
-    def label(self) -> str | None:
+    def label(self) -> str:
         """Get label for Constant.
 
         :return: label
-        :rtype: str|None
-        """
-        if self._label:
-            return self._label
-        return f"arealen_{self.area.label}{offset_label(self.value)}"
-
-    @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: constant line
         :rtype: str
         """
-        label: str | None = self.label
-        assert label is not None
-        line: str = d.emit_constant(label, f"{self.area.label}{offset_sign(self.value)}", directive="AREALEN")
-        return d.format_header(line, self)
+        if self._label is not None:
+            return self._label
+        return f"arealen_{self.area.label}{offset_label(self._value)}"
+
+    @property
+    @override
+    def value(self) -> str:
+        """Get value for Constant.
+
+        :return: value
+        :rtype: str
+        """
+        return f"{self.area.label}{offset_sign(self._value)}"
+
+    @property
+    @override
+    def directive(self) -> str | None:
+        """Get output directive for Constant.
+
+        :return: directive
+        :rtype: str|None
+        """
+        return "AREALEN"
 
 
 class AreaEndConstant(Constant):
@@ -665,34 +663,40 @@ class AreaEndConstant(Constant):
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(value={self.value},area={self.area!r},label={self._label!r})"
+        return f"{cn(self)}(value={self._value},area={self.area!r},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} value:{self.value} area:{self.area.label!r} label:{self.label!r}"
+        return f"{cn(self)} value:{self._value} area:{self.area.label!r} label:{self.label!r}"
 
     @property
     @override
-    def label(self) -> str | None:
+    def label(self) -> str:
         """Get label for Constant.
 
         :return: label
-        :rtype: str|None
-        """
-        if self._label:
-            return self._label
-        return f"areaend_{self.area.label}{offset_label(self.value)}"
-
-    @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for constant.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: constant line
         :rtype: str
         """
-        label: str | None = self.label
-        assert label is not None
-        line: str = d.emit_constant(label, f"{self.area.label}{offset_sign(self.value)}", directive="AREAEND")
-        return d.format_header(line, self)
+        if self._label is not None:
+            return self._label
+        return f"areaend_{self.area.label}{offset_label(self._value)}"
+
+    @property
+    @override
+    def value(self) -> str:
+        """Get value for Constant.
+
+        :return: value
+        :rtype: str
+        """
+        return f"{self.area.label}{offset_sign(self._value)}"
+
+    @property
+    @override
+    def directive(self) -> str | None:
+        """Get output directive for Constant.
+
+        :return: directive
+        :rtype: str|None
+        """
+        return "AREAEND"

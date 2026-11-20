@@ -385,7 +385,7 @@ class N32Dis(DisBase, N32DisRefABC):
         return "".join(out)
 
     @override
-    def emit_constant(self, name: str, value: str, *, directive: str = "EQU") -> str:
+    def emit_constant(self, name: str, value: str, *, directive: str | None = None) -> str:
         """Emit constant.
 
         :param name: constant name
@@ -397,6 +397,8 @@ class N32Dis(DisBase, N32DisRefABC):
         :return: constant string
         :rtype: str
         """
+        if directive is None:
+            directive = "EQU"
         return emit(directive, value, name)
 
     @override
@@ -411,4 +413,4 @@ class N32Dis(DisBase, N32DisRefABC):
         :rtype: str
         """
         value: str = f":{address:04X}"
-        return emit("EQU", value, name)
+        return self.emit_constant(name, value)

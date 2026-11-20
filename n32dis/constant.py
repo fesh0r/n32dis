@@ -24,30 +24,48 @@ class Constant(ConstantABC):
         if label == "":
             msg = "Empty label for constant"
             raise DisError(msg)
-        self.value: int = value
+        self._value: int = value
         """Constant value."""
         self._label: str | None = label
         """Constant label."""
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(value={self.value},label={self._label!r})"
+        return f"{cn(self)}(value={self._value},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} value:{self.value} label:{self.label!r}"
+        return f"{cn(self)} value:{self._value} label:{self.label!r}"
 
     @property
     @override
-    def label(self) -> str | None:
+    def label(self) -> str:
         """Get label for Constant.
 
         :return: label
-        :rtype: str|None
+        :rtype: str
         """
         if self._label is not None:
             return self._label
-        return f"const{offset_label(self.value, include_zero=True)}"
+        return f"const{offset_label(self._value, include_zero=True)}"
+
+    @property
+    def value(self) -> str:
+        """Get value for Constant.
+
+        :return: value
+        :rtype: str
+        """
+        return str(self._value)
+
+    @property
+    def directive(self) -> str | None:
+        """Get output directive for Constant.
+
+        :return: directive
+        :rtype: str|None
+        """
+        return None
 
     @override
     def emit(self, d: DisRefABC) -> str:
@@ -58,9 +76,7 @@ class Constant(ConstantABC):
         :return: constant line
         :rtype: str
         """
-        label: str | None = self.label
-        assert label is not None
-        line: str = d.emit_constant(label, str(self.value))
+        line: str = d.emit_constant(self.label, self.value, directive=self.directive)
         return d.format_header(line, self)
 
 
@@ -80,24 +96,38 @@ class AddressOffsetConstant(Constant):
         super().__init__(value, label=label)
         self.base: int = base
         """Constant base address."""
+        self._base_label: str | None = None
+        """Label for base address."""
 
     @override
     def __repr__(self) -> str:
-        return f"{cn(self)}(value={self.value},base={self.base},label={self._label!r})"
+        return f"{cn(self)}(value={self._value},base={self.base},label={self._label!r})"
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} value:{self.value} base:{self.base} label:{self.label!r}"
+        return f"{cn(self)} value:{self._value} base:{self.base} label:{self.label!r}"
 
     @property
     @override
-    def label(self) -> str | None:
+    def label(self) -> str:
         """Get label for Constant.
 
         :return: label
-        :rtype: str|None
+        :rtype: str
         """
+        assert self._label is not None
         return self._label
+
+    @property
+    @override
+    def value(self) -> str:
+        """Get value for Constant.
+
+        :return: value
+        :rtype: str
+        """
+        assert self._base_label is not None
+        return f"{self._base_label}{offset_sign(self._value)}"
 
     @override
     def emit(self, d: DisRefABC) -> str:
@@ -108,11 +138,7 @@ class AddressOffsetConstant(Constant):
         :return: constant line
         :rtype: str
         """
-        base_label: str | None = d.get_label(self.base)
-        label: str | None = self._label
-        if label is None:
-            label = d.get_label(self.base + self.value)
-        assert base_label is not None
-        assert label is not None
-        line: str = d.emit_constant(label, f"{base_label}{offset_sign(self.value)}")
-        return d.format_header(line, self)
+        if self._label is None:
+            self._label: str | None = d.get_label(self.base + self._value)
+        self._base_label = d.get_label(self.base)
+        return super().emit(d)

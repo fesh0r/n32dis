@@ -564,7 +564,7 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def emit_constant(self, name: str, value: str, *, directive: str = "") -> str:
+    def emit_constant(self, name: str, value: str, *, directive: str | None = None) -> str:
         """Emit constant.
 
         :param name: constant name
@@ -739,11 +739,11 @@ class ConstantABC(ABC):
 
     @property
     @abstractmethod
-    def label(self) -> str | None:
+    def label(self) -> str:
         """Get label for Constant.
 
         :return: label
-        :rtype: str|None
+        :rtype: str
         """
         ...
 
