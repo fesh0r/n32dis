@@ -679,7 +679,7 @@ class DisBase(DisRefABC, ABC):
         :return: first label at address
         :rtype: str|None
         """
-        return self._label.get_label(address)
+        return self._label.get_name(address)
 
     @override
     def make_constant(self, value: int, *, name: str | None = None) -> str:
@@ -745,10 +745,10 @@ class DisBase(DisRefABC, ABC):
             out.append(";")
             out.extend(constant.emit(self) for constant in self.constants.values())
         label: Label
+        name: str
         for label in self._label.get_label_constants():
-            address = label.get_address()
-            for name in label.get_all_labels():
-                line = self.emit_label_constant(name, address)
+            for name in label.all_names:
+                line = self.emit_label_constant(name, label.address)
                 out.append(self.format_header(line, label))
         start_address: int
         end_address: int
@@ -768,7 +768,9 @@ class DisBase(DisRefABC, ABC):
                     was_data = True
                 if self._loader:
                     out.extend(self._loader.pre_lines(address, self))
-                out.extend(self._label.get_all_labels(address))
+                for name in self._label.get_all_names(address):
+                    line = self.format_label(name)
+                    out.append(line)
                 if self._loader:
                     out.extend(self._loader.mid_lines(address, self))
                 out.extend(c.emit(self))

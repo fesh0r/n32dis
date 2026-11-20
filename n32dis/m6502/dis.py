@@ -109,6 +109,17 @@ class M6502Dis(DisBase):
         return _ASM_DATA[data_type].get(width)
 
     @override
+    def format_label(self, name: str) -> str:
+        """Emit label name.
+
+        :param name: label name
+        :type name: str
+        :return: label string
+        :rtype: str
+        """
+        return f".{name}"
+
+    @override
     def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
         """Format string for assembler.
 
@@ -159,18 +170,18 @@ class M6502Dis(DisBase):
         """
         if directive is None:
             directive = "="
-        operand: str = f"{name} {directive}"
-        return emit(operand, value)
+        operand: str = f"{directive} {value}"
+        return emit(operand, n=name)
 
     @override
     def emit_label_constant(self, name: str, address: int) -> str:
-        """Emit constant.
+        """Emit label constant.
 
-        :param name: constant name
+        :param name: label constant name
         :type name: str
-        :param address: constant value
+        :param address: label constant value
         :type address: int
-        :return: constant string
+        :return: label constant string
         :rtype: str
         """
         value: str

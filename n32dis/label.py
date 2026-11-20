@@ -52,8 +52,8 @@ class LabelStore:
         """
         return address in self._labels
 
-    def get_label(self, address: int) -> str | None:
-        """Get first label for address.
+    def get_name(self, address: int) -> str | None:
+        """Get first label name for address.
 
         :param address: label address
         :type address: int
@@ -61,12 +61,12 @@ class LabelStore:
         :rtype: str|None
         """
         try:
-            return self._labels[address].get_label()
+            return self._labels[address].name
         except KeyError:
             return None
 
-    def get_all_labels(self, address: int) -> list[str]:
-        """Get all labels for address.
+    def get_all_names(self, address: int) -> list[str]:
+        """Get all label names for address.
 
         :param address: label address
         :type address: int
@@ -74,7 +74,7 @@ class LabelStore:
         :rtype: list[str]
         """
         try:
-            return self._labels[address].get_all_labels()
+            return self._labels[address].all_names
         except KeyError:
             return []
 
@@ -131,8 +131,9 @@ class LabelStore:
         if re.fullmatch(r"^[jsl]_.+$", name) is not None:
             msg = f"Generated name used for label: {name!r}"
             raise LabelError(msg)
-        if address not in self._labels:
+        if old_address is None:
             self.add_name(name)
+        if address not in self._labels:
             self._labels[address] = Label(address)
         self._labels[address].add_name(name, auto=auto)
         self._label_address[name] = address
@@ -175,7 +176,7 @@ class Label:
         :param address: label address
         :type address: int
         """
-        self.address: int = address
+        self._address: int = address
         """Label address."""
         self.references: set[LabelRef] = set()
         """References to address."""
@@ -183,29 +184,56 @@ class Label:
         """Types of reference to address."""
         self.names: dict[str, int] = {}
         """Explict names for address."""
-        self.label: str | None = None
+        self._name: str | None = None
         """Finalised name for label."""
         self.finalised: bool = False
         """Has label been finalised?"""
 
     @override
     def __repr__(self) -> str:
-        return f"Label(address={self.address})"
+        return f"Label(address={self._address})"
 
     @override
     def __str__(self) -> str:
         return (
-            f"Label address:0x{self.address:04X} label:{self.label!r} "
+            f"Label address:0x{self._address:04X} name:{self._name!r} "
             f"references:{len(self.references)} names:{len(self.names)}"
         )
 
-    def get_address(self) -> int:
+    @property
+    def address(self) -> int:
         """Get address for label.
 
         :return: address
         :rtype: int
         """
-        return self.address
+        return self._address
+
+    @property
+    def name(self) -> str | None:
+        """Get finalised name for label.
+
+        :return: label name
+        :rtype: str|None
+        """
+        msg: str
+        if not self.finalised:
+            msg = "Label not finalised"
+            raise LabelError(msg)
+        return self._name
+
+    @property
+    def all_names(self) -> list[str]:
+        """Get all names for label.
+
+        :return: list of label names
+        :rtype: list[str]
+        """
+        msg: str
+        if not self.finalised:
+            msg = "Label not finalised"
+            raise LabelError(msg)
+        return self._sort_names()
 
     def add_reference(self, t: RefType, a: int | None = None) -> None:
         """Add reference of given address and type.
@@ -239,30 +267,6 @@ class Label:
         if p > old_p:
             self.names[n] = p
 
-    def get_label(self) -> str | None:
-        """Get finalised name for label.
-
-        :return: label name
-        :rtype: str|None
-        """
-        msg: str
-        if not self.finalised:
-            msg = "Label not finalised"
-            raise LabelError(msg)
-        return self.label
-
-    def get_all_labels(self) -> list[str]:
-        """Get all names for label.
-
-        :return: list of label names
-        :rtype: list[str]
-        """
-        msg: str
-        if not self.finalised:
-            msg = "Label not finalised"
-            raise LabelError(msg)
-        return self._sort_names()
-
     def finalise_label(self, d: DisRefABC) -> None:
         """Finalise label.
 
@@ -276,14 +280,14 @@ class Label:
         if not self.names and self.ref_types:
             ref_types: list[RefType] = self._sort_ref_types()
             if ref_types[0] != RefType.UNNAMED:
-                name: str | None = d.generate_label(self.address, ref_types[0])
+                name: str | None = d.generate_label(self._address, ref_types[0])
                 if name is None or name == "":
                     msg = "Got empty label from generate_label"
                     raise LabelError(msg)
                 self.add_name(name, auto=True)
         names: list[str] = self._sort_names()
         if names:
-            self.label = names[0]
+            self._name = names[0]
         self.finalised = True
 
     def _sort_names(self) -> list[str]:

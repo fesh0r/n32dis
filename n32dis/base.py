@@ -521,6 +521,17 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def format_label(self, name: str) -> str:
+        """Format label name.
+
+        :param name: label name
+        :type name: str
+        :return: label string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
     def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
         """Format string for assembler.
 
@@ -580,13 +591,13 @@ class DisRefABC(ABC):
 
     @abstractmethod
     def emit_label_constant(self, name: str, address: int) -> str:
-        """Emit constant.
+        """Emit label constant.
 
-        :param name: constant name
+        :param name: label constant name
         :type name: str
-        :param address: constant value
+        :param address: label constant value
         :type address: int
-        :return: constant string
+        :return: label constant string
         :rtype: str
         """
         ...

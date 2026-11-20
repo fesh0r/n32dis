@@ -346,6 +346,17 @@ class N32Dis(DisBase, N32DisRefABC):
         return ALIGN_STR.get(width, str(width))
 
     @override
+    def format_label(self, name: str) -> str:
+        """Emit label name.
+
+        :param name: label name
+        :type name: str
+        :return: label string
+        :rtype: str
+        """
+        return name
+
+    @override
     def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
         """Format string for assembler.
 
@@ -403,13 +414,13 @@ class N32Dis(DisBase, N32DisRefABC):
 
     @override
     def emit_label_constant(self, name: str, address: int) -> str:
-        """Emit constant.
+        """Emit label constant.
 
-        :param name: constant name
+        :param name: label constant name
         :type name: str
-        :param address: constant value
+        :param address: label constant value
         :type address: int
-        :return: constant string
+        :return: label constant string
         :rtype: str
         """
         value: str = f":{address:04X}"
