@@ -1,10 +1,11 @@
 """Label classes."""
 
 import re
-from operator import itemgetter
+from operator import attrgetter, itemgetter
 from typing import TYPE_CHECKING, NamedTuple, override
 
 from n32dis.base import DisError, MemorySpaceABC, RefType
+from n32dis.util import offset_sign
 
 if TYPE_CHECKING:
     from n32dis.base import DisRefABC
@@ -92,6 +93,19 @@ class LabelStore:
                 label_constants.append(label)
         return label_constants
 
+    def get_offset_labels(self, address: int) -> list[Label]:
+        """Get all offset labels for address.
+
+        :param address: address
+        :type address: int
+        :return: list of labels
+        :rtype: list[Label]
+        """
+        try:
+            return self._labels[address].offset_labels
+        except KeyError:
+            return []
+
     def add_name(self, name: str) -> None:
         """Add a used name.
 
@@ -156,6 +170,35 @@ class LabelStore:
             self._labels[address] = Label(address)
         self._labels[address].add_reference(ref_type, ref_address)
 
+    def add_offset_label(self, address: int, base: int, name: str | None = None, *, auto: bool = False) -> None:
+        """Add offset label to address.
+
+        :param address: label address
+        :type address: int
+        :param base: base address
+        :type base: int
+        :param name: label name
+        :type name: str, optional
+        :param auto: label is auto-generated
+        :type auto: bool, optional
+        """
+        msg: str
+        if not self._mem.label_valid(address):
+            msg = f"Invalid label address: 0x{address:04X}"
+            raise IndexError(msg)
+        if not self._mem.label_valid(base):
+            msg = f"Invalid base address: 0x{base:04X}"
+            raise IndexError(msg)
+        if name is not None:
+            self.add_label(address, name, auto=auto)
+        if address not in self._labels:
+            self._labels[address] = Label(address)
+        self.add_reference(base, RefType.DATA, address)
+        label: Label = self._labels[address]
+        base_label: Label = self._labels[base]
+        label.set_base(base_label)
+        base_label.add_offset_label(label)
+
     def finalise_labels(self, d: DisRefABC) -> None:
         """Finalise all labels.
 
@@ -176,7 +219,7 @@ class Label:
         :param address: label address
         :type address: int
         """
-        self._address: int = address
+        self.address: int = address
         """Label address."""
         self.references: set[LabelRef] = set()
         """References to address."""
@@ -188,26 +231,33 @@ class Label:
         """Finalised name for label."""
         self.finalised: bool = False
         """Has label been finalised?"""
+        self.base: Label | None = None
+        """Base label if offset."""
+        self._offset_labels: dict[int, Label] = {}
+        """Dict of offset labels that have this label as a base, by address."""
 
     @override
     def __repr__(self) -> str:
-        return f"Label(address={self._address})"
+        return f"Label(address={self.address})"
 
     @override
     def __str__(self) -> str:
         return (
-            f"Label address:0x{self._address:04X} name:{self._name!r} "
+            f"Label address:0x{self.address:04X} name:{self._name!r} "
             f"references:{len(self.references)} names:{len(self.names)}"
         )
 
     @property
-    def address(self) -> int:
-        """Get address for label.
+    def value(self) -> int | str:
+        """Get address/value for label.
 
-        :return: address
-        :rtype: int
+        :return: address/value
+        :rtype: int|str
         """
-        return self._address
+        if self.base is not None:
+            offset: int = self.address - self.base.address
+            return f"{self.base.name}{offset_sign(offset)}"
+        return self.address
 
     @property
     def name(self) -> str | None:
@@ -234,6 +284,43 @@ class Label:
             msg = "Label not finalised"
             raise LabelError(msg)
         return self._sort_names()
+
+    @property
+    def offset_labels(self) -> list[Label]:
+        """Get all offset labels referencing label.
+
+        :return: list of labels
+        :rtype: list[Label]
+        """
+        return sorted(self._offset_labels.values(), key=attrgetter("address"))
+
+    def set_base(self, base: Label) -> None:
+        """Set base label for offset label.
+
+        :param base: base label
+        :type base: Label
+        """
+        msg: str
+        if self.base is not None:
+            if base is not self.base:
+                msg = "Label base already set"
+                raise LabelError(msg)
+        if base is self:
+            msg = "Can't set self as label base"
+            raise LabelError(msg)
+        self.base = base
+
+    def add_offset_label(self, label: Label) -> None:
+        """Add an offset label.
+
+        :param label: offset label
+        :type label: Label
+        """
+        msg: str
+        if label.base is not self:
+            msg = "Invalid offset label"
+            raise LabelError(msg)
+        self._offset_labels[label.address] = label
 
     def add_reference(self, t: RefType, a: int | None = None) -> None:
         """Add reference of given address and type.
@@ -280,7 +367,7 @@ class Label:
         if not self.names and self.ref_types:
             ref_types: list[RefType] = self._sort_ref_types()
             if ref_types[0] != RefType.UNNAMED:
-                name: str | None = d.generate_label(self._address, ref_types[0])
+                name: str | None = d.generate_label(self.address, ref_types[0])
                 if name is None or name == "":
                     msg = "Got empty label from generate_label"
                     raise LabelError(msg)

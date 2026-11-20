@@ -413,15 +413,16 @@ class N32Dis(DisBase, N32DisRefABC):
         return emit(directive, value, name)
 
     @override
-    def emit_label_constant(self, name: str, address: int) -> str:
+    def emit_label_constant(self, name: str, value: int | str) -> str:
         """Emit label constant.
 
         :param name: label constant name
         :type name: str
-        :param address: label constant value
-        :type address: int
+        :param value: label constant value
+        :type value: int|str
         :return: label constant string
         :rtype: str
         """
-        value: str = f":{address:04X}"
+        if isinstance(value, int):
+            value = f":{value:04X}"
         return self.emit_constant(name, value)

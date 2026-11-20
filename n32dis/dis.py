@@ -2,7 +2,6 @@
 
 from abc import ABC
 from collections import defaultdict
-from operator import attrgetter
 from typing import TYPE_CHECKING, override
 
 from n32dis.base import CfABC, DisError, DisRefABC, MemTypeFlag, RefType
@@ -10,7 +9,7 @@ from n32dis.classification import CfError, CfStore
 from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.config import Config
-from n32dis.constant import AddressOffsetConstant, Constant
+from n32dis.constant import Constant
 from n32dis.cpu import UndError
 from n32dis.label import Label, LabelStore
 from n32dis.memory import MemError
@@ -51,8 +50,6 @@ class DisBase(DisRefABC, ABC):
         """If tracing been done yet."""
         self.constants: dict[str, ConstantABC] = {}
         """Dict of constants in module, keyed by name."""
-        self.offset_constants: dict[int, list[ConstantABC]] = defaultdict(list)
-        """Dict of offset constants keyed by address."""
         self.entry_points: list[int] = []
         """List of entry points."""
         self.traced_entry_points: set[int] = set()
@@ -279,7 +276,7 @@ class DisBase(DisRefABC, ABC):
                     for offset in range(1, c.length):
                         target: int = address + offset
                         if self._label.has_label(target):
-                            self.make_offset_constant(base, target - base)
+                            self._label.add_offset_label(target, base)
                             if isinstance(c, SkipCf):
                                 self.add_note(target, "Inner label inside SkipCf")
                             else:
@@ -436,7 +433,7 @@ class DisBase(DisRefABC, ABC):
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
         self.entry_points.append(address)
-        self.add_reference(address, RefType.JUMP)
+        self._label.add_reference(address, RefType.JUMP)
 
     @override
     def add_nonentry(self, address: int) -> None:
@@ -645,6 +642,21 @@ class DisBase(DisRefABC, ABC):
         self._label.add_reference(address, ref_type, ref_address)
 
     @override
+    def add_offset_label(self, address: int, base: int, name: str | None = None, *, auto: bool = False) -> None:
+        """Add offset label to address.
+
+        :param address: label address
+        :type address: int
+        :param base: base address
+        :type base: int
+        :param name: label name
+        :type name: str, optional
+        :param auto: label is auto-generated
+        :type auto: bool, optional
+        """
+        self._label.add_offset_label(address, base, name=name, auto=auto)
+
+    @override
     def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
@@ -701,27 +713,6 @@ class DisBase(DisRefABC, ABC):
         return label
 
     @override
-    def make_offset_constant(self, address: int, offset: int) -> None:
-        """Make an offset constant for given address.
-
-        :param address: base address
-        :type address: int
-        :param offset: offset
-        :type offset: int
-        """
-        msg: str
-        if not self._mem.data_valid(address):
-            msg = f"Address outside data: 0x{address:04X}"
-            raise IndexError(msg)
-        target: int = address + offset
-        if not self._mem.data_valid(target):
-            msg = f"Address outside data: 0x{target:04X}"
-            raise IndexError(msg)
-        self.add_reference(address, RefType.DATA, target)
-        constant: ConstantABC = AddressOffsetConstant(offset, base=address)
-        self.offset_constants[address].append(constant)
-
-    @override
     def add_constant(self, constant: ConstantABC) -> None:
         """Add existing constant.
 
@@ -748,7 +739,7 @@ class DisBase(DisRefABC, ABC):
         name: str
         for label in self._label.get_label_constants():
             for name in label.all_names:
-                line = self.emit_label_constant(name, label.address)
+                line = self.emit_label_constant(name, label.value)
                 out.append(self.format_header(line, label))
         start_address: int
         end_address: int
@@ -776,11 +767,10 @@ class DisBase(DisRefABC, ABC):
                 out.extend(c.emit(self))
                 if self._loader:
                     out.extend(self._loader.post_lines(address, self))
-                if address in self.offset_constants:
-                    out.extend(
-                        constant.emit(self)
-                        for constant in sorted(self.offset_constants[address], key=attrgetter("_value"))
-                    )
+                for label in self._label.get_offset_labels(address):
+                    for name in label.all_names:
+                        line = self.emit_label_constant(name, label.value)
+                        out.append(self.format_header(line, label))
                 if self.config.notes and address in self.notes:
                     out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
                 if c.length > 1:

@@ -429,6 +429,21 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def add_offset_label(self, address: int, base: int, name: str | None = None, *, auto: bool = False) -> None:
+        """Add offset label to address.
+
+        :param address: label address
+        :type address: int
+        :param base: base address
+        :type base: int
+        :param name: label name
+        :type name: str, optional
+        :param auto: label is auto-generated
+        :type auto: bool, optional
+        """
+        ...
+
+    @abstractmethod
     def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
@@ -473,17 +488,6 @@ class DisRefABC(ABC):
         :type name: str, optional
         :return: new constant
         :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def make_offset_constant(self, address: int, offset: int) -> None:
-        """Make an offset constant for given address.
-
-        :param address: base address
-        :type address: int
-        :param offset: offset
-        :type offset: int
         """
         ...
 
@@ -590,13 +594,13 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
-    def emit_label_constant(self, name: str, address: int) -> str:
+    def emit_label_constant(self, name: str, value: int | str) -> str:
         """Emit label constant.
 
         :param name: label constant name
         :type name: str
-        :param address: label constant value
-        :type address: int
+        :param value: label constant value
+        :type value: int|str
         :return: label constant string
         :rtype: str
         """

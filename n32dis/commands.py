@@ -109,6 +109,29 @@ def make_optional_label(d: DisRefABC, address: Cmd2Args, name: str | None = None
     d.add_label(address, name)
 
 
+def make_offset_label(d: DisRefABC, address: Cmd3Args, base: int | None = None, name: str | None = None) -> None:
+    """Add an offsetlabel.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param address: address or tuple
+    :type address: Cmd3Args
+    :param base: base address
+    :param base: int, optional
+    :param name: entry name
+    :type name: str, optional
+    """
+    if isinstance(address, tuple):
+        if len(address) == 3:
+            address, base, name = address
+        elif len(address) == 2:
+            address, base = address
+        else:
+            (address,) = address
+    assert base is not None
+    d.add_offset_label(address, base, name)
+
+
 def make_byte(d: DisRefABC, address: Cmd3Args, count: int = 1, name: str | None = None) -> int:
     """Make a byte classification.
 

@@ -174,19 +174,19 @@ class M6502Dis(DisBase):
         return emit(operand, n=name)
 
     @override
-    def emit_label_constant(self, name: str, address: int) -> str:
+    def emit_label_constant(self, name: str, value: int | str) -> str:
         """Emit label constant.
 
         :param name: label constant name
         :type name: str
-        :param address: label constant value
-        :type address: int
+        :param value: label constant value
+        :type value: int|str
         :return: label constant string
         :rtype: str
         """
-        value: str
-        if address < 0x100:
-            value = f"&{address:02X}"
-        else:
-            value = f"&{address:04X}"
+        if isinstance(value, int):
+            if value < 0x100:
+                value = f"&{value:02X}"
+            else:
+                value = f"&{value:04X}"
         return self.emit_constant(name, value)
