@@ -48,6 +48,8 @@ class DisBase(DisRefABC, ABC):
         """Label store instance."""
         self._traced: bool = False
         """If tracing been done yet."""
+        self._finalised: bool = False
+        """If labels have been finalised yet."""
         self.constants: dict[str, ConstantABC] = {}
         """Dict of constants in module, keyed by name."""
         self.entry_points: list[int] = []
@@ -285,6 +287,7 @@ class DisBase(DisRefABC, ABC):
 
     def finalise(self) -> None:
         """Finalise targets and labels for all classifications."""
+        self._finalised = True
         self._label.finalise_labels(self)
         if self._loader:
             self._loader.finalise(self)
@@ -378,6 +381,10 @@ class DisBase(DisRefABC, ABC):
         :param force: ignore address space limit
         :type force: bool, optional
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         return self._mem.add_label_region(address, count, force=force)
 
     @override
@@ -407,6 +414,10 @@ class DisBase(DisRefABC, ABC):
         :return: tuple of address range loaded
         :rtype: tuple[int,int]
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         return self._mem.add_data(address, data=data, file_path=file_path, has_code=has_code, data_type=data_type)
 
     @override
@@ -421,6 +432,10 @@ class DisBase(DisRefABC, ABC):
         :return: tuple of address range loaded
         :rtype: tuple[int,int]
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         return self._mem.add_uninit_data(address, count)
 
     @override
@@ -431,6 +446,9 @@ class DisBase(DisRefABC, ABC):
         :type address: int
         """
         msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         if not self._mem.data_valid(address):
             msg = f"Entry point outside data: 0x{address:04X}"
             raise MemError(msg)
@@ -445,6 +463,9 @@ class DisBase(DisRefABC, ABC):
         :type address: int
         """
         msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         if not self._mem.data_valid(address):
             msg = f"Nonentry point outside data: 0x{address:04X}"
             raise MemError(msg)
@@ -484,6 +505,9 @@ class DisBase(DisRefABC, ABC):
         :type c: CfABC
         """
         msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         if self._cf.has_cf(address, c.length):
             old_c: CfType = self._cf.get_cf(address)
             if isinstance(old_c, CfABC):
@@ -521,6 +545,10 @@ class DisBase(DisRefABC, ABC):
         :return: Cf changed succesfully
         :rtype: bool
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         _ = address
         _ = c
         _ = old_c
@@ -598,6 +626,9 @@ class DisBase(DisRefABC, ABC):
         :type func: SubCB
         """
         msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         if isinstance(sub, str):
             sub = sub.upper()
         elif not self.label_valid(sub):
@@ -615,6 +646,10 @@ class DisBase(DisRefABC, ABC):
         :param name: name to add
         :type name: str
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         self._label.add_name(name)
 
     @override
@@ -628,6 +663,10 @@ class DisBase(DisRefABC, ABC):
         :param auto: label is auto-generated
         :type auto: bool, optional
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         self._label.add_label(address, name, auto=auto)
 
     @override
@@ -641,6 +680,10 @@ class DisBase(DisRefABC, ABC):
         :param ref_address: source address
         :type ref_address: int, optional
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         self._label.add_reference(address, ref_type, ref_address)
 
     @override
@@ -656,6 +699,10 @@ class DisBase(DisRefABC, ABC):
         :param auto: label is auto-generated
         :type auto: bool, optional
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         self._label.add_offset_label(address, base, name=name, auto=auto)
 
     @override
@@ -706,6 +753,10 @@ class DisBase(DisRefABC, ABC):
         :return: new constant
         :rtype: str
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         constant: ConstantABC = Constant(value, label=name)
         label: str | None = constant.label
         assert label is not None
@@ -721,6 +772,10 @@ class DisBase(DisRefABC, ABC):
         :param constant: constant instance to add
         :type constant: ConstantABC
         """
+        msg: str
+        if self._finalised:
+            msg = "Already finalised"
+            raise DisError(msg)
         label: str | None = constant.label
         assert label is not None
         self._label.add_name(label)
@@ -732,6 +787,9 @@ class DisBase(DisRefABC, ABC):
         address: int
         line: str
         out: list[str] = []
+        if not self._finalised:
+            msg = "Not finalised"
+            raise DisError(msg)
         if self._loader:
             out.extend(self._loader.header_lines(self))
         if self.constants:

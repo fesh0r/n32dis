@@ -42,6 +42,8 @@ class LabelStore:
         """Dict of label addresses keyed by name, used for exact duplicate check."""
         self._names: set[str] = set()
         """Set of used names."""
+        self._finalised: bool = False
+        """Have labels been finalised?"""
 
     def has_label(self, address: int) -> bool:
         """Check if label exists for address.
@@ -61,6 +63,10 @@ class LabelStore:
         :return: first label at address
         :rtype: str|None
         """
+        msg: str
+        if not self._finalised:
+            msg = "Labels not finalised"
+            raise LabelError(msg)
         try:
             return self._labels[address].name
         except KeyError:
@@ -74,6 +80,10 @@ class LabelStore:
         :return: list of labels at address
         :rtype: list[str]
         """
+        msg: str
+        if not self._finalised:
+            msg = "Labels not finalised"
+            raise LabelError(msg)
         try:
             return self._labels[address].all_names
         except KeyError:
@@ -85,6 +95,10 @@ class LabelStore:
         :return: list of labels
         :rtype: list[Label]
         """
+        msg: str
+        if not self._finalised:
+            msg = "Labels not finalised"
+            raise LabelError(msg)
         address: int
         label_constants: list[Label] = []
         for address in sorted(self._labels):
@@ -101,6 +115,10 @@ class LabelStore:
         :return: list of labels
         :rtype: list[Label]
         """
+        msg: str
+        if not self._finalised:
+            msg = "Labels not finalised"
+            raise LabelError(msg)
         try:
             return self._labels[address].offset_labels
         except KeyError:
@@ -113,6 +131,9 @@ class LabelStore:
         :type name: str
         """
         msg: str
+        if self._finalised:
+            msg = "Labels already finalised"
+            raise LabelError(msg)
         if name == "":
             msg = "Empty name"
             raise LabelError(msg)
@@ -132,6 +153,9 @@ class LabelStore:
         :type auto: bool, optional
         """
         msg: str
+        if self._finalised:
+            msg = "Labels already finalised"
+            raise LabelError(msg)
         if not self._mem.label_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
@@ -163,6 +187,9 @@ class LabelStore:
         :type ref_address: int, optional
         """
         msg: str
+        if self._finalised:
+            msg = "Labels already finalised"
+            raise LabelError(msg)
         if not self._mem.label_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
@@ -183,6 +210,9 @@ class LabelStore:
         :type auto: bool, optional
         """
         msg: str
+        if self._finalised:
+            msg = "Labels already finalised"
+            raise LabelError(msg)
         if not self._mem.label_valid(address):
             msg = f"Invalid label address: 0x{address:04X}"
             raise IndexError(msg)
@@ -205,6 +235,7 @@ class LabelStore:
         :param d: disassembler instance
         :type d: DisRefABC
         """
+        self._finalised = True
         label: Label
         for label in self._labels.values():
             label.finalise_label(d)
@@ -229,7 +260,7 @@ class Label:
         """Explict names for address."""
         self._name: str | None = None
         """Finalised name for label."""
-        self.finalised: bool = False
+        self._finalised: bool = False
         """Has label been finalised?"""
         self.base: Label | None = None
         """Base label if offset."""
@@ -267,7 +298,7 @@ class Label:
         :rtype: str|None
         """
         msg: str
-        if not self.finalised:
+        if not self._finalised:
             msg = "Label not finalised"
             raise LabelError(msg)
         return self._name
@@ -280,7 +311,7 @@ class Label:
         :rtype: list[str]
         """
         msg: str
-        if not self.finalised:
+        if not self._finalised:
             msg = "Label not finalised"
             raise LabelError(msg)
         return self._sort_names()
@@ -361,7 +392,7 @@ class Label:
         :type d: DisRefABC
         """
         msg: str
-        if self.finalised:
+        if self._finalised:
             msg = "Label already finalised"
             raise LabelError(msg)
         if not self.names and self.ref_types:
@@ -375,7 +406,7 @@ class Label:
         names: list[str] = self._sort_names()
         if names:
             self._name = names[0]
-        self.finalised = True
+        self._finalised = True
 
     def _sort_names(self) -> list[str]:
         """Sort names by priority.
