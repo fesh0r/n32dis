@@ -16,17 +16,21 @@ if TYPE_CHECKING:
 class SBBase:
     """Base class of defsb."""
 
-    def __init__(self, offset: int) -> None:
+    def __init__(self, offset: int, *, import_: Import | None = None, constant: ConstantABC | None = None) -> None:
         """Initialise new :class:`SBBase`.
 
         :param offset: SB offset
         :type offset: int
+        :param import_: required import
+        :type import_: Import, optional
+        :param constant: required constant
+        :type constant: ConstantABC, optional
         """
         self.offset: int = offset
         """SB offset."""
-        self.import_: Import | None = None
+        self.import_: Import | None = import_
         """SB required import."""
-        self.constant: ConstantABC | None = None
+        self.constant: ConstantABC | None = constant
         """SB required constant."""
 
     @override
@@ -104,9 +108,8 @@ class AbsoluteSB(SBBase):
         :param offset: SB offset
         :type offset: int
         """
-        super().__init__(offset)
-        self.constant: ConstantABC | None = Constant(offset)
-        """SB required constant."""
+        constant: ConstantABC = Constant(offset)
+        super().__init__(offset, constant=constant)
 
     @property
     @override
@@ -219,13 +222,12 @@ class SymbolSB(SBBase):
         :param symbol: SB symbol
         :type symbol: str
         """
-        super().__init__(offset)
+        import_: Import = Import(symbol, module)
+        super().__init__(offset, import_=import_)
         self.module: str = module
         """SB module."""
         self.symbol: str = symbol
         """SB symbol."""
-        self.import_: Import | None = Import(symbol, module)
-        """SB required import."""
 
     @override
     def __repr__(self) -> str:

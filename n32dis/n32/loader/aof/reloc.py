@@ -15,7 +15,15 @@ if TYPE_CHECKING:
 class RelocBase(RelocABC):
     """Base class of reloc."""
 
-    def __init__(self, r_area: Area, r_offset: int, offset: int) -> None:
+    def __init__(
+        self,
+        r_area: Area,
+        r_offset: int,
+        offset: int,
+        *,
+        import_: Import | None = None,
+        constant: ConstantABC | None = None,
+    ) -> None:
         """Initialise new :class:`RelocBase`.
 
         :param r_area: :class:`Area` containing reloc
@@ -24,6 +32,10 @@ class RelocBase(RelocABC):
         :type r_offset: int
         :param offset: entry offset
         :type offset: int
+        :param import_: required import
+        :type import_: Import, optional
+        :param constant: required constant
+        :type constant: ConstantABC, optional
         """
         self.r_area: Area = r_area
         """:class:`Area` containing reloc."""
@@ -31,9 +43,9 @@ class RelocBase(RelocABC):
         """offset of reloc within area."""
         self.offset: int = offset
         """Entry offset."""
-        self.import_: Import | None = None
+        self.import_: Import | None = import_
         """Reloc required import."""
-        self.constant: ConstantABC | None = None
+        self.constant: ConstantABC | None = constant
         """Reloc required constant."""
         self._finalised: bool = False
         """Has reloc been finalised?"""
@@ -237,13 +249,12 @@ class SymbolReloc(RelocBase):
         :param symbol: symbol name
         :type symbol: str
         """
-        super().__init__(r_area, r_offset, offset)
+        import_: Import = Import(symbol, module)
+        super().__init__(r_area, r_offset, offset, import_=import_)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
         """Symbol name."""
-        self.import_: Import | None = Import(symbol, module)
-        """Reloc required import."""
 
     @override
     def __repr__(self) -> str:
@@ -286,13 +297,12 @@ class GlobalCodeReloc(RelocBase):
         :type symbol: str
         """
         assert offset == 0
-        super().__init__(r_area, r_offset, offset)
+        import_: Import = CodeImport(symbol, module)
+        super().__init__(r_area, r_offset, offset, import_=import_)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
         """Symbol name."""
-        self.import_: Import | None = CodeImport(symbol, module)
-        """Reloc required import."""
 
     @override
     def __repr__(self) -> str:
@@ -438,11 +448,10 @@ class AreaLenReloc(RelocBase):
         :param area: link area
         :type area: Area
         """
-        super().__init__(r_area, r_offset, offset)
+        constant: ConstantABC = AreaLenConstant(value=0, area=area)
+        super().__init__(r_area, r_offset, offset, constant=constant)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.constant: ConstantABC | None = AreaLenConstant(value=0, area=area)
-        """Reloc required constant."""
 
     @override
     def __repr__(self) -> str:
@@ -481,11 +490,10 @@ class AreaEndReloc(RelocBase):
         :param area: link area
         :type area: Area
         """
-        super().__init__(r_area, r_offset, offset)
+        constant: ConstantABC = AreaEndConstant(value=0, area=area)
+        super().__init__(r_area, r_offset, offset, constant=constant)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.constant: ConstantABC | None = AreaEndConstant(value=0, area=area)
-        """Reloc required constant."""
 
     @override
     def __repr__(self) -> str:

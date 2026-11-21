@@ -23,21 +23,27 @@ if TYPE_CHECKING:
 class LinkBase:
     """Base class of link."""
 
-    def __init__(self, ext_no: int, offset: int) -> None:
+    def __init__(
+        self, ext_no: int, offset: int, *, import_: Import | None = None, constant: ConstantABC | None = None
+    ) -> None:
         """Initialise new :class:`LinkBase`.
 
         :param ext_no: link index
         :type ext_no: int
         :param offset: entry offset
         :type offset: int
+        :param import_: required import
+        :type import_: Import, optional
+        :param constant: required constant
+        :type constant: ConstantABC, optional
         """
         self.ext_no: int = ext_no
         """Link index."""
         self.offset: int = offset
         """Entry offset."""
-        self.import_: Import | None = None
+        self.import_: Import | None = import_
         """Link required import."""
-        self.constant: ConstantABC | None = None
+        self.constant: ConstantABC | None = constant
         """Link required constant."""
         self._finalised: bool = False
         """Has link been finalised?"""
@@ -132,9 +138,8 @@ class ConstLink(LinkBase):
         :param offset: entry offset
         :type offset: int
         """
-        super().__init__(ext_no, offset)
-        self.constant: ConstantABC | None = Constant(offset)
-        """Link required constant."""
+        constant: ConstantABC = Constant(offset)
+        super().__init__(ext_no, offset, constant=constant)
 
     @property
     @override
@@ -161,12 +166,12 @@ class AreaLink(LinkBase):
         :param area: entry area
         :type area: Area
         """
-        super().__init__(ext_no, offset)
+        constant: ConstantABC | None = None
+        if not area.offset_valid(offset):
+            constant = OffsetConstant(offset, base=area.label)
+        super().__init__(ext_no, offset, constant=constant)
         self.area: Area = area
         """Entry :class:`Area`."""
-        if not self.area.offset_valid(offset):
-            self.constant: ConstantABC | None = OffsetConstant(offset, base=self.area.label)
-            """Link required constant."""
         self._label: str | None = None
         """Finalised label for link."""
 
@@ -251,17 +256,15 @@ class SymbolLink(LinkBase):
         :param symbol: symbol name
         :type symbol: str
         """
-        super().__init__(ext_no, offset)
+        import_: Import = Import(symbol, module)
+        constant: ConstantABC | None = None
+        if offset != 0:
+            constant = ImportOffsetConstant(offset, import_=import_)
+        super().__init__(ext_no, offset, import_=import_, constant=constant)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
         """Symbol name."""
-        self.import_: Import | None = Import(self.symbol, self.module)
-        """Link required import."""
-        if offset != 0:
-            assert self.import_ is not None
-            self.constant: ConstantABC | None = ImportOffsetConstant(offset, import_=self.import_)
-            """Link required constant."""
 
     @override
     def __repr__(self) -> str:
@@ -301,13 +304,12 @@ class GlobalCodeLink(LinkBase):
         :type symbol: str
         """
         assert offset == 0
-        super().__init__(ext_no, offset)
+        import_: Import = CodeImport(symbol, module)
+        super().__init__(ext_no, offset, import_=import_)
         self.module: str = module
         """Symbol module."""
         self.symbol: str = symbol
         """Symbol name."""
-        self.import_: Import | None = CodeImport(self.symbol, self.module)
-        """Link required import."""
 
     @override
     def __repr__(self) -> str:
@@ -417,11 +419,10 @@ class AreaLenLink(LinkBase):
         :param area: link area
         :type area: Area
         """
-        super().__init__(ext_no, offset)
+        constant: ConstantABC = AreaLenConstant(offset, area=area)
+        super().__init__(ext_no, offset, constant=constant)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.constant: ConstantABC | None = AreaLenConstant(self.offset, area=self.area)
-        """Link required constant."""
 
     @override
     def __repr__(self) -> str:
@@ -456,11 +457,10 @@ class AreaEndLink(LinkBase):
         :param area: link area
         :type area: Area
         """
-        super().__init__(ext_no, offset)
+        constant: ConstantABC = AreaEndConstant(offset, area=area)
+        super().__init__(ext_no, offset, constant=constant)
         self.area: Area = area
         """Link :class:`Area`."""
-        self.constant: ConstantABC | None = AreaEndConstant(self.offset, area=self.area)
-        """Link required constant."""
 
     @override
     def __repr__(self) -> str:

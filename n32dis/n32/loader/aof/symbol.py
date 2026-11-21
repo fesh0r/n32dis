@@ -14,7 +14,9 @@ if TYPE_CHECKING:
 class SymbolBase:
     """Base class of symbol."""
 
-    def __init__(self, offset: int, name: str, *, type_info: bytes | None = None) -> None:
+    def __init__(
+        self, offset: int, name: str, *, type_info: bytes | None = None, constant: ConstantABC | None = None
+    ) -> None:
         """Initialise new :class:`SymbolBase`.
 
         :param offset: symbol offset/value
@@ -23,6 +25,8 @@ class SymbolBase:
         :type name: str
         :param type_info: type description
         :type type_info: bytes, optional
+        :param constant: required constant
+        :type constant: ConstantABC, optional
         """
         self.offset: int = offset
         """Symbol offset."""
@@ -30,7 +34,7 @@ class SymbolBase:
         """Symbol name."""
         self.type_info: bytes | None = type_info
         """Type description."""
-        self.constant: ConstantABC | None = None
+        self.constant: ConstantABC | None = constant
         """Symbol required constant."""
 
     @override
@@ -101,9 +105,8 @@ class AbsoluteSymbol(SymbolBase):
         :param type_info: type description
         :type type_info: bytes, optional
         """
-        super().__init__(offset, name, type_info=type_info)
-        self.constant: ConstantABC | None = Constant(offset, label=name)
-        """Symbol required constant."""
+        constant: ConstantABC = Constant(offset, label=name)
+        super().__init__(offset, name, type_info=type_info, constant=constant)
 
 
 class DataSymbol(SymbolBase):
@@ -183,6 +186,7 @@ class CodeSymbol(SymbolBase):
         self.area: CodeArea = area
         """Symbol :class:`CodeArea`."""
         self.skip_entry: bool = skip_entry
+        """Skip entry point for symbol?"""
 
     @override
     def __repr__(self) -> str:

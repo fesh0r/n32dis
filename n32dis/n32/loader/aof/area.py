@@ -285,14 +285,14 @@ class CodeArea(Area):
         :type size: int
         """
         msg: str
+        if AreaFlag.CODE not in flags:
+            msg = "CodeArea without CODE flag"
+            raise AOFError(msg)
         super().__init__(area_tag, flags, name, align, size)
         self.entry: int | None = None
         """Offset of code entry if present in area."""
         self.handler: int | None = None
         """Offset of handler entry if present in area."""
-        if AreaFlag.CODE not in self.flags:
-            msg = "CodeArea without CODE flag"
-            raise AOFError(msg)
 
     @property
     @override
@@ -414,10 +414,10 @@ class CommonArea(Area):
         :type size: int
         """
         msg: str
-        super().__init__(area_tag, flags, name, align, size)
-        if AreaFlag.COMMON not in self.flags:
+        if AreaFlag.COMMON not in flags:
             msg = "CommonArea without COMMON flag"
             raise AOFError(msg)
+        super().__init__(area_tag, flags, name, align, size)
 
     @property
     @override
@@ -581,12 +581,12 @@ class ImportOffsetConstant(Constant):
         :type label: str, optional
         """
         msg: str
-        super().__init__(value, label=label)
-        self.import_: Import = import_
-        """Constant import."""
         if isinstance(import_, CodeImport):
             msg = f"Can't offset CodeImport: {import_.label}"
             raise AOFError(msg)
+        super().__init__(value, label=label)
+        self.import_: Import = import_
+        """Constant import."""
 
     @override
     def __repr__(self) -> str:
