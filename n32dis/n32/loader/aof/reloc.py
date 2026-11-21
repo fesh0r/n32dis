@@ -160,7 +160,7 @@ class AreaReloc(RelocBase):
         self.area: Area = area
         """Entry :class:`Area`."""
         self._label: str | None = None
-        """Finalised label for operand."""
+        """Finalised label for reloc."""
 
     @override
     def __repr__(self) -> str:
@@ -357,7 +357,7 @@ class LocalCodeReloc(RelocBase):
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
         self._label: str | None = None
-        """Finalised label for operand."""
+        """Finalised label for reloc."""
 
     @override
     def __repr__(self) -> str:

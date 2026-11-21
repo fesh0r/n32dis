@@ -309,6 +309,18 @@ class Module(N32LoaderABC):
             _ = make_reloc(d, address, reloc)
 
     @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise loader.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().finalise(d)
+        link: LinkBase
+        for link in self.linktable.values():
+            link.finalise(d)
+
+    @override
     def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 
@@ -484,7 +496,7 @@ class Module(N32LoaderABC):
         if ext_no not in self.linktable:
             msg = f"Invalid ext_no: {ext_no}"
             raise AOFError(msg)
-        return self.linktable[ext_no].get_label(d)
+        return self.linktable[ext_no].label
 
     @override
     def get_sb_address(self, offset: int, address: int, d: DisRefABC) -> int | None:

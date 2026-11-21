@@ -681,6 +681,14 @@ class LoaderABC(ABC):
         """
         _ = d
 
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise loader.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = d
+
     def generate_label(self, address: int, ref_type: RefType) -> str | None:
         """Generate name for label.
 

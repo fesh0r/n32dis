@@ -286,6 +286,8 @@ class DisBase(DisRefABC, ABC):
     def finalise(self) -> None:
         """Finalise targets and labels for all classifications."""
         self._label.finalise_labels(self)
+        if self._loader:
+            self._loader.finalise(self)
         start_address: int
         end_address: int
         for start_address, end_address in self._mem.get_regions():

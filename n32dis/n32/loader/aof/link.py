@@ -13,7 +13,7 @@ from n32dis.n32.loader.aof.area import (
     OffsetConstant,
 )
 from n32dis.n32.loader.aof.util import full_sym
-from n32dis.util import cn
+from n32dis.util import cn, emit
 
 if TYPE_CHECKING:
     from n32dis.base import ConstantABC, DisRefABC
@@ -39,6 +39,8 @@ class LinkBase:
         """Link required import."""
         self.constant: ConstantABC | None = None
         """Link required constant."""
+        self._finalised: bool = False
+        """Has link been finalised?"""
 
     @override
     def __repr__(self) -> str:
@@ -48,16 +50,35 @@ class LinkBase:
     def __str__(self) -> str:
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset}"
 
-    def get_label(self, d: DisRefABC) -> str | None:
+    @property
+    def label(self) -> str | None:
         """Get label for Link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
-        _ = d
         raise NotImplementedError
+
+    @property
+    def directive(self) -> str:
+        """Get output directive for Link.
+
+        :return: directive
+        :rtype: str|None
+        """
+        return f"EXT({self.ext_no})"
+
+    @property
+    def value(self) -> str:
+        """Get value for Reloc.
+
+        :return: directive
+        :rtype: str
+        """
+        assert self._finalised
+        label: str | None = self.label
+        assert label is not None
+        return label
 
     def get_address(self, offset: int = 0) -> int | None:
         """Get target address of link with offset.
@@ -78,6 +99,15 @@ class LinkBase:
         """
         _ = d
 
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise label for link.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = d
+        self._finalised = True
+
     def emit(self, d: DisRefABC) -> str:
         """Emit string for link.
 
@@ -86,9 +116,8 @@ class LinkBase:
         :return: link string
         :rtype: str
         """
-        label: str | None = self.get_label(d)
-        assert label is not None
-        line: str = f"; EXT({self.ext_no}) {label}"
+        assert self._finalised
+        line: str = emit(self.directive, self.value, n=";")
         return d.format_header(line, self)
 
 
@@ -107,12 +136,11 @@ class ConstLink(LinkBase):
         self.constant: ConstantABC | None = Constant(offset)
         """Link required constant."""
 
+    @property
     @override
-    def get_label(self, d: DisRefABC) -> str | None:
+    def label(self) -> str | None:
         """Get label for Link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -139,6 +167,8 @@ class AreaLink(LinkBase):
         if not self.area.offset_valid(offset):
             self.constant: ConstantABC | None = OffsetConstant(offset, base=self.area.label)
             """Link required constant."""
+        self._label: str | None = None
+        """Finalised label for link."""
 
     @override
     def __repr__(self) -> str:
@@ -148,12 +178,11 @@ class AreaLink(LinkBase):
     def __str__(self) -> str:
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} area:{self.area.label!r}"
 
+    @property
     @override
-    def get_label(self, d: DisRefABC) -> str | None:
+    def label(self) -> str | None:
         """Get label for Link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -161,10 +190,8 @@ class AreaLink(LinkBase):
             return self.constant.label
         if self.offset == 0:
             return self.area.label
-        address: int | None = self.get_address()
-        if address is not None:
-            return d.get_label(address)
-        return None
+        assert self._finalised
+        return self._label
 
     @override
     def get_address(self, offset: int = 0) -> int | None:
@@ -191,6 +218,22 @@ class AreaLink(LinkBase):
                 d.add_reference(address, RefType.UNNAMED)
             else:
                 d.add_reference(address, RefType.DATA)
+
+    @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise label for link.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().finalise(d)
+        if self.constant is not None:
+            return
+        if self.offset == 0:
+            return
+        address: int | None = self.get_address()
+        if address is not None:
+            self._label = d.get_label(address)
 
 
 class SymbolLink(LinkBase):
@@ -228,12 +271,11 @@ class SymbolLink(LinkBase):
     def __str__(self) -> str:
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
 
+    @property
     @override
-    def get_label(self, d: DisRefABC) -> str | None:
+    def label(self) -> str | None:
         """Get label for Link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -275,12 +317,11 @@ class GlobalCodeLink(LinkBase):
     def __str__(self) -> str:
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
 
+    @property
     @override
-    def get_label(self, d: DisRefABC) -> str | None:
+    def label(self) -> str | None:
         """Get label for Link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -304,6 +345,8 @@ class LocalCodeLink(LinkBase):
         super().__init__(ext_no, offset)
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
+        self._label: str | None = None
+        """Finalised label for link."""
 
     @override
     def __repr__(self) -> str:
@@ -313,19 +356,16 @@ class LocalCodeLink(LinkBase):
     def __str__(self) -> str:
         return f"{cn(self)} ext_no:{self.ext_no} offset:{self.offset}"
 
+    @property
     @override
-    def get_label(self, d: DisRefABC) -> str | None:
+    def label(self) -> str | None:
         """Get label for Link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
-        address: int | None = self.get_address()
-        assert address is not None
-        label: str | None = d.get_label(address)
-        return label
+        assert self._finalised
+        return self._label
 
     @override
     def get_address(self, offset: int = 0) -> int | None:
@@ -350,6 +390,18 @@ class LocalCodeLink(LinkBase):
         assert address is not None
         d.add_reference(address, RefType.JSR)
         d.add_entry(address)
+
+    @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise label for link.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        super().finalise(d)
+        address: int | None = self.get_address()
+        assert address is not None
+        self._label = d.get_label(address)
 
 
 class AreaLenLink(LinkBase):
@@ -379,12 +431,11 @@ class AreaLenLink(LinkBase):
     def __str__(self) -> str:
         return f"{cn(self)} ext_no:{self.ext_no} area:{self.area.label!r} offset:{self.offset}"
 
+    @property
     @override
-    def get_label(self, d: DisRefABC) -> str | None:
+    def label(self) -> str | None:
         """Get label for Link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
@@ -419,12 +470,11 @@ class AreaEndLink(LinkBase):
     def __str__(self) -> str:
         return f"{cn(self)} ext_no:{self.ext_no} area:{self.area.label!r} offset:{self.offset}"
 
+    @property
     @override
-    def get_label(self, d: DisRefABC) -> str | None:
+    def label(self) -> str | None:
         """Get label for Link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
