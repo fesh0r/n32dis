@@ -35,6 +35,8 @@ class RelocBase(RelocABC):
         """Reloc required import."""
         self.constant: ConstantABC | None = None
         """Reloc required constant."""
+        self._finalised: bool = False
+        """Has reloc been finalised?"""
 
     @override
     def __repr__(self) -> str:
@@ -54,14 +56,7 @@ class RelocBase(RelocABC):
         """
         return 4
 
-    def get_label(self) -> str:
-        """Get label for Reloc.
-
-        :return: label
-        :rtype: str
-        """
-        raise NotImplementedError
-
+    @property
     @override
     def target(self) -> int | None:
         """Get target address of reloc.
@@ -71,6 +66,7 @@ class RelocBase(RelocABC):
         """
         return None
 
+    @property
     @override
     def ref_type(self) -> RefType | None:
         """Get reference type of reloc.
@@ -80,6 +76,43 @@ class RelocBase(RelocABC):
         """
         return None
 
+    @property
+    def base(self) -> str:
+        """Get base label for Reloc.
+
+        :return: label
+        :rtype: str
+        """
+        raise NotImplementedError
+
+    @property
+    def directive(self) -> str:
+        """Get output directive for Reloc.
+
+        :return: directive
+        :rtype: str|None
+        """
+        return "ADDRESS"
+
+    @property
+    def value(self) -> str:
+        """Get value for Reloc.
+
+        :return: directive
+        :rtype: str
+        """
+        assert self._finalised
+        return f"{self.base}{offset_sign(self.offset)}"
+
+    @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise value for reloc.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        self._finalised = True
+
     @override
     def emit(self, d: DisRefABC) -> str:
         """Emit string for reloc.
@@ -89,23 +122,23 @@ class RelocBase(RelocABC):
         :return: reloc string
         :rtype: str
         """
-        operand: str = f"{self.get_label()}{offset_sign(self.offset)}"
-        return emit("ADDRESS", operand)
+        assert self._finalised
+        return emit(self.directive, self.value)
 
 
 class ConstReloc(RelocBase):
     """Class implementing :class:`ConstReloc`."""
 
+    @property
     @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for reloc.
+    def value(self) -> str:
+        """Get value for Reloc.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: reloc string
+        :return: directive
         :rtype: str
         """
-        return emit("ADDRESS", str(self.offset))
+        assert self._finalised
+        return str(self.offset)
 
 
 class AreaReloc(RelocBase):
@@ -126,6 +159,8 @@ class AreaReloc(RelocBase):
         super().__init__(r_area, r_offset, offset)
         self.area: Area = area
         """Entry :class:`Area`."""
+        self._label: str | None = None
+        """Finalised label for operand."""
 
     @override
     def __repr__(self) -> str:
@@ -135,6 +170,7 @@ class AreaReloc(RelocBase):
     def __str__(self) -> str:
         return f"{cn(self)} offset:{self.offset} area:{self.area.label!r}"
 
+    @property
     @override
     def target(self) -> int | None:
         """Get target address of reloc.
@@ -147,6 +183,7 @@ class AreaReloc(RelocBase):
         except IndexError:
             return None
 
+    @property
     @override
     def ref_type(self) -> RefType | None:
         """Get reference type of reloc.
@@ -156,24 +193,31 @@ class AreaReloc(RelocBase):
         """
         return RefType.DATA
 
+    @property
     @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for reloc.
+    def value(self) -> str:
+        """Get value for Reloc.
+
+        :return: directive
+        :rtype: str
+        """
+        assert self._finalised
+        if self._label is not None:
+            return self._label
+        return f"{self.area.label}{offset_sign(self.offset)}"
+
+    @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise value for reloc.
 
         :param d: disassembler instance
         :type d: DisRefABC
-        :return: reloc string
-        :rtype: str
         """
-        operand: str
-        target: int | None = self.target()
+        super().finalise(d)
+        target: int | None = self.target
         if target is not None:
-            label: str | None = d.get_label(target)
-            assert label is not None
-            operand = label
-        else:
-            operand = f"{self.area.label}{offset_sign(self.offset)}"
-        return emit("ADDRESS", operand)
+            self._label = d.get_label(target)
+            assert self._label is not None
 
 
 class SymbolReloc(RelocBase):
@@ -212,9 +256,10 @@ class SymbolReloc(RelocBase):
     def __str__(self) -> str:
         return f"{cn(self)} offset:{self.offset} symbol:{full_sym(self.module, self.symbol)}"
 
+    @property
     @override
-    def get_label(self) -> str:
-        """Get label for Reloc.
+    def base(self) -> str:
+        """Get base label for Reloc.
 
         :return: label
         :rtype: str
@@ -260,9 +305,10 @@ class GlobalCodeReloc(RelocBase):
     def __str__(self) -> str:
         return f"{cn(self)} symbol:{full_sym(self.module, self.symbol)}"
 
+    @property
     @override
-    def get_label(self) -> str:
-        """Get label for Reloc.
+    def base(self) -> str:
+        """Get base label for Reloc.
 
         :return: label
         :rtype: str
@@ -270,16 +316,26 @@ class GlobalCodeReloc(RelocBase):
         assert self.import_ is not None
         return self.import_.label
 
+    @property
     @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for reloc.
+    def directive(self) -> str:
+        """Get output directive for Reloc.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: reloc string
+        :return: directive
+        :rtype: str|None
+        """
+        return "CDESC"
+
+    @property
+    @override
+    def value(self) -> str:
+        """Get value for Reloc.
+
+        :return: directive
         :rtype: str
         """
-        return emit("CDESC", self.get_label())
+        assert self._finalised
+        return self.base
 
 
 class LocalCodeReloc(RelocBase):
@@ -300,6 +356,8 @@ class LocalCodeReloc(RelocBase):
         super().__init__(r_area, r_offset, offset)
         self.area: CodeArea = area
         """Link :class:`CodeArea`."""
+        self._label: str | None = None
+        """Finalised label for operand."""
 
     @override
     def __repr__(self) -> str:
@@ -309,6 +367,7 @@ class LocalCodeReloc(RelocBase):
     def __str__(self) -> str:
         return f"{cn(self)} offset:{self.offset}"
 
+    @property
     @override
     def target(self) -> int | None:
         """Get target address of reloc.
@@ -318,6 +377,7 @@ class LocalCodeReloc(RelocBase):
         """
         return self.area.address(self.offset)
 
+    @property
     @override
     def ref_type(self) -> RefType | None:
         """Get reference type of reloc.
@@ -327,20 +387,40 @@ class LocalCodeReloc(RelocBase):
         """
         return RefType.JSR
 
+    @property
     @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for reloc.
+    def directive(self) -> str:
+        """Get output directive for Reloc.
+
+        :return: directive
+        :rtype: str|None
+        """
+        return "CDESC"
+
+    @property
+    @override
+    def value(self) -> str:
+        """Get value for Reloc.
+
+        :return: directive
+        :rtype: str
+        """
+        assert self._finalised
+        assert self._label is not None
+        return self._label
+
+    @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise value for reloc.
 
         :param d: disassembler instance
         :type d: DisRefABC
-        :return: reloc string
-        :rtype: str
         """
-        target: int | None = self.target()
+        super().finalise(d)
+        target: int | None = self.target
         assert target is not None
-        label: str | None = d.get_label(target)
-        assert label is not None
-        return emit("CDESC", label)
+        self._label = d.get_label(target)
+        assert self._label is not None
 
 
 class AreaLenReloc(RelocBase):
@@ -372,9 +452,10 @@ class AreaLenReloc(RelocBase):
     def __str__(self) -> str:
         return f"{cn(self)} offset:{self.offset} area:{self.area.label!r}"
 
+    @property
     @override
-    def get_label(self) -> str:
-        """Get label for Reloc.
+    def base(self) -> str:
+        """Get base label for Reloc.
 
         :return: label
         :rtype: str
@@ -414,9 +495,10 @@ class AreaEndReloc(RelocBase):
     def __str__(self) -> str:
         return f"{cn(self)} offset:{self.offset} area:{self.area.label!r}"
 
+    @property
     @override
-    def get_label(self) -> str:
-        """Get label for Reloc.
+    def base(self) -> str:
+        """Get base label for Reloc.
 
         :return: label
         :rtype: str

@@ -617,13 +617,24 @@ class RelocCfBase(CfBase):
         """
         assert self._address is not None
         super().update_references(d)
-        target: int | None = self.reloc.target()
+        target: int | None = self.reloc.target
         if target is not None:
-            ref_type: RefType | None = self.reloc.ref_type()
+            ref_type: RefType | None = self.reloc.ref_type
             assert ref_type is not None
             d.add_reference(target, ref_type, self._address)
             if ref_type in (RefType.JSR, RefType.JUMP):
                 d.add_entry(target)
+
+    @override
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise target and label.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        assert self._address is not None
+        super().finalise(d)
+        self.reloc.finalise(d)
 
     @override
     def emit(self, d: DisRefABC) -> list[str]:

@@ -127,6 +127,7 @@ class RelocABC(ABC):
         """
         ...
 
+    @property
     @abstractmethod
     def target(self) -> int | None:
         """Get target address of reloc.
@@ -136,12 +137,22 @@ class RelocABC(ABC):
         """
         ...
 
+    @property
     @abstractmethod
     def ref_type(self) -> RefType | None:
         """Get reference type of reloc.
 
         :return: reference type
         :rtype: RefType|None
+        """
+        ...
+
+    @abstractmethod
+    def finalise(self, d: DisRefABC) -> None:
+        """Finalise value for reloc.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
         """
         ...
 
