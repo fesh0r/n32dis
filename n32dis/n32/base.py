@@ -147,15 +147,13 @@ class N32DisRefABC(DisRefABC, ABC):
 class N32LoaderABC(LoaderABC, ABC):
     """N32LoaderABC abstract base class."""
 
-    def get_ext_address(self, ext_no: int, address: int, d: DisRefABC, offset: int = 0) -> int | None:
+    def get_ext_address(self, ext_no: int, address: int, offset: int = 0) -> int | None:
         """Get address for given ext_no and offset.
 
         :param ext_no: ext_no
         :type ext_no: int
         :param address: source address
         :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
         :param offset: ext_no offset
         :type offset: int, optional
         :return: address
@@ -163,54 +161,44 @@ class N32LoaderABC(LoaderABC, ABC):
         """
         _ = ext_no
         _ = address
-        _ = d
         _ = offset
         return None
 
-    def get_ext_label(self, ext_no: int, address: int, d: DisRefABC) -> str | None:
+    def get_ext_label(self, ext_no: int, address: int) -> str | None:
         """Get label for given ext_no.
 
         :param ext_no: ext_no
         :type ext_no: int
         :param address: source address
         :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
         _ = ext_no
         _ = address
-        _ = d
         return None
 
-    def get_sb_address(self, offset: int, address: int, d: DisRefABC) -> int | None:
+    def get_sb_address(self, offset: int, address: int) -> int | None:
         """Get address for given SB offset.
 
         :param offset: SB offset
         :type offset: int
         :param address: source address
         :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
         :return: address
         :rtype: int|None
         """
         _ = offset
         _ = address
-        _ = d
         return None
 
-    def get_sb_label(self, address: int, d: DisRefABC) -> str | None:
+    def get_sb_label(self, address: int) -> str | None:
         """Get label for SB.
 
         :param address: source address
         :type address: int
-        :param d: disassembler reference
-        :type d: DisRefABC
         :return: label
         :rtype: str|None
         """
         _ = address
-        _ = d
         return None

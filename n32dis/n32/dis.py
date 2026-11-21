@@ -249,7 +249,7 @@ class N32Dis(DisBase, N32DisRefABC):
         if not self._loader:
             return None
         assert isinstance(self._loader, N32LoaderABC)
-        return self._loader.get_ext_address(ext_no, address, self, offset)
+        return self._loader.get_ext_address(ext_no, address, offset)
 
     @override
     def get_ext_label(self, ext_no: int, address: int) -> str | None:
@@ -265,7 +265,7 @@ class N32Dis(DisBase, N32DisRefABC):
         if not self._loader:
             return None
         assert isinstance(self._loader, N32LoaderABC)
-        return self._loader.get_ext_label(ext_no, address, self)
+        return self._loader.get_ext_label(ext_no, address)
 
     @override
     def get_sb_address(self, offset: int, address: int) -> int | None:
@@ -281,7 +281,7 @@ class N32Dis(DisBase, N32DisRefABC):
         if not self._loader:
             return None
         assert isinstance(self._loader, N32LoaderABC)
-        return self._loader.get_sb_address(offset, address, self)
+        return self._loader.get_sb_address(offset, address)
 
     @override
     def get_sb_label(self, address: int) -> str | None:
@@ -295,7 +295,7 @@ class N32Dis(DisBase, N32DisRefABC):
         if not self._loader:
             return None
         assert isinstance(self._loader, N32LoaderABC)
-        return self._loader.get_sb_label(address, self)
+        return self._loader.get_sb_label(address)
 
     @override
     def add_svc(self, svc: int, name: str) -> None:
