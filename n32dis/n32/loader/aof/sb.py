@@ -35,15 +35,34 @@ class SBBase:
 
     @override
     def __str__(self) -> str:
-        return f"{cn(self)} offset:{self.offset} label:{self.get_label()!r}"
+        return f"{cn(self)} offset:{self.offset} label:{self.label!r}"
 
-    def get_label(self) -> str:
+    @property
+    def label(self) -> str:
         """Get label for SB.
 
         :return: label
         :rtype: str
         """
         raise NotImplementedError
+
+    @property
+    def value(self) -> str:
+        """Get value for SB.
+
+        :return: value
+        :rtype: str
+        """
+        return f"{self.label}{offset_sign(self.offset)}"
+
+    @property
+    def directive(self) -> str:
+        """Get output directive for SB.
+
+        :return: directive
+        :rtype: str
+        """
+        return "DEFSB"
 
     def get_address(self, offset: int) -> int | None:
         """Get address for given SB offset.
@@ -56,6 +75,14 @@ class SBBase:
         _ = offset
         return None
 
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for SB.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = d
+
     def emit(self, d: DisRefABC) -> str:
         """Emit string for DEFSB.
 
@@ -64,16 +91,8 @@ class SBBase:
         :return: DEFSB string
         :rtype: str
         """
-        line: str = emit("DEFSB", f"{self.get_label()}{offset_sign(self.offset)}")
+        line: str = emit(self.directive, self.value)
         return d.format_header(line, self)
-
-    def update_references(self, d: DisRefABC) -> None:
-        """Update references for symbol.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        _ = d
 
 
 class AbsoluteSB(SBBase):
@@ -89,8 +108,9 @@ class AbsoluteSB(SBBase):
         self.constant: ConstantABC | None = Constant(offset)
         """SB required constant."""
 
+    @property
     @override
-    def get_label(self) -> str:
+    def label(self) -> str:
         """Get label for SB.
 
         :return: label
@@ -100,6 +120,16 @@ class AbsoluteSB(SBBase):
         label: str | None = self.constant.label
         assert label is not None
         return label
+
+    @property
+    @override
+    def value(self) -> str:
+        """Get value for SB.
+
+        :return: value
+        :rtype: str
+        """
+        return self.label
 
     @override
     def get_address(self, offset: int) -> int | None:
@@ -111,18 +141,6 @@ class AbsoluteSB(SBBase):
         :rtype: int|None
         """
         return self.offset + offset
-
-    @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for DEFSB.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: DEFSB string
-        :rtype: str
-        """
-        line: str = emit("DEFSB", self.get_label())
-        return d.format_header(line, self)
 
 
 class AreaSB(SBBase):
@@ -148,8 +166,9 @@ class AreaSB(SBBase):
     def __str__(self) -> str:
         return f"{cn(self)} area:{self.area.label!r} offset:{self.offset}"
 
+    @property
     @override
-    def get_label(self) -> str:
+    def label(self) -> str:
         """Get label for SB.
 
         :return: label
@@ -173,7 +192,7 @@ class AreaSB(SBBase):
 
     @override
     def update_references(self, d: DisRefABC) -> None:
-        """Update references for symbol.
+        """Update references for SB.
 
         :param d: disassembler instance
         :type d: DisRefABC
@@ -216,8 +235,9 @@ class SymbolSB(SBBase):
     def __str__(self) -> str:
         return f"{cn(self)} symbol:{full_sym(self.module, self.symbol)} offset:{self.offset} "
 
+    @property
     @override
-    def get_label(self) -> str:
+    def label(self) -> str:
         """Get label for SB.
 
         :return: label

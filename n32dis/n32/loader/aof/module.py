@@ -516,7 +516,7 @@ class Module(N32LoaderABC):
         """
         if self.sb is None:
             return None
-        return self.sb.get_label()
+        return self.sb.label
 
     def parse(self) -> None:
         """Parse all commands from command list in module.

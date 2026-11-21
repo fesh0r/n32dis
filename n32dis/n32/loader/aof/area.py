@@ -166,12 +166,11 @@ class Area:
         except IndexError:
             pass
 
-    def emit(self, d: DisRefABC) -> str:
-        """Emit AREADEF for area.
+    @property
+    def value(self) -> str:
+        """Get value for Area.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: AREADEF string
+        :return: value
         :rtype: str
         """
         name: str = self.label
@@ -195,8 +194,26 @@ class Area:
         if AreaFlag.SHARED in self.flags:
             flags.append("SHARED")
         align: str = ALIGN_STR.get(self.align, str(self.align))
-        params: str = name + ",[" + ",".join(flags) + "]," + align
-        line: str = emit("AREADEF", params)
+        return name + ",[" + ",".join(flags) + "]," + align
+
+    @property
+    def directive(self) -> str:
+        """Get output directive for Area.
+
+        :return: directive
+        :rtype: str
+        """
+        return "AREADEF"
+
+    def emit(self, d: DisRefABC) -> str:
+        """Emit AREADEF for area.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: AREADEF string
+        :rtype: str
+        """
+        line: str = emit(self.directive, self.value)
         return d.format_header(line, self)
 
     def pre_lines(self, offset: int, d: DisRefABC) -> list[str]:
@@ -448,6 +465,24 @@ class Import:
         """
         return f"{self.symbol}_"
 
+    @property
+    def value(self) -> str:
+        """Get value for Import.
+
+        :return: label
+        :rtype: str
+        """
+        return f"{self.label}={full_sym(self.module, self.symbol)}"
+
+    @property
+    def directive(self) -> str:
+        """Get directive for Import.
+
+        :return: label
+        :rtype: str
+        """
+        return "IMPORT"
+
     def emit(self, d: DisRefABC) -> str:
         """Emit string for import.
 
@@ -456,7 +491,7 @@ class Import:
         :return: import line
         :rtype: str
         """
-        line: str = emit("IMPORT", f"{self.label}={full_sym(self.module, self.symbol)}")
+        line: str = emit(self.directive, self.value)
         return d.format_header(line, self)
 
 
@@ -473,17 +508,15 @@ class CodeImport(Import):
         """
         return f"_{self.symbol}"
 
+    @property
     @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for import.
+    def directive(self) -> str:
+        """Get directive for Import.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: import line
+        :return: label
         :rtype: str
         """
-        line: str = emit("IMPORTC", f"{self.label}={full_sym(self.module, self.symbol)}")
-        return d.format_header(line, self)
+        return "IMPORTC"
 
 
 class OffsetConstant(Constant):

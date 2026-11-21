@@ -41,13 +41,40 @@ class SymbolBase:
     def __str__(self) -> str:
         return f"{cn(self)} name:{self.name!r} offset:{self.offset}"
 
-    def get_address(self) -> int | None:
+    @property
+    def target(self) -> int | None:
         """Get address for symbol.
 
         :return: symbol address
         :rtype: int|None
         """
         return None
+
+    @property
+    def value(self) -> str:
+        """Get value for symbol.
+
+        :return: value
+        :rtype: str
+        """
+        return self.name
+
+    @property
+    def directive(self) -> str:
+        """Get output directive for symbol.
+
+        :return: directive
+        :rtype: str
+        """
+        return "EXPORT"
+
+    def update_references(self, d: DisRefABC) -> None:
+        """Update references for symbol.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        """
+        _ = d
 
     def emit(self, d: DisRefABC) -> str:
         """Emit string for symbol.
@@ -57,16 +84,8 @@ class SymbolBase:
         :return: symbol line
         :rtype: str
         """
-        line: str = emit("EXPORT", self.name)
+        line: str = emit(self.directive, self.value)
         return d.format_header(line, self)
-
-    def update_references(self, d: DisRefABC) -> None:
-        """Update references for symbol.
-
-        :param d: disassembler instance
-        :type d: DisRefABC
-        """
-        _ = d
 
 
 class AbsoluteSymbol(SymbolBase):
@@ -114,8 +133,9 @@ class DataSymbol(SymbolBase):
     def __str__(self) -> str:
         return f"{cn(self)} name:{self.name!r} offset:{self.offset} area:{self.area.label!r}"
 
+    @property
     @override
-    def get_address(self) -> int | None:
+    def target(self) -> int | None:
         """Get address for symbol.
 
         :return: symbol address
@@ -134,7 +154,7 @@ class DataSymbol(SymbolBase):
         :type d: DisRefABC
         """
         super().update_references(d)
-        address: int | None = self.get_address()
+        address: int | None = self.target
         if address is not None:
             d.add_label(address, self.name)
             d.add_reference(address, RefType.DATA)
@@ -168,8 +188,9 @@ class CodeSymbol(SymbolBase):
     def __repr__(self) -> str:
         return f"{cn(self)}(offset={self.offset},name={self.name!r},area={self.area!r},type_info={self.type_info!r})"
 
+    @property
     @override
-    def get_address(self) -> int | None:
+    def target(self) -> int | None:
         """Get address for symbol.
 
         :return: symbol address
@@ -177,17 +198,15 @@ class CodeSymbol(SymbolBase):
         """
         return self.area.address(self.offset)
 
+    @property
     @override
-    def emit(self, d: DisRefABC) -> str:
-        """Emit string for symbol.
+    def directive(self) -> str:
+        """Get output directive for symbol.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
-        :return: symbol line
+        :return: directive
         :rtype: str
         """
-        line: str = emit("EXPORTC", self.name)
-        return d.format_header(line, self)
+        return "EXPORTC"
 
     @override
     def update_references(self, d: DisRefABC) -> None:
@@ -197,7 +216,7 @@ class CodeSymbol(SymbolBase):
         :type d: DisRefABC
         """
         super().update_references(d)
-        address: int | None = self.get_address()
+        address: int | None = self.target
         assert address is not None
         d.add_label(address, self.name)
         if not self.skip_entry:

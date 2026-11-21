@@ -1866,7 +1866,7 @@ class SBGenOperand(MemGenOperand):
     """SB Gen Operand class."""
 
     def __init__(self, s: str, o: int, *, t: OperandType = OperandType.OTHER) -> None:
-        """Initialise PCGenOperand.
+        """Initialise SBGenOperand.
 
         :param s: gen size
         :type s: str
