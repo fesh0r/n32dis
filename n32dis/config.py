@@ -22,6 +22,9 @@ class Config:
     auto_string_length: int = 6
     """Minimum length of automatically classified strings, 0 will not classify strings."""
 
+    max_auto_string_length: int = 200
+    """Maximum length of automatically classified strings."""
+
     allow_pstrings: bool = False
     """Allow pstrings."""
 

@@ -132,6 +132,8 @@ class DisBase(DisRefABC, ABC):
         :param allow_cstring: check for cstring
         :type allow_cstring: bool, optional
         """
+        min_length: int = self.config.auto_string_length
+        max_length: int = min(self._config.max_auto_string_length, 255)
         start_address: int
         end_address: int
         for start_address, end_address in self._mem.get_regions():
@@ -143,13 +145,13 @@ class DisBase(DisRefABC, ABC):
                     continue
                 length: int = self.get_byte(address)
                 address += 1
-                if length < self.config.auto_string_length or not self._cf_check(address):
+                if length < min_length or length > max_length or not self._cf_check(address):
                     # string too short, or first byte not accessible
                     continue
                 c: int = 0
                 ca: int = address + c
                 cb: int = self.get_byte(ca)
-                while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
+                while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}) and c < max_length:
                     c += 1
                     ca = address + c
                     if not self._cf_check(ca):
@@ -177,6 +179,8 @@ class DisBase(DisRefABC, ABC):
         :param allow_cstring: check for cstring
         :type allow_cstring: bool, optional
         """
+        min_length: int = self._config.auto_string_length
+        max_length: int = min(self._config.max_auto_string_length, 255)
         start_address: int
         end_address: int
         for start_address, end_address in self._mem.get_regions():
@@ -185,7 +189,7 @@ class DisBase(DisRefABC, ABC):
                 c: int = 0
                 ca: int = address + c
                 cb: int = self.get_byte(ca)
-                while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}):
+                while self._cf_check(ca) and (is_printable(cb) or cb in {10, 13}) and c < max_length:
                     c += 1
                     ca = address + c
                     if not self._cf_check(ca):
@@ -194,11 +198,17 @@ class DisBase(DisRefABC, ABC):
                     cb = self.get_byte(ca)
                     if self._label.has_label(ca):
                         break
-                if c < self.config.auto_string_length:
+                if c < min_length:
                     # string too short
                     address += 1
                     continue
-                if allow_cstring and cb == 0 and self._cf_check(ca) and not self._label.has_label(ca):
+                if (
+                    allow_cstring
+                    and cb == 0
+                    and self._cf_check(ca)
+                    and not self._label.has_label(ca)
+                    and c < max_length - 1
+                ):
                     # cstring
                     address += make_cstring(self, address)
                 else:
