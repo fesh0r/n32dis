@@ -196,6 +196,8 @@ class AreaLink(LinkBase):
         if self.offset == 0:
             return self.area.label
         assert self._finalised
+        # Before label is finalised can get here via CxpOpcode->update_references -> get_ext_label for sub_callback
+        # Can probably just return None in that case
         return self._label
 
     @override
@@ -367,6 +369,8 @@ class LocalCodeLink(LinkBase):
         :rtype: str|None
         """
         assert self._finalised
+        # Before label is finalised can get here via CxpOpcode->update_references -> get_ext_label for sub_callback
+        # Can probably just return None in that case
         return self._label
 
     @override
