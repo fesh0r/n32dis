@@ -8,7 +8,7 @@ from n32dis.n32.loader.aof.util import full_sym
 from n32dis.util import cn, emit, offset_sign
 
 if TYPE_CHECKING:
-    from n32dis.base import ConstantABC, DisRefABC
+    from n32dis.base import AsmABC, ConstantABC, DisRefABC
     from n32dis.n32.loader.aof.area import Area, CodeArea
 
 
@@ -126,11 +126,11 @@ class RelocBase(RelocABC):
         self._finalised = True
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string for reloc.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: reloc string
         :rtype: str
         """

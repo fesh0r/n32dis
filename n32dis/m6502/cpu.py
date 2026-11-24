@@ -17,7 +17,7 @@ from n32dis.cpu import (
 from n32dis.util import cn, int_from_bytes, offset_sign_pc, sign_extend8
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC, MemorySpaceABC, OpcodeABC
+    from n32dis.base import AsmABC, DisRefABC, MemorySpaceABC, OpcodeABC
 
 ADDRESS_BITS: int = 16
 """Size of address space in bits."""
@@ -842,11 +842,11 @@ class RelOperand(OperandBase):
         return self._address + self.opcode_size + self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -889,11 +889,11 @@ class ZpOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -936,11 +936,11 @@ class ZpXOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -983,11 +983,11 @@ class ZpYOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1030,11 +1030,11 @@ class AbsOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1077,11 +1077,11 @@ class AbsXOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1124,11 +1124,11 @@ class AbsYOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1171,11 +1171,11 @@ class IndXOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1218,11 +1218,11 @@ class IndYOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1265,11 +1265,11 @@ class IndAbsOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1312,11 +1312,11 @@ class IndOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1359,11 +1359,11 @@ class IndAbsXOperand(OperandBase):
         return self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """

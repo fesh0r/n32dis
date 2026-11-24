@@ -4,7 +4,7 @@ from abc import ABC
 from collections import defaultdict
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import CfABC, DisError, DisRefABC, MemTypeFlag, RefType
+from n32dis.base import AsmABC, CfABC, DisError, DisRefABC, MemTypeFlag, RefType
 from n32dis.classification import CfError, CfStore
 from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from n32dis.base import CfType, ConstantABC, CpuABC, LoaderABC, MemorySpaceABC, OpcodeABC, SubCB
 
 
-class DisBase(DisRefABC, ABC):
+class DisBase(DisRefABC, AsmABC, ABC):
     """Disassembler base class."""
 
     def __init__(self, *, mem: MemorySpaceABC, cpu: CpuABC, loader: LoaderABC | None = None) -> None:

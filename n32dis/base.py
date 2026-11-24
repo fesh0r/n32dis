@@ -80,11 +80,11 @@ class CfABC(ABC):
         ...
 
     @abstractmethod
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -157,11 +157,11 @@ class RelocABC(ABC):
         ...
 
     @abstractmethod
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string for reloc.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: reloc string
         :rtype: str
         """
@@ -511,112 +511,6 @@ class DisRefABC(ABC):
         """
         ...
 
-    @abstractmethod
-    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
-        """Get the assembler directive for given data type and size.
-
-        :param data_type: data type
-        :type data_type: DataDir
-        :param width: data width in bytes
-        :type width: int, optional
-        :return: assembler directive
-        :rtype: str|None
-        """
-        ...
-
-    @abstractmethod
-    def get_align_string(self, width: int) -> str:
-        """Convert alignment to string.
-
-        :param width: alignment width
-        :type width: int
-        :return: alignment string
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def format_label(self, name: str) -> str:
-        """Format label name.
-
-        :param name: label name
-        :type name: str
-        :return: label string
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
-        """Format string for assembler.
-
-        :param b: string
-        :type b: bytes
-        :param is_pstring: is this a pstring
-        :type is_pstring: bool, optional
-        return: formatted string
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def format_line(self, address: int, line: str, b: bytes, cf: CfABC | None = None) -> list[str]:
-        """Format output line including hexdump if required.
-
-        :param address: address
-        :type address: int
-        :param line: output
-        :type line: str
-        :param b: line bytes
-        :type b: bytes
-        :param cf: classification for line
-        :type cf: CfABC, optional
-        :return: list of lines
-        :rtype: list[str]
-        """
-        ...
-
-    @abstractmethod
-    def format_header(self, line: str, d: object | None = None) -> str:
-        """Format output heading line.
-
-        :param line: output
-        :type line: str
-        :param d: object for line
-        :type d: object, optional
-        :return: line
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def emit_constant(self, name: str, value: str, *, directive: str | None = None) -> str:
-        """Emit constant.
-
-        :param name: constant name
-        :type name: str
-        :param value: constant value
-        :type value: str
-        :param directive: directive for constant
-        :type directive: str, optional
-        :return: constant string
-        :rtype: str
-        """
-        ...
-
-    @abstractmethod
-    def emit_label_constant(self, name: str, value: int | str) -> str:
-        """Emit label constant.
-
-        :param name: label constant name
-        :type name: str
-        :param value: label constant value
-        :type value: int|str
-        :return: label constant string
-        :rtype: str
-        """
-        ...
-
 
 class SubCB(Protocol):
     """Subroutine callback protocol."""
@@ -703,35 +597,35 @@ class LoaderABC(ABC):
         _ = ref_type
         return None
 
-    def header_lines(self, d: DisRefABC) -> list[str]:
+    def header_lines(self, d: AsmABC) -> list[str]:
         """Get header lines.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of header lines
         :rtype: list[str]
         """
         _ = d
         return []
 
-    def footer_lines(self, d: DisRefABC) -> list[str]:
+    def footer_lines(self, d: AsmABC) -> list[str]:
         """Get footer lines.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return list of footer lines
         :rtype: list[str]
         """
         _ = d
         return []
 
-    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
+    def pre_lines(self, address: int, d: AsmABC) -> list[str]:
         """Get before label lines for given address.
 
         :param address: address
         :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of before label lines
         :rtype: list[str]
         """
@@ -739,13 +633,13 @@ class LoaderABC(ABC):
         _ = d
         return []
 
-    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
+    def mid_lines(self, address: int, d: AsmABC) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of after label lines
         :rtype: list[str]
         """
@@ -753,13 +647,13 @@ class LoaderABC(ABC):
         _ = d
         return []
 
-    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
+    def post_lines(self, address: int, d: AsmABC) -> list[str]:
         """Get postfix lines for given address.
 
         :param address: address
         :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of postfix lines
         :rtype: list[str]
         """
@@ -782,11 +676,11 @@ class ConstantABC(ABC):
         ...
 
     @abstractmethod
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string for constant.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: constant line
         :rtype: str
         """
@@ -1035,5 +929,138 @@ class CpuABC(ABC):
 
         :param address: address to disassemble
         :type address: int
+        """
+        ...
+
+
+class AsmABC(ABC):
+    """Assembler abstract base class."""
+
+    @property
+    @abstractmethod
+    def config(self) -> Config:
+        """Get disassembler config.
+
+        :return: config instance
+        :rtype: Config
+        """
+        ...
+
+    @abstractmethod
+    def get_bytes(self, address: int, count: int) -> bytes:
+        """Get bytes at given address.
+
+        :param address: data address
+        :type address: int
+        :param count: count of bytes
+        :type count: int
+        :return: data at address
+        :rtype: bytes
+        """
+        ...
+
+    @abstractmethod
+    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
+        """Get the assembler directive for given data type and size.
+
+        :param data_type: data type
+        :type data_type: DataDir
+        :param width: data width in bytes
+        :type width: int, optional
+        :return: assembler directive
+        :rtype: str|None
+        """
+        ...
+
+    @abstractmethod
+    def get_align_string(self, width: int) -> str:
+        """Convert alignment to string.
+
+        :param width: alignment width
+        :type width: int
+        :return: alignment string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def format_label(self, name: str) -> str:
+        """Format label name.
+
+        :param name: label name
+        :type name: str
+        :return: label string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
+        """Format string for assembler.
+
+        :param b: string
+        :type b: bytes
+        :param is_pstring: is this a pstring
+        :type is_pstring: bool, optional
+        return: formatted string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def format_line(self, address: int, line: str, b: bytes, cf: CfABC | None = None) -> list[str]:
+        """Format output line including hexdump if required.
+
+        :param address: address
+        :type address: int
+        :param line: output
+        :type line: str
+        :param b: line bytes
+        :type b: bytes
+        :param cf: classification for line
+        :type cf: CfABC, optional
+        :return: list of lines
+        :rtype: list[str]
+        """
+        ...
+
+    @abstractmethod
+    def format_header(self, line: str, d: object | None = None) -> str:
+        """Format output heading line.
+
+        :param line: output
+        :type line: str
+        :param d: object for line
+        :type d: object, optional
+        :return: line
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def emit_constant(self, name: str, value: str, *, directive: str | None = None) -> str:
+        """Emit constant.
+
+        :param name: constant name
+        :type name: str
+        :param value: constant value
+        :type value: str
+        :param directive: directive for constant
+        :type directive: str, optional
+        :return: constant string
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def emit_label_constant(self, name: str, value: int | str) -> str:
+        """Emit label constant.
+
+        :param name: label constant name
+        :type name: str
+        :param value: label constant value
+        :type value: int|str
+        :return: label constant string
+        :rtype: str
         """
         ...

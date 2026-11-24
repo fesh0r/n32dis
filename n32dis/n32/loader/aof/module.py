@@ -57,7 +57,7 @@ from n32dis.n32.loader.aof.util import AOFError
 from n32dis.util import emit, round_up
 
 if TYPE_CHECKING:
-    from n32dis.base import ConstantABC, DisRefABC, MemorySpaceABC, RefType
+    from n32dis.base import AsmABC, ConstantABC, DisRefABC, MemorySpaceABC, RefType
     from n32dis.binstream import BinaryStream
     from n32dis.n32.loader.aof.area import Import
     from n32dis.n32.loader.aof.sb import SBBase
@@ -345,11 +345,11 @@ class Module(N32LoaderABC):
             return area.generate_label(offset, ref_type)
 
     @override
-    def header_lines(self, d: DisRefABC) -> list[str]:
+    def header_lines(self, d: AsmABC) -> list[str]:
         """Get header lines.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of header lines
         :rtype: list[str]
         """
@@ -375,11 +375,11 @@ class Module(N32LoaderABC):
         return out
 
     @override
-    def footer_lines(self, d: DisRefABC) -> list[str]:
+    def footer_lines(self, d: AsmABC) -> list[str]:
         """Get footer lines.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return list of footer lines
         :rtype: list[str]
         """
@@ -397,13 +397,13 @@ class Module(N32LoaderABC):
         return out
 
     @override
-    def pre_lines(self, address: int, d: DisRefABC) -> list[str]:
+    def pre_lines(self, address: int, d: AsmABC) -> list[str]:
         """Get before label lines for given address.
 
         :param address: address
         :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of before label lines
         :rtype: list[str]
         """
@@ -417,13 +417,13 @@ class Module(N32LoaderABC):
             return area.pre_lines(offset, d)
 
     @override
-    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
+    def mid_lines(self, address: int, d: AsmABC) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of after label lines
         :rtype: list[str]
         """
@@ -437,13 +437,13 @@ class Module(N32LoaderABC):
             return area.mid_lines(offset, d)
 
     @override
-    def post_lines(self, address: int, d: DisRefABC) -> list[str]:
+    def post_lines(self, address: int, d: AsmABC) -> list[str]:
         """Get postfix lines for given address.
 
         :param address: address
         :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of postfix lines
         :rtype: list[str]
         """

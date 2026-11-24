@@ -10,7 +10,7 @@ from n32dis.classifications import CfBase
 from n32dis.util import cn, emit
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC, MemorySpaceABC
+    from n32dis.base import AsmABC, DisRefABC, MemorySpaceABC
 
 
 class UndError(DisError):
@@ -225,11 +225,11 @@ class OperandBase:
             self._label = d.get_label(self._target)
         self._finalised = True
 
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -350,11 +350,11 @@ class Opcode(CfBase, OpcodeABC):
             o.finalise(d)
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """

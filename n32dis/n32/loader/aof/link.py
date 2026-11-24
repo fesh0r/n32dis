@@ -16,7 +16,7 @@ from n32dis.n32.loader.aof.util import full_sym
 from n32dis.util import cn, emit
 
 if TYPE_CHECKING:
-    from n32dis.base import ConstantABC, DisRefABC
+    from n32dis.base import AsmABC, ConstantABC, DisRefABC
     from n32dis.n32.loader.aof.area import Area, CodeArea
 
 
@@ -114,11 +114,11 @@ class LinkBase:
         _ = d
         self._finalised = True
 
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string for link.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: link string
         :rtype: str
         """

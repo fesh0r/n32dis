@@ -32,7 +32,7 @@ from n32dis.util import (
 )
 
 if TYPE_CHECKING:
-    from n32dis.base import CfType, DisRefABC, MemorySpaceABC, OpcodeABC
+    from n32dis.base import AsmABC, CfType, DisRefABC, MemorySpaceABC, OpcodeABC
 
 ADDRESS_BITS: int = 24
 """Size of address space in bits."""
@@ -1183,11 +1183,11 @@ class ExternalOperand(OperandBase):
         self._label: str | None = d.get_ext_label(self.value, self._address)
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1228,11 +1228,11 @@ class PCDispOperand(OperandBase):
         return self._address + self.value
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1631,11 +1631,11 @@ class SBRelGenOperand(MemRelGenOperand):
             self._label: str | None = d.get_sb_label(self._address)
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1664,11 +1664,11 @@ class ImmFGenOperand(GenOperandBase):
         return f"=:{self.value:X}"
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1701,11 +1701,11 @@ class AbsGenOperand(GenOperandBase):
         return v
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1782,11 +1782,11 @@ class ExtGenOperand(GenOperandBase):
             self._label: str | None = d.get_ext_label(self.value, self._address)
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1912,11 +1912,11 @@ class SBGenOperand(MemGenOperand):
             self._label: str | None = d.get_sb_label(self._address)
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -1965,11 +1965,11 @@ class PCGenOperand(MemGenOperand):
         return self._address + self.offset
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """
@@ -2125,11 +2125,11 @@ class IndexGenOperand(GenOperandBase):
             self._label: str | None = None
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: string representation of operand
         :rtype: str
         """

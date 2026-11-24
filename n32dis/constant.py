@@ -6,7 +6,7 @@ from n32dis.base import ConstantABC, DisError
 from n32dis.util import cn, offset_label
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC
+    from n32dis.base import AsmABC
 
 
 class Constant(ConstantABC):
@@ -68,11 +68,11 @@ class Constant(ConstantABC):
         return None
 
     @override
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string for constant.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: constant line
         :rtype: str
         """

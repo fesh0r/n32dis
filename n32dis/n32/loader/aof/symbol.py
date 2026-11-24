@@ -7,7 +7,7 @@ from n32dis.constant import Constant
 from n32dis.util import cn, emit
 
 if TYPE_CHECKING:
-    from n32dis.base import ConstantABC, DisRefABC
+    from n32dis.base import AsmABC, ConstantABC, DisRefABC
     from n32dis.n32.loader.aof.area import Area, CodeArea
 
 
@@ -80,11 +80,11 @@ class SymbolBase:
         """
         _ = d
 
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string for symbol.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: symbol line
         :rtype: str
         """

@@ -11,7 +11,7 @@ from n32dis.util import emit
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from n32dis.base import DisRefABC, MemorySpaceABC
+    from n32dis.base import AsmABC, DisRefABC, MemorySpaceABC
 
 
 class ABSError(LoaderError):
@@ -93,11 +93,11 @@ class ABSFile(N32LoaderABC):
             d.add_entry(address)
 
     @override
-    def header_lines(self, d: DisRefABC) -> list[str]:
+    def header_lines(self, d: AsmABC) -> list[str]:
         """Get header lines.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of header lines
         :rtype: list[str]
         """
@@ -109,11 +109,11 @@ class ABSFile(N32LoaderABC):
         return out
 
     @override
-    def footer_lines(self, d: DisRefABC) -> list[str]:
+    def footer_lines(self, d: AsmABC) -> list[str]:
         """Get footer lines.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return list of footer lines
         :rtype: list[str]
         """
@@ -125,13 +125,13 @@ class ABSFile(N32LoaderABC):
         return out
 
     @override
-    def mid_lines(self, address: int, d: DisRefABC) -> list[str]:
+    def mid_lines(self, address: int, d: AsmABC) -> list[str]:
         """Get after label lines for given address.
 
         :param address: address
         :type address: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of after label lines
         :rtype: list[str]
         """

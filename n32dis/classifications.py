@@ -8,7 +8,7 @@ from n32dis.classification import CfError
 from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, int_from_bytes, round_down
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC, RelocABC
+    from n32dis.base import AsmABC, DisRefABC, RelocABC
 
 
 class CfBase(CfABC, ABC):
@@ -112,11 +112,11 @@ class DataCfBase(CfBase):
         return hash((type(self), self.width, self.length))
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -212,11 +212,11 @@ class FloatCfBase(DataCfBase):
     """Base of Float Cf classes."""
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -306,11 +306,11 @@ class StringCf(CfBase):
         return hash((type(self), self.length))
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -347,11 +347,11 @@ class PStringCf(StringCf):
             raise DisError(msg)
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -373,11 +373,11 @@ class UninitCfBase(DataCfBase):
     """Base Uninit Cf class."""
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -483,11 +483,11 @@ class SkipCf(CfBase):
         return f"{cn(self)}(l={self.length})"
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -549,11 +549,11 @@ class AlignCf(CfBase):
             raise DisError(msg)
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -637,11 +637,11 @@ class RelocCfBase(CfBase):
         self.reloc.finalise(d)
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -744,11 +744,11 @@ class OffsetDataCf(DataCfBase):
             self._labels.append(label)
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -837,11 +837,11 @@ class AddressCf(DataCfBase):
             self._labels.append(label)
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """

@@ -8,7 +8,7 @@ from n32dis.n32.base import N32DisRefABC
 from n32dis.util import chunk_bytes, cn, emit, int_from_bytes
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC
+    from n32dis.base import AsmABC, DisRefABC
 
 
 class SvcNumCf(ByteCf):
@@ -58,11 +58,11 @@ class SvcNumCf(ByteCf):
         self._next_pc = d.sub_callback(label, self._address + self.length)
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """
@@ -167,11 +167,11 @@ class CaseDataCf(DataCfBase):
             self._labels.append(label)
 
     @override
-    def emit(self, d: DisRefABC) -> list[str]:
+    def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of lines of classification
         :rtype: list[str]
         """

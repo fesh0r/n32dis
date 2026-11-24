@@ -10,7 +10,7 @@ from n32dis.n32.loader.aof.util import AOFError, full_sym
 from n32dis.util import cn, emit, offset_label, offset_sign
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC
+    from n32dis.base import AsmABC, DisRefABC
 
 
 class Area:
@@ -205,24 +205,24 @@ class Area:
         """
         return "AREADEF"
 
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit AREADEF for area.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: AREADEF string
         :rtype: str
         """
         line: str = emit(self.directive, self.value)
         return d.format_header(line, self)
 
-    def pre_lines(self, offset: int, d: DisRefABC) -> list[str]:
+    def pre_lines(self, offset: int, d: AsmABC) -> list[str]:
         """Get before label lines for given area offset.
 
         :param offset: offset
         :type offset: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of before label lines
         :rtype: list[str]
         """
@@ -235,13 +235,13 @@ class Area:
             out.append(d.format_header(line))
         return out
 
-    def mid_lines(self, offset: int, d: DisRefABC) -> list[str]:
+    def mid_lines(self, offset: int, d: AsmABC) -> list[str]:
         """Get after label lines for given area offset.
 
         :param offset: offset
         :type offset: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of after label lines
         :rtype: list[str]
         """
@@ -249,13 +249,13 @@ class Area:
         _ = d
         return []
 
-    def post_lines(self, offset: int, d: DisRefABC) -> list[str]:
+    def post_lines(self, offset: int, d: AsmABC) -> list[str]:
         """Get postfix lines for given area offset.
 
         :param offset: offset
         :type offset: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of postfix lines
         :rtype: list[str]
         """
@@ -329,13 +329,13 @@ class CodeArea(Area):
         self.handler = offset
 
     @override
-    def mid_lines(self, offset: int, d: DisRefABC) -> list[str]:
+    def mid_lines(self, offset: int, d: AsmABC) -> list[str]:
         """Get after label lines for given area offset.
 
         :param offset: offset
         :type offset: int
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: list of after label lines
         :rtype: list[str]
         """
@@ -483,11 +483,11 @@ class Import:
         """
         return "IMPORT"
 
-    def emit(self, d: DisRefABC) -> str:
+    def emit(self, d: AsmABC) -> str:
         """Emit string for import.
 
-        :param d: disassembler instance
-        :type d: DisRefABC
+        :param d: assembler instance
+        :type d: AsmABC
         :return: import line
         :rtype: str
         """
