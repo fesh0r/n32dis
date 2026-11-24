@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import DataDir, DisError, ProcessorType, RefType
+from n32dis.base import DisError, ProcessorType, RefType
 from n32dis.classification import CfError
 from n32dis.classifications import (
     AddressCf,
@@ -17,40 +17,12 @@ from n32dis.classifications import (
 )
 from n32dis.dis import DisBase
 from n32dis.memory import MemorySpaceSparse
-from n32dis.n32.base import ALIGN_STR, IndexData, N32DisRefABC, N32LoaderABC
+from n32dis.n32.asm.zasm import Zasm
+from n32dis.n32.base import IndexData, N32DisRefABC, N32LoaderABC
 from n32dis.n32.cpu import ADDRESS_BITS, N32Cpu
-from n32dis.util import emit, is_printable
 
 if TYPE_CHECKING:
-    from n32dis.base import CfABC, CpuABC, LoaderABC, MemorySpaceABC
-
-_ASM_DATA: dict[DataDir, dict[int, str]] = {
-    DataDir.DATA: {
-        1: "DCB",
-        2: "DCW",
-        4: "DCD",
-    },
-    DataDir.FLOAT: {
-        4: "DCF",
-        8: "DCL",
-    },
-    DataDir.UNINIT: {
-        1: "ALLOCB",
-        2: "ALLOCW",
-        4: "ALLOCD",
-    },
-    DataDir.STRING: {
-        1: "DCS",
-    },
-    DataDir.ALIGN: {
-        1: "ALIGN",
-    },
-    DataDir.REPEATD: {
-        1: "ALLOCB",
-        2: "ALLOCW",
-        4: "ALLOCD",
-    },
-}
+    from n32dis.base import AsmABC, CfABC, LoaderABC, MemorySpaceABC
 
 
 class N32Dis(DisBase, N32DisRefABC):
@@ -59,18 +31,15 @@ class N32Dis(DisBase, N32DisRefABC):
     def __init__(
         self,
         *,
-        mem: MemorySpaceABC | None = None,
-        cpu: CpuABC | None = None,
+        asm: AsmABC | None = None,
         loader: LoaderABC | None = None,
         cfg_f: bool = True,
         cfg_m: bool = False,
     ) -> None:
         """Initialise N32Dis.
 
-        :param mem: instance of MemorySpaceABC
-        :type mem: MemorySpaceABC, optional
-        :param cpu: instance of CpuABC
-        :type cpu: CpuABC
+        :param asm: instance of AsmABC
+        :type asm: AsmABC
         :param loader: instance of LoaderABC
         :type loader: LoaderABC, optional
         :param cfg_f: FPU configuration flag
@@ -79,21 +48,25 @@ class N32Dis(DisBase, N32DisRefABC):
         :type cfg_m: bool, optional
         """
         msg: str
+        mem: MemorySpaceABC | None = None
         if loader is not None:
             if not isinstance(loader, N32LoaderABC):
-                msg = "Invalid data class"
+                msg = "Invalid loader"
                 raise DisError(msg)
             if ProcessorType.N32 not in loader.processors:
-                msg = "N32 not supported by data class"
+                msg = "N32 not supported by loader"
                 raise DisError(msg)
-            if mem is None:
-                mem = loader.mem
+            mem = loader.mem
         if mem is None:
             mem = MemorySpaceSparse(ADDRESS_BITS)
-        if cpu is None:
-            cpu = N32Cpu(mem=mem, cfg_f=cfg_f, cfg_m=cfg_m)
-        assert isinstance(cpu, N32Cpu)
-        super().__init__(mem=mem, cpu=cpu, loader=loader)
+        assert mem is not None
+        cpu = N32Cpu(mem=mem, cfg_f=cfg_f, cfg_m=cfg_m)
+        if asm is None:
+            asm = Zasm()
+        if ProcessorType.N32 not in asm.processors:
+            msg = "N32 not supported by assembler"
+            raise DisError(msg)
+        super().__init__(mem=mem, cpu=cpu, asm=asm, loader=loader)
         self.index_data: dict[int, IndexData] = {}
         """Dict of Index operand data references."""
         self.indextarget: dict[int, int] = {}
@@ -318,111 +291,3 @@ class N32Dis(DisBase, N32DisRefABC):
         :rtype: str
         """
         return self.svc.get(svc, f"SVC_{svc}")
-
-    @override
-    def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
-        """Get the assembler directive for given data type and size.
-
-        :param data_type: data type
-        :type data_type: DataDir
-        :param width: data width in bytes
-        :type width: int, optional
-        :return: assembler directive
-        :rtype: str|None
-        """
-        if data_type not in _ASM_DATA:
-            return None
-        return _ASM_DATA[data_type].get(width)
-
-    @override
-    def get_align_string(self, width: int) -> str:
-        """Convert alignment to string.
-
-        :param width: alignment width
-        :type width: int
-        :return: alignment string
-        :rtype: str
-        """
-        return ALIGN_STR.get(width, str(width))
-
-    @override
-    def format_label(self, name: str) -> str:
-        """Emit label name.
-
-        :param name: label name
-        :type name: str
-        :return: label string
-        :rtype: str
-        """
-        return name
-
-    @override
-    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
-        """Format string for assembler.
-
-        :param b: string
-        :type b: bytes
-        :param is_pstring: is this a pstring
-        :type is_pstring: bool, optional
-        return: formatted string
-        :rtype: str
-        """
-        quote: str
-        is_cstring: bool = False
-        if is_pstring:
-            quote = '"'
-            b = b[1:]
-        else:
-            quote = "'"
-            if b[-1] == 0:
-                b = b[:-1]
-                is_cstring = True
-        out: list[str] = [quote]
-        c: int
-        for c in b:
-            if is_printable(c):
-                cc: str = chr(c)
-                if cc == quote:
-                    out.append(quote + quote)
-                elif cc == "*":
-                    out.append("**")
-                else:
-                    out.append(cc)
-            else:
-                out.append(f"*{c:02X}")
-        out.append(quote)
-        if is_cstring:
-            out.append(", 0")
-        return "".join(out)
-
-    @override
-    def emit_constant(self, name: str, value: str, *, directive: str | None = None) -> str:
-        """Emit constant.
-
-        :param name: constant name
-        :type name: str
-        :param value: constant value
-        :type value: str
-        :param directive: directive for constant
-        :type directive: str, optional
-        :return: constant string
-        :rtype: str
-        """
-        if directive is None:
-            directive = "EQU"
-        return emit(directive, value, name)
-
-    @override
-    def emit_label_constant(self, name: str, value: int | str) -> str:
-        """Emit label constant.
-
-        :param name: label constant name
-        :type name: str
-        :param value: label constant value
-        :type value: int|str
-        :return: label constant string
-        :rtype: str
-        """
-        if isinstance(value, int):
-            value = f":{value:04X}"
-        return self.emit_constant(name, value)

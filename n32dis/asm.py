@@ -1,0 +1,156 @@
+"""Assembler base class."""
+
+from abc import ABC
+from typing import TYPE_CHECKING, override
+
+from n32dis.base import AsmABC
+from n32dis.util import chunk_bytes, hexdump, is_printable
+
+if TYPE_CHECKING:
+    from n32dis.base import CfABC, MemorySpaceABC
+    from n32dis.config import Config
+
+
+class AsmBase(AsmABC, ABC):
+    """Assembler base class."""
+
+    def __init__(self) -> None:
+        """Initialise AsmBase."""
+        self._mem: MemorySpaceABC | None = None
+        """Memory space instance."""
+        self._config: Config | None = None
+        """Disassembler config instance."""
+
+    @override
+    def set(self, *, mem: MemorySpaceABC, config: Config) -> None:
+        """Set class instances.
+
+        :param mem: Memory space instance
+        :type mem: MemorySpaceABC
+        :param config: Disassembler config instance
+        :type config: Config
+        """
+        self._mem = mem
+        self._config = config
+
+    @property
+    @override
+    def config(self) -> Config:
+        """Get disassembler config.
+
+        :return: config instance
+        :rtype: Config
+        """
+        assert self._config is not None
+        return self._config
+
+    @override
+    def get_bytes(self, address: int, count: int) -> bytes:
+        """Get bytes at given address.
+
+        :param address: data address
+        :type address: int
+        :param count: count of bytes
+        :type count: int
+        :return: data at address
+        :rtype: bytes
+        """
+        assert self._mem is not None
+        return self._mem.get_bytes(address, count)
+
+    @override
+    def get_align_string(self, width: int) -> str:
+        """Convert alignment to string.
+
+        :param width: alignment width
+        :type width: int
+        :return: alignment string
+        :rtype: str
+        """
+        return str(width)
+
+    @override
+    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
+        """Format string for assembler.
+
+        :param b: string
+        :type b: bytes
+        :param is_pstring: is this a pstring
+        :type is_pstring: bool, optional
+        return: formatted string
+        :rtype: str
+        """
+        quote: str = "'"
+        out: list[str] = []
+        in_string: bool = False
+        cur_string: str = quote
+        i: int
+        c: int
+        for i, c in enumerate(b):
+            if (is_pstring and i == 0) or not is_printable(c):
+                if in_string:
+                    in_string = False
+                    cur_string += quote
+                    out.append(cur_string)
+                out.append(str(c))
+            else:
+                if not in_string:
+                    in_string = True
+                    cur_string = quote
+                if chr(c) == quote:
+                    cur_string += quote + quote
+                else:
+                    cur_string += chr(c)
+        if in_string:
+            cur_string += quote
+            out.append(cur_string)
+        return ", ".join(out)
+
+    @override
+    def format_line(self, address: int, line: str, b: bytes, cf: CfABC | None = None) -> list[str]:
+        """Format output line including hexdump if required.
+
+        :param address: address
+        :type address: int
+        :param line: output
+        :type line: str
+        :param b: line bytes
+        :type b: bytes
+        :param cf: classification for line
+        :type cf: CfABC, optional
+        :return: list of lines
+        :rtype: list[str]
+        """
+        out: list[str] = []
+        if self.config.hexdump:
+            bc: list[bytes] = chunk_bytes(b, self.config.hex_bytes_per_line)
+            line = hexdump(address, bc[0]) + " " + line.lstrip()
+            if cf is not None and self.config.dump_cf:
+                line = f"{line:80}; {cf}"
+            out.append(line)
+            out.extend(hexdump(address + i * self.config.hex_bytes_per_line, b) for i, b in enumerate(bc[1:], start=1))
+        else:
+            if cf is not None and self.config.dump_cf:
+                line = f"{line:60}; {cf}"
+            out.append(line)
+        return out
+
+    @override
+    def format_header(self, line: str, d: object | None = None) -> str:
+        """Format output heading line.
+
+        :param line: output
+        :type line: str
+        :param d: object for line
+        :type d: object, optional
+        :return: line
+        :rtype: str
+        """
+        if d is not None and self.config.dump_cf:
+            if self.config.hexdump:
+                # noinspection PyStringConversionWithoutDunderMethod
+                line = f"{line:80}; {d}"
+            else:
+                # noinspection PyStringConversionWithoutDunderMethod
+                line = f"{line:60}; {d}"
+        return line

@@ -938,6 +938,27 @@ class AsmABC(ABC):
 
     @property
     @abstractmethod
+    def processors(self) -> list[ProcessorType]:
+        """Get supported processors for assembler.
+
+        :return: list of processors
+        :rtype: list[ProcessorType]
+        """
+        ...
+
+    @abstractmethod
+    def set(self, *, mem: MemorySpaceABC, config: Config) -> None:
+        """Set class instances.
+
+        :param mem: Memory space instance
+        :type mem: MemorySpaceABC
+        :param config: Disassembler config instance
+        :type config: Config
+        """
+        ...
+
+    @property
+    @abstractmethod
     def config(self) -> Config:
         """Get disassembler config.
 
