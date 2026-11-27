@@ -175,6 +175,7 @@ o_fstring: dict[str, list[Cmd2Args]] = {
 o_align: dict[str, list[Cmd3Args]] = {
     "F_DASI": [0x1056],
     "F_T001": [0x1705, 0x1709, 0x18A9, 0x1976],
+    "F_FNEW": [0x17B9, 0x17BD, 0x17C1, 0x17C5, 0x17C9, 0x1801, 0x1809],
 }
 o_indexdata: dict[str, list[Cmd4Args]] = {
     "F_INIT": [
@@ -192,6 +193,14 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
     "F_FINN": [
         (0x102B, 7),
         (0x1303, 8, 0x1304),
+    ],
+    "F_FNEW": [
+        (0x10CA, 37),
+        (0x1307, 4),
+        (0x13A9, 4),
+        (0x142C, 4),
+        (0x1714, 20),
+        (0x1764, 21),
     ],
 }
 o_indextarget: dict[str, list[Cmd3Args]] = {}
