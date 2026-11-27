@@ -7,6 +7,7 @@ from n32dis.classification import CfError
 from n32dis.classifications import (
     AddressCf,
     ByteCf,
+    ByteUninitCf,
     DoubleUninitCf,
     DWordCf,
     DWordRelocCf,
@@ -14,6 +15,7 @@ from n32dis.classifications import (
     FloatUninitCf,
     OffsetDataCf,
     WordCf,
+    WordUninitCf,
 )
 from n32dis.dis import DisBase
 from n32dis.memory import MemorySpaceSparse
@@ -187,7 +189,9 @@ class N32Dis(DisBase, N32DisRefABC):
             if c.width == old_c.width and c.length == old_c.length:
                 # ignore trying to change address to same size data
                 return True
-        elif isinstance(c, (ByteCf, WordCf, DWordCf)) and type(c) is type(old_c):
+        elif isinstance(c, (ByteCf, WordCf, DWordCf, ByteUninitCf, WordUninitCf, DWordUninitCf)) and type(c) is type(
+            old_c
+        ):
             if c.length > old_c.length:
                 if not self._cf.has_cf(address + old_c.length, c.length - old_c.length):
                     # extend array if extra bytes not in use
