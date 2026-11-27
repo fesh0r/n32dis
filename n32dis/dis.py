@@ -847,12 +847,14 @@ class DisBase(DisRefABC, ABC):
                         line = self._asm.emit_label_constant(name, label.value)
                         out.append(self._asm.format_header(line, label))
                 if self.config.notes and address in self.notes:
-                    out.extend(f"; 0x{address:04X} {n}" for n in self.notes[address])
+                    line = ""
+                    out.extend(f"{line:58} ; 0x{address:04X} {n}" for n in self.notes[address])
                 if c.length > 1:
                     a: int
                     for a in range(address + 1, address + c.length):
                         if self.config.notes and a in self.notes:
-                            out.extend(f"; 0x{a:04X} {n}" for n in self.notes[a])
+                            line = ""
+                            out.extend(f"{line:58} ; 0x{a:04X} {n}" for n in self.notes[a])
                         if self._loader:
                             if self._loader.pre_lines(a, self._asm):
                                 msg = f"Got pre_lines for interior address: 0x{a:04X}"

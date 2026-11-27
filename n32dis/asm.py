@@ -122,17 +122,27 @@ class AsmBase(AsmABC, ABC):
         :rtype: list[str]
         """
         out: list[str] = []
+        hd: str
+        comment: str = ""
         if self.config.hexdump:
             bc: list[bytes] = chunk_bytes(b, self.config.hex_bytes_per_line)
-            line = hexdump(address, bc[0]) + " " + line.lstrip()
+            hd = hexdump(address, bc[0])
+            comment = f"; {hd:32}"
             if cf is not None and self.config.dump_cf:
-                line = f"{line:80}; {cf}"
-            out.append(line)
-            out.extend(hexdump(address + i * self.config.hex_bytes_per_line, b) for i, b in enumerate(bc[1:], start=1))
+                comment = f"{comment} {cf}"
+            out.append(f"{line:58} {comment}".rstrip())
+            line = ""
+            i: int
+            bs: bytes
+            for i, bs in enumerate(bc[1:], start=1):
+                hd = hexdump(address + i * self.config.hex_bytes_per_line, bs)
+                comment = f"; {hd:32}"
+                out.append(f"{line:58} {comment}".rstrip())
         else:
             if cf is not None and self.config.dump_cf:
-                line = f"{line:60}; {cf}"
-            out.append(line)
+                hd = ""
+                comment = f"; {hd:32} {cf}"
+            out.append(f"{line:58} {comment}".rstrip())
         return out
 
     @override
@@ -146,11 +156,13 @@ class AsmBase(AsmABC, ABC):
         :return: line
         :rtype: str
         """
+        comment: str = ""
         if d is not None and self.config.dump_cf:
             if self.config.hexdump:
+                hd = ""
                 # noinspection PyStringConversionWithoutDunderMethod
-                line = f"{line:80}; {d}"
+                comment = f"; {hd:32} {d}"
             else:
                 # noinspection PyStringConversionWithoutDunderMethod
-                line = f"{line:60}; {d}"
-        return line
+                comment = f"; {d}"
+        return f"{line:58} {comment}".rstrip()
