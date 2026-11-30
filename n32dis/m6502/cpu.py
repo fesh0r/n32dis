@@ -794,7 +794,7 @@ class ImmOperand(OperandBase):
     """Immediate operand."""
 
     def __init__(self, v: int, *, t: OperandType = OperandType.DATA) -> None:
-        """Initialise ZpOperand.
+        """Initialise ImmOperand.
 
         :param v: value
         :type v: int
@@ -806,7 +806,21 @@ class ImmOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"#&{self.value:02X}"
+        return f"#0x{self.value:02X}"
+
+    @override
+    def emit(self, d: AsmABC) -> str:
+        """Emit string representation of operand.
+
+        :param d: assembler instance
+        :type d: AsmABC
+        :return: string representation of operand
+        :rtype: str
+        """
+        assert self._address is not None
+        assert self._finalised
+        value: str = d.hex2(self.value)
+        return f"#{value}"
 
 
 class RelOperand(OperandBase):
@@ -853,9 +867,12 @@ class RelOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return self._label
-        return f"&{self._target:04X}"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex4(self._target)
+        return value
 
 
 class ZpOperand(OperandBase):
@@ -874,7 +891,7 @@ class ZpOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"&{self.value:02X}"
+        return f"0x{self.value:02X}"
 
     @override
     def target(self, d: DisRefABC) -> int | None:
@@ -900,9 +917,12 @@ class ZpOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return self._label
-        return f"&{self._target:02X}"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex2(self._target)
+        return value
 
 
 class ZpXOperand(OperandBase):
@@ -921,7 +941,7 @@ class ZpXOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"&{self.value:02X},X"
+        return f"0x{self.value:02X},X"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -947,9 +967,12 @@ class ZpXOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"{self._label},X"
-        return f"&{self._target:02X},X"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex2(self._target)
+        return f"{value},X"
 
 
 class ZpYOperand(OperandBase):
@@ -968,7 +991,7 @@ class ZpYOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"&{self.value:02X},Y"
+        return f"0x{self.value:02X},Y"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -994,9 +1017,12 @@ class ZpYOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"{self._label},Y"
-        return f"&{self._target:02X},Y"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex2(self._target)
+        return f"{value},Y"
 
 
 class AbsOperand(OperandBase):
@@ -1015,7 +1041,7 @@ class AbsOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"&{self.value:04X}"
+        return f"0x{self.value:04X}"
 
     @override
     def target(self, d: DisRefABC) -> int | None:
@@ -1041,9 +1067,12 @@ class AbsOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return self._label
-        return f"&{self._target:04X}"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex4(self._target)
+        return value
 
 
 class AbsXOperand(OperandBase):
@@ -1062,7 +1091,7 @@ class AbsXOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"&{self.value:04X},X"
+        return f"0x{self.value:04X},X"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -1088,9 +1117,12 @@ class AbsXOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"{self._label},X"
-        return f"&{self._target:04X},X"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex4(self._target)
+        return f"{value},X"
 
 
 class AbsYOperand(OperandBase):
@@ -1109,7 +1141,7 @@ class AbsYOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"&{self.value:04X},Y"
+        return f"0x{self.value:04X},Y"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -1135,9 +1167,12 @@ class AbsYOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"{self._label},Y"
-        return f"&{self._target:04X},Y"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex4(self._target)
+        return f"{value},Y"
 
 
 class IndXOperand(OperandBase):
@@ -1156,7 +1191,7 @@ class IndXOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"(&{self.value:02X},X)"
+        return f"(0x{self.value:02X},X)"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -1182,9 +1217,12 @@ class IndXOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"({self._label},X)"
-        return f"(&{self._target:02X},X)"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex2(self._target)
+        return f"({value},X)"
 
 
 class IndYOperand(OperandBase):
@@ -1203,7 +1241,7 @@ class IndYOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"(&{self.value:02X}),Y"
+        return f"(0x{self.value:02X}),Y"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -1229,9 +1267,12 @@ class IndYOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"({self._label}),Y"
-        return f"(&{self._target:02X}),Y"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex2(self._target)
+        return f"({value}),Y"
 
 
 class IndAbsOperand(OperandBase):
@@ -1250,7 +1291,7 @@ class IndAbsOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"&{self.value:04X}"
+        return f"(0x{self.value:04X})"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -1276,9 +1317,12 @@ class IndAbsOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"({self._label})"
-        return f"(&{self._target:04X})"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex4(self._target)
+        return f"({value})"
 
 
 class IndOperand(OperandBase):
@@ -1297,7 +1341,7 @@ class IndOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"(&{self.value:02X})"
+        return f"(0x{self.value:02X})"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -1323,9 +1367,12 @@ class IndOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"({self._label})"
-        return f"(&{self._target:02X})"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex2(self._target)
+        return f"({value})"
 
 
 class IndAbsXOperand(OperandBase):
@@ -1344,7 +1391,7 @@ class IndAbsXOperand(OperandBase):
 
     @override
     def __str__(self) -> str:
-        return f"(&{self.value:04X},X)"
+        return f"(0x{self.value:04X},X)"
 
     @override
     def target_indirect(self, d: DisRefABC) -> int | None:
@@ -1370,6 +1417,9 @@ class IndAbsXOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
-        if self._label:
-            return f"({self._label},X)"
-        return f"(&{self._target:04X},X)"
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = d.hex4(self._target)
+        return f"({value},X)"

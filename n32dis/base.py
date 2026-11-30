@@ -981,6 +981,50 @@ class AsmABC(ABC):
         ...
 
     @abstractmethod
+    def hex2(self, value: int) -> str:
+        """Format two digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def hex4(self, value: int) -> str:
+        """Format four digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def hex8(self, value: int) -> str:
+        """Format eight digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
+    def hex(self, value: int) -> str:
+        """Format hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
     def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
         """Get the assembler directive for given data type and size.
 
@@ -1016,14 +1060,16 @@ class AsmABC(ABC):
         ...
 
     @abstractmethod
-    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
+    def format_string(self, b: bytes, *, is_pstring: bool = False, quote: str = "'") -> str:
         """Format string for assembler.
 
         :param b: string
         :type b: bytes
         :param is_pstring: is this a pstring
         :type is_pstring: bool, optional
-        return: formatted string
+        :param quote: quote character
+        :type quote: str
+        :return: formatted string
         :rtype: str
         """
         ...

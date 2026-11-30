@@ -3,7 +3,7 @@
 from abc import ABC
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import AsmABC
+from n32dis.base import AsmABC, DisError
 from n32dis.util import chunk_bytes, hexdump, is_printable
 
 if TYPE_CHECKING:
@@ -59,6 +59,73 @@ class AsmBase(AsmABC, ABC):
         return self._mem.get_bytes(address, count)
 
     @override
+    def hex2(self, value: int) -> str:
+        """Format two digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        assert 0 <= value <= 0xFF
+        return f"0x{value:02X}"
+
+    @override
+    def hex4(self, value: int) -> str:
+        """Format four digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        assert 0 <= value <= 0xFFFF
+        return f"0x{value:04X}"
+
+    @override
+    def hex8(self, value: int) -> str:
+        """Format eight digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        assert 0 <= value <= 0xFFFF_FFFF
+        return f"0x{value:08X}"
+
+    @override
+    def hex(self, value: int) -> str:
+        """Format hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        assert 0 <= value <= 0xFFFF_FFFF
+        if value < 0x100:
+            return self.hex2(value)
+        if value < 0x1_0000:
+            return self.hex4(value)
+        return self.hex8(value)
+
+    def uint(self, value: int) -> str:
+        """Format unsigned int value.
+
+        0-9 as decimal, others as hex.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        assert 0 <= value <= 0xFFFF_FFFF
+        if value < 10:
+            return str(value)
+        return self.hex(value)
+
+    @override
     def get_align_string(self, width: int) -> str:
         """Convert alignment to string.
 
@@ -70,40 +137,44 @@ class AsmBase(AsmABC, ABC):
         return str(width)
 
     @override
-    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
+    def format_string(self, b: bytes, *, is_pstring: bool = False, quote: str = "'") -> str:
         """Format string for assembler.
 
         :param b: string
         :type b: bytes
         :param is_pstring: is this a pstring
         :type is_pstring: bool, optional
-        return: formatted string
+        :param quote: quote character
+        :type quote: str
+        :return: formatted string
         :rtype: str
         """
-        quote: str = "'"
         out: list[str] = []
-        in_string: bool = False
-        cur_string: str = quote
-        i: int
+        if is_pstring:
+            length: int = b[0]
+            out.append(str(length))
+            b = b[1:]
+            if length != len(b):
+                msg: str = "Invalid pstring length"
+                raise DisError(msg)
+        substring: list[str] = [quote]
         c: int
-        for i, c in enumerate(b):
-            if (is_pstring and i == 0) or not is_printable(c):
-                if in_string:
-                    in_string = False
-                    cur_string += quote
-                    out.append(cur_string)
-                out.append(str(c))
+        for c in b:
+            if not is_printable(c):
+                if len(substring) > 1:
+                    substring.append(quote)
+                    out.append("".join(substring))
+                    substring = [quote]
+                out.append(self.uint(c))
             else:
-                if not in_string:
-                    in_string = True
-                    cur_string = quote
-                if chr(c) == quote:
-                    cur_string += quote + quote
+                cc: str = chr(c)
+                if cc == quote:
+                    substring.append(quote + quote)
                 else:
-                    cur_string += chr(c)
-        if in_string:
-            cur_string += quote
-            out.append(cur_string)
+                    substring.append(cc)
+        if len(substring) > 1:
+            substring.append(quote)
+            out.append("".join(substring))
         return ", ".join(out)
 
     @override

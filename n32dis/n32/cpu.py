@@ -1149,6 +1149,20 @@ class QuickOperand(OperandBase):
     def __str__(self) -> str:
         return f"={self.value}"
 
+    @override
+    def emit(self, d: AsmABC) -> str:
+        """Emit string representation of operand.
+
+        :param d: assembler instance
+        :type d: AsmABC
+        :return: string representation of operand
+        :rtype: str
+        """
+        assert self._address is not None
+        assert self._finalised
+        value: str = str(self.value)
+        return f"={value}"
+
 
 class ExternalOperand(OperandBase):
     """External Operand class."""
@@ -1193,9 +1207,12 @@ class ExternalOperand(OperandBase):
         """
         assert self._address is not None
         assert self._finalised
+        value: str
         if self._label is not None:
-            return self._label
-        return str(self)
+            value = self._label
+        else:
+            value = str(self)
+        return value
 
 
 class PCDispOperand(OperandBase):
@@ -1239,9 +1256,12 @@ class PCDispOperand(OperandBase):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
+        value: str
         if self._label is not None:
-            return self._label
-        return f":{self._target:X}"
+            value = self._label
+        else:
+            value = d.hex(self._target)
+        return value
 
 
 class RegListOperand(OperandBase):
@@ -1641,11 +1661,15 @@ class SBRelGenOperand(MemRelGenOperand):
         """
         assert self._address is not None
         assert self._finalised
+        value: str
         if self._label is not None:
             if self._target is not None:
-                return f"{self.offset2}({self._label})"
-            return f"{self.offset2}({self._label}{offset_sign(self.offset1)})"
-        return str(self)
+                value = f"{self.offset2}({self._label})"
+            else:
+                value = f"{self.offset2}({self._label}{offset_sign(self.offset1)})"
+        else:
+            value = str(self)
+        return value
 
 
 class ImmGenOperand(GenOperandBase):
@@ -1654,14 +1678,6 @@ class ImmGenOperand(GenOperandBase):
     @override
     def __str__(self) -> str:
         return f"={self.value}"
-
-
-class ImmFGenOperand(GenOperandBase):
-    """Immediate Float Gen Operand class."""
-
-    @override
-    def __str__(self) -> str:
-        return f"=:{self.value:X}"
 
     @override
     def emit(self, d: AsmABC) -> str:
@@ -1674,8 +1690,30 @@ class ImmFGenOperand(GenOperandBase):
         """
         assert self._address is not None
         assert self._finalised
-        v: float = float_from_int(self.value, REG_SIZE[self.size])
-        return f"={v}"
+        value: str = str(self.value)
+        return f"={value}"
+
+
+class ImmFGenOperand(GenOperandBase):
+    """Immediate Float Gen Operand class."""
+
+    @override
+    def __str__(self) -> str:
+        return f"=0x{self.value:X}"
+
+    @override
+    def emit(self, d: AsmABC) -> str:
+        """Emit string representation of operand.
+
+        :param d: assembler instance
+        :type d: AsmABC
+        :return: string representation of operand
+        :rtype: str
+        """
+        assert self._address is not None
+        assert self._finalised
+        value: str = str(float_from_int(self.value, REG_SIZE[self.size]))
+        return f"={value}"
 
 
 class AbsGenOperand(GenOperandBase):
@@ -1684,7 +1722,7 @@ class AbsGenOperand(GenOperandBase):
     @override
     def __str__(self) -> str:
         v: int = to_unsigned32(self.value)
-        return f"@:{v:X}"
+        return f"@0x{v:X}"
 
     @override
     def target(self, d: DisRefABC) -> int | None:
@@ -1711,9 +1749,12 @@ class AbsGenOperand(GenOperandBase):
         """
         assert self._address is not None
         assert self._finalised
+        value: str
         if self._label is not None:
-            return f"@{self._label}"
-        return str(self)
+            value = self._label
+        else:
+            value = d.hex(to_unsigned32(self.value))
+        return f"@{value}"
 
 
 class ExtGenOperand(GenOperandBase):
@@ -1792,11 +1833,15 @@ class ExtGenOperand(GenOperandBase):
         """
         assert self._address is not None
         assert self._finalised
+        value: str
         if self._label is not None:
             if self._target is not None:
-                return self._label
-            return f"{self._label}{offset_sign(self.offset)}"
-        return str(self)
+                value = self._label
+            else:
+                value = f"{self._label}{offset_sign(self.offset)}"
+        else:
+            value = str(self)
+        return value
 
 
 class TOSGenOperand(GenOperandBase):
@@ -1922,11 +1967,15 @@ class SBGenOperand(MemGenOperand):
         """
         assert self._address is not None
         assert self._finalised
+        value: str
         if self._label is not None:
             if self._target is not None:
-                return self._label
-            return f"{self._label}{offset_sign(self.offset)}"
-        return str(self)
+                value = self._label
+            else:
+                value = f"{self._label}{offset_sign(self.offset)}"
+        else:
+            value = str(self)
+        return value
 
 
 class PCGenOperand(MemGenOperand):
@@ -1976,9 +2025,12 @@ class PCGenOperand(MemGenOperand):
         assert self._address is not None
         assert self._finalised
         assert self._target is not None
+        value: str
         if self._label is not None:
-            return self._label
-        return f":{self._target:X}"
+            value = self._label
+        else:
+            value = d.hex(self._target)
+        return value
 
 
 class IndexGenOperand(GenOperandBase):
@@ -2135,10 +2187,12 @@ class IndexGenOperand(GenOperandBase):
         """
         assert self._address is not None
         assert self._finalised
-        base_operand: str = self.operand.emit(d)
+        base_operand: str
         if self._label is not None:
             assert self._index_data is not None
             base_operand = f"{self._label}{offset_sign(-self._index_data.offset)}"
+        else:
+            base_operand = self.operand.emit(d)
         return f"{base_operand}[R{self.value}:{self.scale}]"
 
 

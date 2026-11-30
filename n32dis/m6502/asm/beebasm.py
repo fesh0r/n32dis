@@ -3,8 +3,8 @@
 from typing import override
 
 from n32dis.asm import AsmBase
-from n32dis.base import DataDir, DisError, ProcessorType
-from n32dis.util import emit, is_printable
+from n32dis.base import DataDir, ProcessorType
+from n32dis.util import emit
 
 _ASM_DATA: dict[DataDir, dict[int, str]] = {
     DataDir.DATA: {
@@ -38,6 +38,42 @@ class BeebAsm(AsmBase):
         return [ProcessorType.M6502]
 
     @override
+    def hex2(self, value: int) -> str:
+        """Format two digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        assert 0 <= value <= 0xFF
+        return f"&{value:02X}"
+
+    @override
+    def hex4(self, value: int) -> str:
+        """Format four digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        assert 0 <= value <= 0xFFFF
+        return f"&{value:04X}"
+
+    @override
+    def hex8(self, value: int) -> str:
+        """Format eight digit hex value.
+
+        :param value: value
+        :type: value: int
+        :return: formatted value
+        :rtype: str
+        """
+        assert 0 <= value <= 0xFFFF_FFFF
+        return f"&{value:08X}"
+
+    @override
     def get_data_directive(self, data_type: DataDir, width: int = 1) -> str | None:
         """Get the assembler directive for given data type and size.
 
@@ -64,40 +100,19 @@ class BeebAsm(AsmBase):
         return f".{name}"
 
     @override
-    def format_string(self, b: bytes, *, is_pstring: bool = False) -> str:
+    def format_string(self, b: bytes, *, is_pstring: bool = False, quote: str = '"') -> str:
         """Format string for assembler.
 
         :param b: string
         :type b: bytes
         :param is_pstring: is this a pstring
         :type is_pstring: bool, optional
-        return: formatted string
+        :param quote: quote character
+        :type quote: str
+        :return: formatted string
         :rtype: str
         """
-        if is_pstring:
-            msg: str = "pstring not supported"
-            raise DisError(msg)
-        quote: str = '"'
-        out: list[str] = []
-        substring: list[str] = [quote]
-        c: int
-        for c in b:
-            if is_printable(c):
-                cc: str = chr(c)
-                if cc == quote:
-                    substring.append(quote + quote)
-                else:
-                    substring.append(cc)
-            else:
-                if len(substring) > 1:
-                    substring.append(quote)
-                    out.append("".join(substring))
-                    substring = [quote]
-                out.append(str(c))
-        if len(substring) > 1:
-            substring.append(quote)
-            out.append("".join(substring))
-        return ", ".join(out)
+        return super().format_string(b, is_pstring=is_pstring, quote=quote)
 
     @override
     def emit_constant(self, name: str, value: str, *, directive: str | None = None) -> str:
@@ -129,8 +144,6 @@ class BeebAsm(AsmBase):
         :rtype: str
         """
         if isinstance(value, int):
-            if value < 0x100:
-                value = f"&{value:02X}"
-            else:
-                value = f"&{value:04X}"
+            assert 0 <= value <= 0xFFFF
+            value = self.hex(value)
         return self.emit_constant(name, value)
