@@ -4,10 +4,11 @@ from abc import ABC
 from typing import TYPE_CHECKING, override
 
 from n32dis.base import AsmABC, DisError
+from n32dis.formatter import udec_fmt
 from n32dis.util import chunk_bytes, hexdump, is_printable
 
 if TYPE_CHECKING:
-    from n32dis.base import CfABC, MemorySpaceABC
+    from n32dis.base import CfABC, Fmt, FmtStoreABC, MemorySpaceABC
     from n32dis.config import Config
 
 
@@ -20,18 +21,23 @@ class AsmBase(AsmABC, ABC):
         """Memory space instance."""
         self._config: Config | None = None
         """Disassembler config instance."""
+        self._fmt: FmtStoreABC | None = None
+        """Format store instance."""
 
     @override
-    def set(self, *, mem: MemorySpaceABC, config: Config) -> None:
+    def set(self, *, mem: MemorySpaceABC, config: Config, fmt: FmtStoreABC) -> None:
         """Set class instances.
 
         :param mem: Memory space instance
         :type mem: MemorySpaceABC
         :param config: Disassembler config instance
         :type config: Config
+        :param fmt: Format store instance
+        :type fmt: FmtStoreABC
         """
         self._mem = mem
         self._config = config
+        self._fmt = fmt
 
     @property
     @override
@@ -57,6 +63,36 @@ class AsmBase(AsmABC, ABC):
         """
         assert self._mem is not None
         return self._mem.get_bytes(address, count)
+
+    @property
+    @override
+    def default_fmt(self) -> Fmt:
+        """Get default data formatter.
+
+        :return: formatter
+        :rtype: Fmt
+        """
+        return udec_fmt
+
+    @override
+    def get_fmt(self, a: int, o: int | None = None, *, default: Fmt | None = None) -> Fmt:
+        """Get formatter for address and operand.
+
+        Falls back to address without operand.
+
+        :param a:address
+        :type a: int
+        :param o: operand index
+        :type o: int, optional
+        :param default: default formatter
+        :type default: Fmt, optional
+        :return: formatter
+        :rtype: Fmt
+        """
+        assert self._fmt is not None
+        if default is None:
+            default = self.default_fmt
+        return self._fmt.get_fmt(a, o, default=default)
 
     @override
     def hex2(self, value: int) -> str:

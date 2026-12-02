@@ -4,7 +4,7 @@ import enum
 from abc import ABC
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import CpuABC, DisError, OpcodeABC, RefType
+from n32dis.base import CpuABC, DisError, Fmt, OpcodeABC, RefType
 from n32dis.classification import CfError
 from n32dis.classifications import CfBase
 from n32dis.util import cn, emit
@@ -107,6 +107,8 @@ class OperandBase:
         """Operand value."""
         self._address: int | None = None
         """Address of parent opcode."""
+        self._index: int | None = None
+        """Index of operand."""
         self.type: OperandType = t
         """Operand data type."""
         self.is_jump_target: bool = False
@@ -138,14 +140,18 @@ class OperandBase:
     def __hash__(self) -> int:
         return hash((type(self), self.value))
 
-    def set_address(self, address: int) -> None:
-        """Set base address of operand.
+    def set_address(self, address: int, index: int) -> None:
+        """Set base address and index of operand.
 
         :param address: address of classification
         :type address: int
+        :param index: operand index
+        :type index: int
         """
         assert self._address is None
+        assert self._index is None
         self._address = address
+        self._index = index
 
     def set_jump_target(self, *, is_jump_target: bool = True) -> None:
         """Set if this operand is a jump target.
@@ -225,6 +231,32 @@ class OperandBase:
             self._label = d.get_label(self._target)
         self._finalised = True
 
+    @property
+    def default_fmt(self) -> Fmt | None:
+        """Get default data formatter for Cf.
+
+        :return: formatter
+        :rtype: Fmt|None
+        """
+        return None
+
+    def fmt(self, b: bytes, d: AsmABC, *, padded: bool = False) -> str:
+        """Call formatter for data.
+
+        :param b: value bytes
+        :type b: bytes
+        :param d: assembler instance
+        :type d: AsmABC
+        :param padded: pad output
+        :type padded: bool, optional
+        :return: formatted data
+        :rtype: str
+        """
+        assert self._address is not None
+        assert self._index is not None
+        fmt: Fmt = d.get_fmt(self._address, self._index, default=self.default_fmt)
+        return fmt(b, d, padded=padded)
+
     def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
 
@@ -234,6 +266,7 @@ class OperandBase:
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         _ = d
         return str(self)
@@ -306,9 +339,10 @@ class Opcode(CfBase, OpcodeABC):
         :type address: int
         """
         super().set_address(address)
+        i: int
         o: OperandBase
-        for o in self.operands:
-            o.set_address(address)
+        for i, o in enumerate(self.operands):
+            o.set_address(address, i)
 
     @override
     def update_references(self, d: DisRefABC) -> None:

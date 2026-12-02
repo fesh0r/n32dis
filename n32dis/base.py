@@ -381,6 +381,19 @@ class DisRefABC(ABC):
         ...
 
     @abstractmethod
+    def add_fmt(self, a: int, f: Fmt, o: int | None = None) -> None:
+        """Add data format hint.
+
+        :param a: address
+        :type a: int
+        :param f: formatter
+        :type f: Fmt
+        :param o: operand index
+        :type o: int, optional
+        """
+        ...
+
+    @abstractmethod
     def sub_callback(self, sub: str | int | None, address: int) -> int | None:
         """Call callback for given subroutine name if present.
 
@@ -947,13 +960,15 @@ class AsmABC(ABC):
         ...
 
     @abstractmethod
-    def set(self, *, mem: MemorySpaceABC, config: Config) -> None:
+    def set(self, *, mem: MemorySpaceABC, config: Config, fmt: FmtStoreABC) -> None:
         """Set class instances.
 
         :param mem: Memory space instance
         :type mem: MemorySpaceABC
         :param config: Disassembler config instance
         :type config: Config
+        :param fmt: Format store instance
+        :type fmt: FmtStoreABC
         """
         ...
 
@@ -977,6 +992,33 @@ class AsmABC(ABC):
         :type count: int
         :return: data at address
         :rtype: bytes
+        """
+        ...
+
+    @property
+    @abstractmethod
+    def default_fmt(self) -> Fmt:
+        """Get default data formatter.
+
+        :return: formatter
+        :rtype: Fmt
+        """
+        ...
+
+    @abstractmethod
+    def get_fmt(self, a: int, o: int | None = None, *, default: Fmt | None = None) -> Fmt:
+        """Get formatter for address and operand.
+
+        Falls back to address without operand.
+
+        :param a:address
+        :type a: int
+        :param o: operand index
+        :type o: int, optional
+        :param default: default formatter
+        :type default: Fmt, optional
+        :return: formatter
+        :rtype: Fmt
         """
         ...
 
@@ -1128,6 +1170,58 @@ class AsmABC(ABC):
         :param value: label constant value
         :type value: int|str
         :return: label constant string
+        :rtype: str
+        """
+        ...
+
+
+class FmtStoreABC(ABC):
+    """Formatter store abstract base class."""
+
+    @abstractmethod
+    def add_fmt(self, a: int, f: Fmt, o: int | None = None) -> None:
+        """Add data format hint.
+
+        :param a: address
+        :type a: int
+        :param f: formatter
+        :type f: Fmt
+        :param o: operand index
+        :type o: int, optional
+        """
+        ...
+
+    @abstractmethod
+    def get_fmt(self, a: int, o: int | None = None, *, default: Fmt) -> Fmt:
+        """Get formatter for address and operand.
+
+        Falls back to address without operand.
+
+        :param a:address
+        :type a: int
+        :param o: operand index
+        :type o: int, optional
+        :param default: default formatter
+        :type default: Fmt
+        :return: formatter
+        :rtype: Fmt
+        """
+        ...
+
+
+class Fmt(Protocol):
+    """Data formatter protocol."""
+
+    def __call__(self, b: bytes, d: AsmABC, *, padded: bool = False) -> str:
+        """Format data.
+
+        :param b: value bytes
+        :type b: bytes
+        :param d: assembler instance
+        :type d: AsmABC
+        :param padded: pad output
+        :type padded: bool, optional
+        :return: formatted data
         :rtype: str
         """
         ...

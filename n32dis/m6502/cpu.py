@@ -14,10 +14,11 @@ from n32dis.cpu import (
     StopOpcode,
     UndError,
 )
-from n32dis.util import cn, int_from_bytes, offset_sign_pc, sign_extend8
+from n32dis.formatter import uhex_fmt
+from n32dis.util import cn, int_from_bytes, int_to_bytes, offset_sign_pc, sign_extend8
 
 if TYPE_CHECKING:
-    from n32dis.base import AsmABC, DisRefABC, MemorySpaceABC, OpcodeABC
+    from n32dis.base import AsmABC, DisRefABC, Fmt, MemorySpaceABC, OpcodeABC
 
 ADDRESS_BITS: int = 16
 """Size of address space in bits."""
@@ -808,6 +809,16 @@ class ImmOperand(OperandBase):
     def __str__(self) -> str:
         return f"#0x{self.value:02X}"
 
+    @property
+    @override
+    def default_fmt(self) -> Fmt | None:
+        """Get default data formatter for Cf.
+
+        :return: formatter
+        :rtype: Fmt|None
+        """
+        return uhex_fmt
+
     @override
     def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
@@ -818,8 +829,9 @@ class ImmOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
-        value: str = d.hex2(self.value)
+        value: str = self.fmt(int_to_bytes(self.value), d)
         return f"#{value}"
 
 
@@ -865,6 +877,7 @@ class RelOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -915,6 +928,7 @@ class ZpOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -965,6 +979,7 @@ class ZpXOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1015,6 +1030,7 @@ class ZpYOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1065,6 +1081,7 @@ class AbsOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1115,6 +1132,7 @@ class AbsXOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1165,6 +1183,7 @@ class AbsYOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1215,6 +1234,7 @@ class IndXOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1265,6 +1285,7 @@ class IndYOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1315,6 +1336,7 @@ class IndAbsOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1365,6 +1387,7 @@ class IndOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1415,6 +1438,7 @@ class IndAbsXOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str

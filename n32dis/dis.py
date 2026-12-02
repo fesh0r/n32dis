@@ -4,13 +4,14 @@ from abc import ABC
 from collections import defaultdict
 from typing import TYPE_CHECKING, override
 
-from n32dis.base import CfABC, DisError, DisRefABC, MemTypeFlag, RefType
+from n32dis.base import CfABC, DisError, DisRefABC, Fmt, MemTypeFlag, RefType
 from n32dis.classification import CfError, CfStore
 from n32dis.classifications import SkipCf
 from n32dis.commands import make_byte, make_cstring, make_dword, make_pstring, make_skip, make_string, make_word
 from n32dis.config import Config
 from n32dis.constant import Constant
 from n32dis.cpu import UndError
+from n32dis.formatter import FmtStore
 from n32dis.label import Label, LabelStore
 from n32dis.memory import MemError
 from n32dis.util import cn, is_printable
@@ -50,6 +51,8 @@ class DisBase(DisRefABC, ABC):
         """Classification store instance."""
         self._label: LabelStore = LabelStore(mem=mem)
         """Label store instance."""
+        self._fmt: FmtStore = FmtStore(mem=mem)
+        """Data formatter store instance."""
         self._traced: bool = False
         """If tracing been done yet."""
         self._finalised: bool = False
@@ -64,7 +67,7 @@ class DisBase(DisRefABC, ABC):
         """Dict of callbacks for subroutines."""
         self.notes: dict[int, list[str]] = defaultdict(list)
         """Dict of notes per address."""
-        self._asm.set(mem=self._mem, config=self._config)
+        self._asm.set(mem=self._mem, config=self._config, fmt=self._fmt)
         if self._loader:
             self._loader.update_references(d=self)
 
@@ -612,6 +615,19 @@ class DisBase(DisRefABC, ABC):
             msg = f"Mixed INIT: 0x{address:04X}:0x{address + count:04X}"
             raise CfError(msg)
         return False
+
+    @override
+    def add_fmt(self, a: int, f: Fmt, o: int | None = None) -> None:
+        """Add data format hint.
+
+        :param a: address
+        :type a: int
+        :param f: formatter
+        :type f: Fmt
+        :param o: operand index
+        :type o: int, optional
+        """
+        self._fmt.add_fmt(a, f, o)
 
     @override
     def sub_callback(self, sub: str | int | None, address: int) -> int | None:

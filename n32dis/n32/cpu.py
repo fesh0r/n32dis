@@ -2,7 +2,7 @@
 
 from typing import TYPE_CHECKING, NamedTuple, override
 
-from n32dis.base import RefType
+from n32dis.base import Fmt, RefType
 from n32dis.classification import CfError
 from n32dis.commands import make_byte, make_double, make_dword, make_float, make_word
 from n32dis.cpu import (
@@ -16,12 +16,13 @@ from n32dis.cpu import (
     StopOpcode,
     UndError,
 )
+from n32dis.formatter import flt_fmt, sdec_fmt, uhex_fmt
 from n32dis.n32.base import IndexData, N32DisRefABC
 from n32dis.n32.classifications import CaseDataCf, SvcNumCf
 from n32dis.util import (
     cn,
-    float_from_int,
     int_from_bytes_be,
+    int_to_bytes,
     offset_sign,
     offset_sign_pc,
     sign_extend4,
@@ -1149,6 +1150,16 @@ class QuickOperand(OperandBase):
     def __str__(self) -> str:
         return f"={self.value}"
 
+    @property
+    @override
+    def default_fmt(self) -> Fmt | None:
+        """Get default data formatter for Cf.
+
+        :return: formatter
+        :rtype: Fmt|None
+        """
+        return sdec_fmt
+
     @override
     def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
@@ -1159,8 +1170,9 @@ class QuickOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
-        value: str = str(self.value)
+        value: str = self.fmt(int_to_bytes(self.value, signed=True), d)
         return f"={value}"
 
 
@@ -1206,6 +1218,7 @@ class ExternalOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -1254,6 +1267,7 @@ class PCDispOperand(OperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -1660,6 +1674,7 @@ class SBRelGenOperand(MemRelGenOperand):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -1679,6 +1694,16 @@ class ImmGenOperand(GenOperandBase):
     def __str__(self) -> str:
         return f"={self.value}"
 
+    @property
+    @override
+    def default_fmt(self) -> Fmt | None:
+        """Get default data formatter for Cf.
+
+        :return: formatter
+        :rtype: Fmt|None
+        """
+        return sdec_fmt
+
     @override
     def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
@@ -1689,8 +1714,9 @@ class ImmGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
-        value: str = str(self.value)
+        value: str = self.fmt(int_to_bytes(self.value, width=REG_SIZE[self.size], signed=True), d)
         return f"={value}"
 
 
@@ -1701,6 +1727,16 @@ class ImmFGenOperand(GenOperandBase):
     def __str__(self) -> str:
         return f"=0x{self.value:X}"
 
+    @property
+    @override
+    def default_fmt(self) -> Fmt | None:
+        """Get default data formatter for Cf.
+
+        :return: formatter
+        :rtype: Fmt|None
+        """
+        return flt_fmt
+
     @override
     def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
@@ -1712,7 +1748,7 @@ class ImmFGenOperand(GenOperandBase):
         """
         assert self._address is not None
         assert self._finalised
-        value: str = str(float_from_int(self.value, REG_SIZE[self.size]))
+        value: str = self.fmt(int_to_bytes(self.value, width=REG_SIZE[self.size]), d)
         return f"={value}"
 
 
@@ -1738,6 +1774,16 @@ class AbsGenOperand(GenOperandBase):
         v: int = to_unsigned32(self.value)
         return v
 
+    @property
+    @override
+    def default_fmt(self) -> Fmt | None:
+        """Get default data formatter for Cf.
+
+        :return: formatter
+        :rtype: Fmt|None
+        """
+        return uhex_fmt
+
     @override
     def emit(self, d: AsmABC) -> str:
         """Emit string representation of operand.
@@ -1748,12 +1794,13 @@ class AbsGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
             value = self._label
         else:
-            value = d.hex(to_unsigned32(self.value))
+            value = self.fmt(int_to_bytes(self.value, width=4, signed=True), d)
         return f"@{value}"
 
 
@@ -1832,6 +1879,7 @@ class ExtGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -1966,6 +2014,7 @@ class SBGenOperand(MemGenOperand):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -2023,6 +2072,7 @@ class PCGenOperand(MemGenOperand):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         assert self._target is not None
         value: str
@@ -2091,15 +2141,17 @@ class IndexGenOperand(GenOperandBase):
         return hash((type(self), self.size, self.value, self.scale, self.operand))
 
     @override
-    def set_address(self, address: int) -> None:
-        """Set base address of operand.
+    def set_address(self, address: int, index: int) -> None:
+        """Set base address and index of operand.
 
         :param address: address of classification
         :type address: int
+        :param index: operand index
+        :type index: int
         """
         assert self._address is None
-        super().set_address(address)
-        self.operand.set_address(address)
+        super().set_address(address, index)
+        self.operand.set_address(address, index)
 
     @override
     def set_jump_target(self, *, is_jump_target: bool = True) -> None:
@@ -2186,6 +2238,7 @@ class IndexGenOperand(GenOperandBase):
         :rtype: str
         """
         assert self._address is not None
+        assert self._index is not None
         assert self._finalised
         base_operand: str
         if self._label is not None:

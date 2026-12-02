@@ -5,10 +5,11 @@ from typing import TYPE_CHECKING, override
 
 from n32dis.base import CfABC, DataDir, DisError, RefType
 from n32dis.classification import CfError
-from n32dis.util import chunk_bytes, cn, emit, float_from_bytes, int_from_bytes, round_down
+from n32dis.formatter import flt_fmt
+from n32dis.util import chunk_bytes, cn, emit, int_from_bytes, round_down
 
 if TYPE_CHECKING:
-    from n32dis.base import AsmABC, DisRefABC, RelocABC
+    from n32dis.base import AsmABC, DisRefABC, Fmt, RelocABC
 
 
 class CfBase(CfABC, ABC):
@@ -68,6 +69,31 @@ class CfBase(CfABC, ABC):
         """
         assert self._address is not None
         self._finalised = True
+
+    @property
+    def default_fmt(self) -> Fmt | None:
+        """Get default data formatter for Cf.
+
+        :return: formatter
+        :rtype: Fmt|None
+        """
+        return None
+
+    def fmt(self, b: bytes, d: AsmABC, *, padded: bool = False) -> str:
+        """Call formatter for data.
+
+        :param b: value bytes
+        :type b: bytes
+        :param d: assembler instance
+        :type d: AsmABC
+        :param padded: pad output
+        :type padded: bool, optional
+        :return: formatted data
+        :rtype: str
+        """
+        assert self._address is not None
+        fmt: Fmt = d.get_fmt(self._address, default=self.default_fmt)
+        return fmt(b, d, padded=padded)
 
 
 class DataCfBase(CfBase):
@@ -133,8 +159,8 @@ class DataCfBase(CfBase):
             b = d.get_bytes(self._address, self.length)
             if directive := d.get_data_directive(DataDir.REPEATD, self.width):
                 v: bytes = b[: self.width]
-                val: int = int_from_bytes(v)
                 if b.count(v) == cnt:
+                    val: str = self.fmt(v, d)
                     line = emit(directive, f"{cnt}, {val}")
                     out.extend(d.format_line(self._address, line, b, cf=self))
                     return out
@@ -151,8 +177,8 @@ class DataCfBase(CfBase):
         i: int
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), bytes_per_line)):
             address: int = self._address + i * bytes_per_line
-            vals: list[int] = [int_from_bytes(v) for v in chunk_bytes(b, self.width)]
-            line = emit(directive, ", ".join(f"{v:3}" for v in vals))
+            vals: list[str] = [self.fmt(v, d, padded=True) for v in chunk_bytes(b, self.width)]
+            line = emit(directive, ", ".join(vals))
             if i == 0:
                 out.extend(d.format_line(address, line, b, cf=self))
             else:
@@ -211,6 +237,16 @@ class DWordCf(DataCfBase):
 class FloatCfBase(DataCfBase):
     """Base of Float Cf classes."""
 
+    @property
+    @override
+    def default_fmt(self) -> Fmt | None:
+        """Get default data formatter for Cf.
+
+        :return: formatter
+        :rtype: Fmt|None
+        """
+        return flt_fmt
+
     @override
     def emit(self, d: AsmABC) -> list[str]:
         """Get string lines for classification.
@@ -233,8 +269,8 @@ class FloatCfBase(DataCfBase):
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), bytes_per_line)):
             address: int = self._address + i * bytes_per_line
-            vals: list[float] = [float_from_bytes(v) for v in chunk_bytes(b, self.width)]
-            line: str = emit(directive, ", ".join(f"{v:3}" for v in vals))
+            vals: list[str] = [self.fmt(v, d) for v in chunk_bytes(b, self.width)]
+            line: str = emit(directive, ", ".join(vals))
             if i == 0:
                 out.extend(d.format_line(address, line, b, cf=self))
             else:
