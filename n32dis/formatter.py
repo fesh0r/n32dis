@@ -69,7 +69,11 @@ def uhex_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
     _ = padded
     assert len(b) in (1, 2, 4)
     v: int = int_from_bytes(b)
-    return d.hex(v)
+    value: str = d.hex(v)
+    if padded:
+        padding: int = len(b) * 2 + 1
+        return value.rjust(padding)
+    return value
 
 
 def uhexf_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
@@ -111,8 +115,7 @@ def uint_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
     if v >= 10:
         return uhex_fmt(b, d, padded=padded)
     if padded:
-        padding: int = 3
-        # padding: int = len(b) * 2 + 1
+        padding: int = len(b) * 2 + 1
         return f"{v:{padding}}"
     return f"{v}"
 
@@ -134,8 +137,7 @@ def uintf_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
     if v >= 10:
         return uhexf_fmt(b, d, padded=padded)
     if padded:
-        padding: int = 3
-        # padding: int = len(b) * 2 + 1
+        padding: int = len(b) * 2 + 1
         return f"{v:{padding}}"
     return f"{v}"
 
@@ -156,13 +158,13 @@ def udec_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
     assert len(b) in (1, 2, 4)
     v: int = int_from_bytes(b)
     if padded:
-        padding: int = 3
-        # if len(b) == 4:
-        #     padding = 10
-        # elif len(b) == 2:
-        #     padding = 5
-        # else:
-        #     padding = 3
+        padding: int
+        if len(b) == 4:
+            padding = 10
+        elif len(b) == 2:
+            padding = 5
+        else:
+            padding = 3
         return f"{v:{padding}}"
     return f"{v}"
 
@@ -183,13 +185,13 @@ def sdec_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
     assert len(b) in (1, 2, 4)
     v: int = int_from_bytes(b, signed=True)
     if padded:
-        padding: int = 3
-        # if len(b) == 4:
-        #     padding = 10
-        # elif len(b) == 2:
-        #     padding = 5
-        # else:
-        #     padding = 3
+        padding: int
+        if len(b) == 4:
+            padding = 10
+        elif len(b) == 2:
+            padding = 5
+        else:
+            padding = 3
         return f"{v: {padding}}"
     return f"{v}"
 
@@ -228,11 +230,11 @@ def flt_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
     v: float = float_from_bytes(b)
     # precision: int = len(b) * 2
     if padded:
-        padding: int = 3
-        # if len(b) == 8:
-        #     padding = 20
-        # else:
-        #     padding = 12
+        padding: int
+        if len(b) == 8:
+            padding = 20
+        else:
+            padding = 12
         return f"{v: {padding}}"
         # return f"{v: {padding}.{precision}g}"
     return f"{v}"
