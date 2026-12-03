@@ -28,8 +28,13 @@ if TYPE_CHECKING:
 o_entries: dict[str, list[Cmd2Args]] = {
     "C_ALLOC": [0x1091],
     "C_DOPRNT": [0x14D1],
-    "C_DOSCAN": [0x1639, 0x123F],
+    "C_DOSCAN": [0x114E, 0x11FF, 0x1639, 0x123F],
+    "C_ENDOPEN": [0x10CD],
     "C_EXIT": [0x1027],
+    "C_FLTPR": [0x1289],
+    "C_HANDLER": [0x103F],
+    "C_INVTRIG": [0x1182],
+    "C_SETJMP": [0x1030],
 }
 o_nonentries: dict[str, list[int]] = {}
 o_label: dict[str, list[Cmd2Args]] = {}
@@ -41,7 +46,12 @@ o_dword: dict[str, list[Cmd3Args]] = {
     "C_DOSCAN": [(0x18AC, 2)],
 }
 o_float: dict[str, list[Cmd3Args]] = {}
-o_double: dict[str, list[Cmd3Args]] = {}
+o_double: dict[str, list[Cmd3Args]] = {
+    "C_HYPER": [0x12BC, 0x130C, 0x134C],
+    "C_INVTRIG": [0x1423, (0x1483, 4), 0x14F3, (0x14FB, 2), (0x150B, 2), (0x151B, 2)],
+    "C_POWER": [(0x1396, 18)],
+    "C_TRIG": [0x1363, 0x1383],
+}
 o_string: dict[str, list[Cmd3Args]] = {
     "C_DOPRNT": [(0x1800, 16)],
 }
@@ -59,6 +69,8 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
     "C_DOSCAN": [(0x18B4, 19), (0x1B00, 128)],
     "C_INIT": [(0x1304, 32)],
     "C_IO": [(0x1600, 20)],
+    "C_INVTRIG": [(0x1483, 4), (0x14FB, 2), (0x150B, 2), (0x151B, 2)],
+    "C_POWER": [(0x1396, 18)],
 }
 o_indextarget: dict[str, list[Cmd3Args]] = {
     "C_DOPRNT": [(0x14CC, 0x1644)],

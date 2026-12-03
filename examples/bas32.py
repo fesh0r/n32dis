@@ -19,6 +19,7 @@ from n32dis.commands import (
     make_string,
     make_word,
 )
+from n32dis.formatter import char_fmt, uhex_fmt
 from n32dis.n32.commands import make_indexdata, make_indextarget
 from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
@@ -360,14 +361,12 @@ def main() -> None:
     for i in o_dword:
         _ = make_dword(d, i)
     for i in o_afloat:
-        _ = make_byte(d, i)
-        _ = make_dword(d, i + 1)
+        _ = make_byte(d, i, 5)
     for i in o_afloat_array:
         _ = make_byte(d, i)
         c = d.get_byte(i)
         for j in range(c + 1):
-            _ = make_byte(d, i + 1 + j * 5)
-            _ = make_dword(d, i + 2 + j * 5)
+            _ = make_byte(d, i + 1 + j * 5, 5)
     for i in o_string:
         _ = make_string(d, i)
     for i in o_pstring:
@@ -380,6 +379,23 @@ def main() -> None:
         make_indexdata(d, i)
     for i in o_indextarget:
         make_indextarget(d, i)
+
+    d.add_fmt(0x2240, char_fmt, 0)
+    d.add_fmt(0x2931, char_fmt, 0)
+    d.add_fmt(0x293A, char_fmt, 0)
+    d.add_fmt(0x55C8, uhex_fmt, 0)
+    d.add_fmt(0x55D1, uhex_fmt, 0)
+    d.add_fmt(0x55DA, uhex_fmt, 0)
+    d.add_fmt(0x55E3, uhex_fmt, 0)
+    d.add_fmt(0x55EC, uhex_fmt, 0)
+    d.add_fmt(0x55F5, uhex_fmt, 0)
+    d.add_fmt(0x55FE, uhex_fmt, 0)
+    d.add_fmt(0x5607, uhex_fmt, 0)
+    d.add_fmt(0x5610, uhex_fmt, 0)
+    d.add_fmt(0x5619, uhex_fmt, 0)
+    d.add_fmt(0x5622, uhex_fmt, 0)
+    d.add_fmt(0x562B, uhex_fmt, 0)
+    d.add_fmt(0x5634, uhex_fmt, 0)
 
     out: str = d.dis()
     print(d.get_notes())

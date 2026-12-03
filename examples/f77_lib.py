@@ -62,14 +62,24 @@ o_dword: dict[str, list[Cmd3Args]] = {
     ],
     "F77_IOSYS": [0x180C],
     "F_FINN": [0x1210, 0x136C],
+    "F_FOUN": [0x1750],
+    "F_I081": [0x1054, 0x1058],
+    "F_I089": [0x1054, 0x1058],
     "F_T001": [0x17D0, 0x1818, 0x1828, 0x19C8, 0x1A14, 0x1A4C],
 }
 o_float: dict[str, list[Cmd3Args]] = {
-    "F_DLOG": [0x1114],
+    "F_ACOS": [0x1084],
+    "F_ATAN": [0x1028],
     "F_CLOG": [0x111C],
+    "F_DLOG": [0x1114],
+    "F_IMJR": [0x10A4, 0x10A8],
+    "F_IMSR": [(0x120C, 3), (0x1218, 3)],
     "F_ZCPI": [(0x1084, 2)],
 }
 o_double: dict[str, list[Cmd3Args]] = {
+    "F_DATA": [0x1028],
+    "F_IMJD": [0x10A8],
+    "F_IMSD": [0x1208, (0x1210, 5), (0x1238, 5)],
     "F77_MATH-SUP": [0x10A2],
 }
 o_string: dict[str, list[Cmd3Args]] = {
@@ -202,6 +212,17 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
         (0x1714, 20),
         (0x1764, 21),
     ],
+    "F_FOUN": [(0x106A, 5), (0x18D0, 6), (0x18EB, 8, 0x18EC), (0x1A28, 20, 0x1A2C), (0x1A2C, 20)],
+    "F_I066": [(0x1023, 2)],
+    "F_I067": [(0x1023, 2)],
+    "F_I068": [(0x1023, 2)],
+    "F_I069": [(0x1023, 2)],
+    "F_I070": [(0x1023, 4)],
+    "F_I071": [(0x1023, 6)],
+    "F_IBRL": [(0x1042, 6)],
+    "F_IBRN": [(0x1060, 18)],
+    "F_IMSD": [(0x1208, 5, 0x1210), (0x120C, 5, 0x1210), (0x1230, 5, 0x1238), (0x1234, 5, 0x1238), (0x125C, 5, 0x1260)],
+    "F_IMSR": [(0x1208, 3, 0x120C), (0x1214, 3, 0x1218), (0x1220, 3, 0x1224)],
 }
 o_indextarget: dict[str, list[Cmd3Args]] = {}
 

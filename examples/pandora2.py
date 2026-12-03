@@ -15,6 +15,7 @@ from n32dis.commands import (
     make_string,
     make_word,
 )
+from n32dis.formatter import char_fmt, uhex_fmt
 from n32dis.n32.classifications import CaseDataCf
 from n32dis.n32.commands import make_indexdata, make_indextarget
 from n32dis.n32.cpu import make_case_data
@@ -211,6 +212,13 @@ def main() -> None:
     for i in cf.next_pc(d):
         if i is not None:
             make_entry(d, i)
+
+    d.add_fmt(0xF002AF, uhex_fmt, 0)
+    d.add_fmt(0xF002BC, uhex_fmt, 0)
+    d.add_fmt(0xF00309, char_fmt, 0)
+    d.add_fmt(0xF0034E, char_fmt, 0)
+    d.add_fmt(0xF003B8, uhex_fmt, 0)
+    d.add_fmt(0xF00457, char_fmt, 0)
 
     out: str = d.dis()
     print(d.get_notes())

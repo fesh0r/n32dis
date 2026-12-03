@@ -25,20 +25,32 @@ from n32dis.n32.loader.aoffile import AOFFile
 if TYPE_CHECKING:
     from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
 
-o_entries: dict[str, list[Cmd2Args]] = {}
+o_entries: dict[str, list[Cmd2Args]] = {
+    "LL_IOLIB": [0x1116, 0x1122, 0x112A, 0x11A9, 0x11BE, 0x11DA, 0x11FF, 0x12DC, 0x1D39, 0x1DB9],
+    "LL_MATHS": [0x15D9],
+    "LL_MDIAG": [0x137A, 0x1874],
+    "LL_OSIGNAL": [0x100A],
+    "LL_PARAMS": [0x1042, 0x11B3],
+    "LL_PASCALIO": [0x13BA, 0x1427, 0x1523, 0x15CD, 0x2008],
+}
 o_nonentries: dict[str, list[int]] = {}
 o_label: dict[str, list[Cmd2Args]] = {}
 o_byte: dict[str, list[Cmd3Args]] = {}
 o_word: dict[str, list[Cmd3Args]] = {}
-o_dword: dict[str, list[Cmd3Args]] = {}
+o_dword: dict[str, list[Cmd3Args]] = {
+    "LL_MDIAG": [(0x1EA7, 2), (0x1F77, 2)],
+    "LL_PASCALIO": [(0x25CA, 2), (0x257A, 6)],
+}
 o_float: dict[str, list[Cmd3Args]] = {}
-o_double: dict[str, list[Cmd3Args]] = {}
+o_double: dict[str, list[Cmd3Args]] = {
+    "LL_MATHS": [(0x17AE, 4)],
+}
 o_string: dict[str, list[Cmd3Args]] = {
     "LL_PASCALIO": [(0x2C18, 4), (0x2C1C, 4), (0x2C20, 5)],
 }
 o_pstring: dict[str, list[Cmd2Args]] = {
     "LL_LLHAND": [0x13BB, 0x13D7],
-    "LL_IOLIB": [0x1EAE, 0x1EB2, 0x1EB5, 0x1F46, 0x1F6D],
+    "LL_IOLIB": [0x1EAE, 0x1EB2, 0x1EB5, 0x1F46, 0x1F6D, 0x24B4],
     "LL_MDIAG": [
         0x1E86,
         0x1E8A,
@@ -84,8 +96,15 @@ o_pstring: dict[str, list[Cmd2Args]] = {
 }
 o_cstring: dict[str, list[Cmd2Args]] = {}
 o_align: dict[str, list[Cmd3Args]] = {}
-o_indexdata: dict[str, list[Cmd4Args]] = {}
-o_indextarget: dict[str, list[Cmd3Args]] = {}
+o_indexdata: dict[str, list[Cmd4Args]] = {
+    "LL_MATHS": [(0x17AE, 4)],
+    "LL_MDIAG": [(0x1EAF, 16), (0x1F48, 47), (0x1F7F, 47)],
+    "LL_PASCALIO": [(0x25D2, 16)],
+}
+o_indextarget: dict[str, list[Cmd3Args]] = {
+    "LL_MDIAG": [(0x1376, 0x1EAF), (0x1870, 0x1F7F)],
+    "LL_PASCALIO": [(0x2004, 0x25D2)],
+}
 
 
 def main() -> None:
