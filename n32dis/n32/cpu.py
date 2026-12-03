@@ -1169,8 +1169,6 @@ class QuickOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         value: str = self.fmt(int_to_bytes(self.value, signed=True), d)
         return f"={value}"
@@ -1217,8 +1215,6 @@ class ExternalOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -1266,10 +1262,7 @@ class PCDispOperand(OperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
-        assert self._target is not None
         assert self._label is not None
         return self._label
 
@@ -1669,8 +1662,6 @@ class SBRelGenOperand(MemRelGenOperand):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -1709,8 +1700,6 @@ class ImmGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         value: str = self.fmt(int_to_bytes(self.value, width=REG_SIZE[self.size], signed=True), d)
         return f"={value}"
@@ -1742,7 +1731,6 @@ class ImmFGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
         assert self._finalised
         value: str = self.fmt(int_to_bytes(self.value, width=REG_SIZE[self.size]), d)
         return f"={value}"
@@ -1765,7 +1753,6 @@ class AbsGenOperand(GenOperandBase):
         :return: target address
         :rtype: int|None
         """
-        assert self._address is not None
         _ = d
         v: int = to_unsigned32(self.value)
         return v
@@ -1792,8 +1779,6 @@ class AbsGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -1877,8 +1862,6 @@ class ExtGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -2012,8 +1995,6 @@ class SBGenOperand(MemGenOperand):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         value: str
         if self._label is not None:
@@ -2070,10 +2051,7 @@ class PCGenOperand(MemGenOperand):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
-        assert self._target is not None
         assert self._label is not None
         return self._label
 
@@ -2146,9 +2124,6 @@ class IndexGenOperand(GenOperandBase):
         :param opcode: parent opcode name
         :type opcode: str
         """
-        assert self._address is None
-        assert self._index is None
-        assert self._opcode is None
         super().set(address, index, opcode)
         self.operand.set(address, index, opcode)
 
@@ -2171,7 +2146,6 @@ class IndexGenOperand(GenOperandBase):
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address is not None
         if self._index_target is not None:
             return self._index_target
         return self.operand.target(d)
@@ -2216,7 +2190,6 @@ class IndexGenOperand(GenOperandBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
         assert isinstance(d, N32DisRefABC)
         super().finalise(d)
         self.operand.finalise(d)
@@ -2236,8 +2209,6 @@ class IndexGenOperand(GenOperandBase):
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         base_operand: str
         if self._label is not None:
@@ -2282,7 +2253,6 @@ class CxpdOpcode(JsrOpcode):
         :return: jump address
         :rtype: int|None
         """
-        assert self._address is not None
         return None
 
 
@@ -2380,7 +2350,6 @@ class CaseOpcode(JumpOpcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        assert self._address is not None
         if self.target_operand is not None:
             o: OperandBase = self.operands[self.target_operand]
             if isinstance(o, IndexGenOperand):

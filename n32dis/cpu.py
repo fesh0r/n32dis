@@ -152,9 +152,6 @@ class OperandBase:
         :param opcode: parent opcode name
         :type opcode: str
         """
-        assert self._address is None
-        assert self._index is None
-        assert self._opcode is None
         self._address = address
         self._index = index
         self._opcode = opcode
@@ -183,7 +180,6 @@ class OperandBase:
         :return: target address
         :rtype: int|None
         """
-        assert self._address is not None
         _ = d
         return None
 
@@ -195,7 +191,6 @@ class OperandBase:
         :return: indirect target address
         :rtype: int|None
         """
-        assert self._address is not None
         _ = d
         return None
 
@@ -225,7 +220,6 @@ class OperandBase:
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
         target: int | None = self.target(d)
         target_indirect: int | None = self.target_indirect(d)
         assert target is None or target_indirect is None
@@ -271,8 +265,6 @@ class OperandBase:
         :return: string representation of operand
         :rtype: str
         """
-        assert self._address is not None
-        assert self._index is not None
         assert self._finalised
         _ = d
         return str(self)
@@ -357,7 +349,6 @@ class Opcode(CfBase, OpcodeABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
         super().update_references(d)
         o: OperandBase
         for o in self.operands:
@@ -383,7 +374,6 @@ class Opcode(CfBase, OpcodeABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
         super().finalise(d)
         o: OperandBase
         for o in self.operands:
@@ -481,7 +471,6 @@ class JumpOpcode(Opcode):
         :return: jump address
         :rtype: int|None
         """
-        assert self._address is not None
         if self.target_operand is None:
             return None
         o: OperandBase = self.operands[self.target_operand]
@@ -496,7 +485,6 @@ class JumpOpcode(Opcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        assert self._address is not None
         return [self._next_pc, self.jump_target(d)]
 
 
@@ -575,5 +563,4 @@ class StopOpcode(Opcode):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        assert self._address is not None
         return [None]

@@ -127,7 +127,6 @@ class CaseDataCf(DataCfBase):
         :return: list of next pc addresses
         :rtype: list[int|None]
         """
-        assert self._address is not None
         _ = d
         out: list[int | None] = [None]
         out.extend(self.targets)
@@ -156,7 +155,6 @@ class CaseDataCf(DataCfBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
         super().finalise(d)
         self._base_label = d.get_label(self._base)
         assert self._base_label is not None

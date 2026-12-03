@@ -48,7 +48,6 @@ class CfBase(CfABC, ABC):
         :param address: address of classification
         :type address: int
         """
-        assert self._address is None
         self._address = address
 
     @override
@@ -58,7 +57,6 @@ class CfBase(CfABC, ABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
 
     @override
     def finalise(self, d: DisRefABC) -> None:
@@ -67,7 +65,6 @@ class CfBase(CfABC, ABC):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
         self._finalised = True
 
     @property
@@ -527,7 +524,6 @@ class SkipCf(CfBase):
         :return: list of lines of classification
         :rtype: list[str]
         """
-        assert self._address is not None
         return []
 
 
@@ -668,7 +664,6 @@ class RelocCfBase(CfBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
         super().finalise(d)
         self.reloc.finalise(d)
 
@@ -769,7 +764,7 @@ class OffsetDataCf(DataCfBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
+        assert self._base is not None
         super().finalise(d)
         self._base_label = d.get_label(self._base)
         assert self._base_label is not None
@@ -864,7 +859,6 @@ class AddressCf(DataCfBase):
         :param d: disassembler instance
         :type d: DisRefABC
         """
-        assert self._address is not None
         super().finalise(d)
         a: int
         for a in self.targets:
