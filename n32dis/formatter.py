@@ -228,14 +228,12 @@ def flt_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
     _ = padded
     assert len(b) in (4, 8)
     v: float = float_from_bytes(b)
-    # precision: int = len(b) * 2
+    precision: int = len(b) * 2
     if padded:
         padding: int
         if len(b) == 8:
             padding = 20
         else:
             padding = 12
-        return f"{v: {padding}}"
-        # return f"{v: {padding}.{precision}g}"
-    return f"{v}"
-    # return f"{v:.{precision}g}"
+        return f"{v: {padding}.{precision}}"
+    return f"{v:.{precision}}"
