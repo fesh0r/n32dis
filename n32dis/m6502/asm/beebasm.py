@@ -100,13 +100,15 @@ class BeebAsm(AsmBase):
         return f".{name}"
 
     @override
-    def format_string(self, b: bytes, *, is_pstring: bool = False, quote: str = '"') -> str:
+    def format_string(self, b: bytes, *, is_pstring: bool = False, skip_cstring: bool = False, quote: str = '"') -> str:
         """Format string for assembler.
 
         :param b: string
         :type b: bytes
         :param is_pstring: is this a pstring
         :type is_pstring: bool, optional
+        :param skip_cstring: don't detect cstring
+        :type skip_cstring: bool, optional
         :param quote: quote character
         :type quote: str
         :return: formatted string

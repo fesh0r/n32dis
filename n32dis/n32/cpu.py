@@ -1270,12 +1270,8 @@ class PCDispOperand(OperandBase):
         assert self._index is not None
         assert self._finalised
         assert self._target is not None
-        value: str
-        if self._label is not None:
-            value = self._label
-        else:
-            value = d.hex(self._target)
-        return value
+        assert self._label is not None
+        return self._label
 
 
 class RegListOperand(OperandBase):
@@ -1782,6 +1778,9 @@ class AbsGenOperand(GenOperandBase):
         :return: formatter
         :rtype: Fmt|None
         """
+        if self._opcode == "ADDR" and self._index == 0:
+            # ADDR @xxx, xxx is usually loading a constant value, rather than an address
+            return sdec_fmt
         return uhex_fmt
 
     @override
@@ -2075,12 +2074,8 @@ class PCGenOperand(MemGenOperand):
         assert self._index is not None
         assert self._finalised
         assert self._target is not None
-        value: str
-        if self._label is not None:
-            value = self._label
-        else:
-            value = d.hex(self._target)
-        return value
+        assert self._label is not None
+        return self._label
 
 
 class IndexGenOperand(GenOperandBase):
@@ -2141,17 +2136,21 @@ class IndexGenOperand(GenOperandBase):
         return hash((type(self), self.size, self.value, self.scale, self.operand))
 
     @override
-    def set_address(self, address: int, index: int) -> None:
-        """Set base address and index of operand.
+    def set(self, address: int, index: int, opcode: str) -> None:
+        """Set base address, index and parent opcode name of operand.
 
         :param address: address of classification
         :type address: int
         :param index: operand index
         :type index: int
+        :param opcode: parent opcode name
+        :type opcode: str
         """
         assert self._address is None
-        super().set_address(address, index)
-        self.operand.set_address(address, index)
+        assert self._index is None
+        assert self._opcode is None
+        super().set(address, index, opcode)
+        self.operand.set(address, index, opcode)
 
     @override
     def set_jump_target(self, *, is_jump_target: bool = True) -> None:
@@ -2411,5 +2410,6 @@ class CheckOpcode(Opcode):
         if target is not None and d.data_valid(target):
             try:
                 _ = make_gen_data(d, o.size, target, 2)
+                d.add_fmt(target, sdec_fmt)
             except CfError as exc:
                 d.add_note(self._address, str(exc))

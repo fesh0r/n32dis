@@ -123,13 +123,15 @@ class Zasm(AsmBase):
         return name
 
     @override
-    def format_string(self, b: bytes, *, is_pstring: bool = False, quote: str = "'") -> str:
+    def format_string(self, b: bytes, *, is_pstring: bool = False, skip_cstring: bool = False, quote: str = "'") -> str:
         """Format string for assembler.
 
         :param b: string
         :type b: bytes
         :param is_pstring: is this a pstring
         :type is_pstring: bool, optional
+        :param skip_cstring: don't detect cstring
+        :type skip_cstring: bool, optional
         :param quote: quote character
         :type quote: str
         :return: formatted string
@@ -145,7 +147,7 @@ class Zasm(AsmBase):
                 raise DisError(msg)
         else:
             quote = "'"
-            if b[-1] == 0:
+            if not skip_cstring and b[-1] == 0:
                 b = b[:-1]
                 is_cstring = True
         out: list[str] = [quote]

@@ -109,6 +109,8 @@ class OperandBase:
         """Address of parent opcode."""
         self._index: int | None = None
         """Index of operand."""
+        self._opcode: str | None = None
+        """Parent opcode name."""
         self.type: OperandType = t
         """Operand data type."""
         self.is_jump_target: bool = False
@@ -140,18 +142,22 @@ class OperandBase:
     def __hash__(self) -> int:
         return hash((type(self), self.value))
 
-    def set_address(self, address: int, index: int) -> None:
-        """Set base address and index of operand.
+    def set(self, address: int, index: int, opcode: str) -> None:
+        """Set base address, index and parent opcode name of operand.
 
         :param address: address of classification
         :type address: int
         :param index: operand index
         :type index: int
+        :param opcode: parent opcode name
+        :type opcode: str
         """
         assert self._address is None
         assert self._index is None
+        assert self._opcode is None
         self._address = address
         self._index = index
+        self._opcode = opcode
 
     def set_jump_target(self, *, is_jump_target: bool = True) -> None:
         """Set if this operand is a jump target.
@@ -342,7 +348,7 @@ class Opcode(CfBase, OpcodeABC):
         i: int
         o: OperandBase
         for i, o in enumerate(self.operands):
-            o.set_address(address, i)
+            o.set(address, i, self.inst)
 
     @override
     def update_references(self, d: DisRefABC) -> None:

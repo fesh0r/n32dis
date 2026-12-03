@@ -4,7 +4,7 @@ from abc import ABC
 from typing import TYPE_CHECKING, override
 
 from n32dis.base import AsmABC, DisError
-from n32dis.formatter import udec_fmt
+from n32dis.formatter import uint_fmt
 from n32dis.util import chunk_bytes, hexdump, is_printable
 
 if TYPE_CHECKING:
@@ -72,7 +72,7 @@ class AsmBase(AsmABC, ABC):
         :return: formatter
         :rtype: Fmt
         """
-        return udec_fmt
+        return uint_fmt
 
     @override
     def get_fmt(self, a: int, o: int | None = None, *, default: Fmt | None = None) -> Fmt:
@@ -146,21 +146,6 @@ class AsmBase(AsmABC, ABC):
             return self.hex4(value)
         return self.hex8(value)
 
-    def uint(self, value: int) -> str:
-        """Format unsigned int value.
-
-        0-9 as decimal, others as hex.
-
-        :param value: value
-        :type: value: int
-        :return: formatted value
-        :rtype: str
-        """
-        assert 0 <= value <= 0xFFFF_FFFF
-        if value < 10:
-            return str(value)
-        return self.hex(value)
-
     @override
     def get_align_string(self, width: int) -> str:
         """Convert alignment to string.
@@ -173,13 +158,15 @@ class AsmBase(AsmABC, ABC):
         return str(width)
 
     @override
-    def format_string(self, b: bytes, *, is_pstring: bool = False, quote: str = "'") -> str:
+    def format_string(self, b: bytes, *, is_pstring: bool = False, skip_cstring: bool = False, quote: str = "'") -> str:
         """Format string for assembler.
 
         :param b: string
         :type b: bytes
         :param is_pstring: is this a pstring
         :type is_pstring: bool, optional
+        :param skip_cstring: don't detect cstring
+        :type skip_cstring: bool, optional
         :param quote: quote character
         :type quote: str
         :return: formatted string
@@ -201,7 +188,7 @@ class AsmBase(AsmABC, ABC):
                     substring.append(quote)
                     out.append("".join(substring))
                     substring = [quote]
-                out.append(self.uint(c))
+                out.append(str(c))
             else:
                 cc: str = chr(c)
                 if cc == quote:
