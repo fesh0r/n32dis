@@ -1102,6 +1102,19 @@ class AsmABC(ABC):
         ...
 
     @abstractmethod
+    def format_char(self, b: bytes, *, quote: str = "'") -> str:
+        """Format char literal for assembler.
+
+        :param b: string
+        :type b: bytes
+        :param quote: quote character
+        :type quote: str
+        :return: formatted char literal
+        :rtype: str
+        """
+        ...
+
+    @abstractmethod
     def format_string(self, b: bytes, *, is_pstring: bool = False, skip_cstring: bool = False, quote: str = "'") -> str:
         """Format string for assembler.
 

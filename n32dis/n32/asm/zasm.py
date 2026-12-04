@@ -123,6 +123,23 @@ class Zasm(AsmBase):
         return name
 
     @override
+    def format_char(self, b: bytes, *, quote: str = "'") -> str:
+        """Format char literal for assembler.
+
+        :param b: string
+        :type b: bytes
+        :param quote: quote character
+        :type quote: str
+        :return: formatted char literal
+        :rtype: str
+        """
+        msg: str
+        if not 0 < len(b) <= 4:
+            msg = f"Invalid char literal length: {len(b)}"
+            raise DisError(msg)
+        return self.format_string(b, skip_cstring=True, quote=quote)
+
+    @override
     def format_string(self, b: bytes, *, is_pstring: bool = False, skip_cstring: bool = False, quote: str = "'") -> str:
         """Format string for assembler.
 

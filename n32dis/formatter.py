@@ -209,7 +209,7 @@ def char_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
     :rtype: str
     """
     _ = padded
-    return d.format_string(b, skip_cstring=True)
+    return d.format_char(b)
 
 
 def flt_fmt(b: bytes, d: AsmABC, *, padded: bool = False) -> str:
