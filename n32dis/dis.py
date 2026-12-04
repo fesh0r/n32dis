@@ -77,7 +77,7 @@ class DisBase(DisRefABC, ABC):
         :return: disassembly
         :rtype: str
         """
-        self.classify_align()
+        self.classify_skips()
         self.trace()
         if self.config.auto_string_length:
             if self.config.allow_pstrings:
@@ -117,8 +117,11 @@ class DisBase(DisRefABC, ABC):
                     self.add_note(address, note=f"{cn(exc)}: {exc}")
         self._traced = True
 
-    def classify_align(self) -> None:
-        """Classify alignments."""
+    def classify_skips(self) -> None:
+        """Classify skips.
+
+        Used for address ranges between actual data areas.
+        """
         start_address: int
         end_address: int
         for start_address, end_address in self._mem.get_regions():
@@ -126,7 +129,7 @@ class DisBase(DisRefABC, ABC):
             while address < end_address:
                 c: int = 0
                 ca: int = address + c
-                while MemTypeFlag.ALIGN in self._mem.get_memtype(ca):
+                while MemTypeFlag.SKIP in self._mem.get_memtype(ca):
                     c += 1
                     ca = address + c
                 if c:
@@ -828,9 +831,9 @@ class DisBase(DisRefABC, ABC):
             out.extend(constant.emit(self._asm) for constant in self.constants.values())
         label: Label
         name: str
-        for label in self._label.get_label_constants():
+        for label in self._label.get_explicit_labels():
             for name in label.all_names:
-                line = self._asm.emit_label_constant(name, label.value)
+                line = self._asm.emit_explicit_label(name, label.value)
                 out.append(self._asm.format_header(line, label))
         start_address: int
         end_address: int
@@ -860,7 +863,7 @@ class DisBase(DisRefABC, ABC):
                     out.extend(self._loader.post_lines(address, self._asm))
                 for label in self._label.get_offset_labels(address):
                     for name in label.all_names:
-                        line = self._asm.emit_label_constant(name, label.value)
+                        line = self._asm.emit_explicit_label(name, label.value)
                         out.append(self._asm.format_header(line, label))
                 if self.config.notes and address in self.notes:
                     line = ""

@@ -90,7 +90,7 @@ class BeebAsm(AsmBase):
 
     @override
     def format_label(self, name: str) -> str:
-        """Emit label name.
+        """Format inline label.
 
         :param name: label name
         :type name: str
@@ -135,14 +135,14 @@ class BeebAsm(AsmBase):
         return emit(operand, n=name)
 
     @override
-    def emit_label_constant(self, name: str, value: int | str) -> str:
-        """Emit label constant.
+    def emit_explicit_label(self, name: str, value: int | str) -> str:
+        """Emit explicit label.
 
-        :param name: label constant name
+        :param name: explicit label name
         :type name: str
-        :param value: label constant value
+        :param value: explicit label value
         :type value: int|str
-        :return: label constant string
+        :return: explicit label string
         :rtype: str
         """
         if isinstance(value, int):

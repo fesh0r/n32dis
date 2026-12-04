@@ -110,7 +110,7 @@ def make_optional_label(d: DisRefABC, address: Cmd2Args, name: str | None = None
 
 
 def make_offset_label(d: DisRefABC, address: Cmd3Args, base: int | None = None, name: str | None = None) -> None:
-    """Add an offsetlabel.
+    """Add an offset label.
 
     :param d: DisRefABC instance
     :type d: DisRefABC
@@ -426,7 +426,7 @@ def make_align(d: DisRefABC, address: Cmd3Args, width: int = 4, name: str | None
 
 
 def make_skip(d: DisRefABC, address: Cmd3Args, length: int | None = None, name: str | None = None) -> int:
-    """Make an alignment classification.
+    """Make an skip classification.
 
     :param d: DisRefABC instance
     :type d: DisRefABC

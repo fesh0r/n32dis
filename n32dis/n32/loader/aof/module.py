@@ -589,13 +589,13 @@ class Module(N32LoaderABC):
             self.areas[area_tag] = area
         total_size: int = 0
         current_base: int = self._base
-        align_ranges: list[range] = []
+        skip_ranges: list[range] = []
         for area in sorted(self.areas.values(), key=attrgetter("order", "area_tag")):
             self.area_order.append(area.area_tag)
             if area.size:
                 new_base: int = round_up(current_base, max(area.align, 0x100))
                 if new_base != current_base:
-                    align_ranges.append(range(current_base, new_base))
+                    skip_ranges.append(range(current_base, new_base))
                     total_size += new_base - current_base
                     current_base = new_base
                 area.set_base(current_base)
@@ -604,9 +604,9 @@ class Module(N32LoaderABC):
         self.data = bytearray(total_size)
         self.data_type = bytearray(total_size)
         r: range
-        for r in align_ranges:
+        for r in skip_ranges:
             for i in r:
-                self.data_type[i - self._base] |= MemTypeFlag.ALIGN
+                self.data_type[i - self._base] |= MemTypeFlag.SKIP
         if self.code_area is not None:
             data_offset: int = self._data_offset(self.code_area.address(0))
             for i in range(data_offset, data_offset + self.code_area.size):

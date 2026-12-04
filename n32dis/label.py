@@ -89,7 +89,7 @@ class LabelStore:
         except KeyError:
             return []
 
-    def get_label_constants(self) -> list[Label]:
+    def get_explicit_labels(self) -> list[Label]:
         """Get all labels not defined inline.
 
         :return: list of labels
@@ -100,12 +100,12 @@ class LabelStore:
             msg = "Labels not finalised"
             raise LabelError(msg)
         address: int
-        label_constants: list[Label] = []
+        labels: list[Label] = []
         for address in sorted(self._labels):
             label: Label = self._labels[address]
             if label.is_referenced() and not self._mem.data_valid(address):
-                label_constants.append(label)
-        return label_constants
+                labels.append(label)
+        return labels
 
     def get_offset_labels(self, address: int) -> list[Label]:
         """Get all offset labels for address.
