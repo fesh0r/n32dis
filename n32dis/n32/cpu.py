@@ -58,12 +58,13 @@ PROCREG_STR: dict[int, str] = {
 }
 GENPR_STR: list[str] = ["FP", "SP", "SB", "PC"]
 MMUREG_STR: dict[int, str] = {
-    0: "BPO0",
+    0: "BPR0",
     1: "BPR1",
     4: "PF0",
     5: "PF1",
     8: "SC",
     10: "MSR",
+    11: "BCNT",
     12: "PTB0",
     13: "PTB1",
     15: "EIA",

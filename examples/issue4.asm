@@ -1,0 +1,5 @@
+    ABSORG :0400
+
+    ENTRY
+    SMR BCNT, R2
+    END
