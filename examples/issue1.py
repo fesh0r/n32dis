@@ -1,4 +1,4 @@
-"""Disassemble rep_test.bin."""
+"""Disassemble issue1.bin."""
 
 from pathlib import Path
 from typing import TYPE_CHECKING
