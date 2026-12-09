@@ -766,6 +766,12 @@ class N32Cpu(CpuBase):
         if op_int == 0b10:
             msg = "Invalid size in f8 opcode"
             raise UndError(op8, self.pc, msg)
+        if opcode == 0x1 and op_int != 0b11:
+            msg = f"Invalid size in f8 opcode: {op_int:02b}"
+            raise UndError(op8, self.pc, msg)
+        if opcode == 0x5 and op_reg != 0b000:
+            msg = f"Invalid reg in f8 opcode: {op_reg:03b}"
+            raise UndError(op8, self.pc, msg)
         if opcode == 0x6 and op_reg not in {0b001, 0b011}:
             msg = f"Invalid reg in f8 opcode: {op_reg:03b}"
             raise UndError(op8, self.pc, msg)
@@ -994,6 +1000,9 @@ class N32Cpu(CpuBase):
             print(f"f14 opcode:{opcode:04b} int:{op_int:02b} short:{op_short:04b} gen1:{op_gen1:05b}")
         if not self.cfg_M:
             msg = "M not set in f14 opcode"
+            raise UndError(op8, self.pc, msg)
+        if op24 & 0b0000_0000_0100_0000_0000_0000:
+            msg = "Invalid fixed bits in f14 opcode"
             raise UndError(op8, self.pc, msg)
         if opcode > 3:
             msg = f"Invalid f14 opcode: {opcode:04b}"
