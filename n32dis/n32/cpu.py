@@ -699,26 +699,26 @@ class N32Cpu(CpuBase):
             case 0x0:
                 op_imp1 = self._disp()
                 inst = f"MOVM{s}"
-                operands.append(OperandBase(op_imp1 // REG_SIZE[s] + 1))
+                operands.append(OperandBase((op_imp1 // REG_SIZE[s]) + 1))
                 gen[0].set_type(OperandType.ADDRESS)
                 gen[1].set_type(OperandType.ADDRESS)
             case 0x1:
                 op_imp1 = self._disp()
                 inst = f"CMPM{s}"
-                operands.append(OperandBase(op_imp1 // REG_SIZE[s] + 1))
+                operands.append(OperandBase((op_imp1 // REG_SIZE[s]) + 1))
                 gen[0].set_type(OperandType.ADDRESS)
                 gen[1].set_type(OperandType.ADDRESS)
             case 0x2:
                 op_imp1 = self.fetch_byte()
                 inst = f"INSS{s}"
                 operands.append(OperandBase(op_imp1 >> 5))
-                operands.append(OperandBase(op_imp1 & 0b11111 + 1))
+                operands.append(OperandBase((op_imp1 & 0b11111) + 1))
                 gen[1].set_type(OperandType.OTHER)
             case 0x3:
                 op_imp1 = self.fetch_byte()
                 inst = f"EXTS{s}"
                 operands.append(OperandBase(op_imp1 >> 5))
-                operands.append(OperandBase(op_imp1 & 0b11111 + 1))
+                operands.append(OperandBase((op_imp1 & 0b11111) + 1))
                 gen[0].set_type(OperandType.OTHER)
             case 0x4:
                 inst = f"MOVX{s1}{s2}"
