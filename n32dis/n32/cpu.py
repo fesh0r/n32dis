@@ -252,7 +252,7 @@ class N32Cpu(CpuBase):
             disp1: int
             disp2: int
             if 0 <= m.gen <= 7:
-                if m.size in {"F", "L"}:
+                if m.size in {"F", "L"} and i not in indexed:
                     op = RegFGenOperand(m.size, m.gen & 0b111)
                 else:
                     op = RegGenOperand(m.size, m.gen & 0b111)
