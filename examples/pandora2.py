@@ -112,7 +112,7 @@ o_indexdata: list[Cmd4Args] = [
     (0xF00822, 5),
     (0xF0095D, 21),
 ]
-o_indextarget: list[Cmd3Args] = []
+o_indextarget: list[Cmd4Args] = []
 
 
 def handler_sub(address: int, d: DisRefABC) -> int | None:

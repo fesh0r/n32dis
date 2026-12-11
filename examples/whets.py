@@ -134,7 +134,7 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
         (0x13EE, 144, 0x1400),
     ],
 }
-o_indextarget: dict[str, list[Cmd3Args]] = {}
+o_indextarget: dict[str, list[Cmd4Args]] = {}
 
 
 def main() -> None:

@@ -70,9 +70,9 @@ class N32Dis(DisBase, N32DisRefABC):
             raise DisError(msg)
         super().__init__(mem=mem, cpu=cpu, asm=asm, loader=loader)
         self.index_data: dict[int, IndexData] = {}
-        """Dict of Index operand data references."""
-        self.indextarget: dict[int, int] = {}
-        """Dict of CASE target overrides."""
+        """Dict of indexed operand data references."""
+        self.indextarget: dict[tuple[int, int | None], int] = {}
+        """Dict of indexed operand target overrides."""
         self.svc: dict[int, str] = {}
         """Dict of SVC names."""
         self.config.allow_pstrings = True
@@ -128,26 +128,34 @@ class N32Dis(DisBase, N32DisRefABC):
         return self.index_data.get(address)
 
     @override
-    def add_indextarget(self, address: int, address2: int) -> None:
-        """Add a target override for address.
+    def add_indextarget(self, address: int, address2: int, operand: int | None = None) -> None:
+        """Add a indexed target override for operand.
 
-        :param address: referenced address
+        :param address: address
         :type address: int
         :param address2: target address
         :type address2: int
+        :param operand: operand index
+        :type operand: int, optional
         """
-        self.indextarget[address] = address2
+        self.indextarget[(address, operand)] = address2
 
     @override
-    def get_indextarget(self, address: int) -> int | None:
-        """Get target override for address.
+    def get_indextarget(self, address: int, operand: int | None = None) -> int | None:
+        """Get indexed target override for operand.
 
-        :param address: referenced address
+        :param address: address
         :type address: int
+        :param operand: operand index
+        :type operand: int, optional
         :return: target address
         :rtype: int|None
         """
-        return self.indextarget.get(address)
+        if (address, operand) in self.indextarget:
+            return self.indextarget[(address, operand)]
+        if (address, None) in self.indextarget:
+            return self.indextarget[(address, None)]
+        return None
 
     @override
     def _change_cf(self, address: int, c: CfABC, old_c: CfABC) -> bool:

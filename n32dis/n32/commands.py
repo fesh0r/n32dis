@@ -12,7 +12,7 @@ from n32dis.util import int_from_bytes
 
 if TYPE_CHECKING:
     from n32dis.base import CfType, DisRefABC
-    from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
+    from n32dis.commands import Cmd2Args, Cmd4Args
 
 
 def make_fstring(d: DisRefABC, address: Cmd2Args, name: str | None = None) -> int:
@@ -91,28 +91,36 @@ def make_indexdata(
     d.add_indexdata(address, size, address2 - address)
 
 
-def make_indextarget(d: DisRefABC, address: Cmd3Args, address2: int | None = None, name: str | None = None) -> None:
+def make_indextarget(
+    d: DisRefABC, address: Cmd4Args, address2: int | None = None, operand: int | None = None, name: str | None = None
+) -> None:
     """Make an target override for address.
 
     :param d: DisRefABC instance
     :type d: DisRefABC
-    :param address: address of CASE opcode
+    :param address: address of opcode
     :type address: Cmd4Args
     :param address2: actual target address
     :type address2: int, optional
+    :param operand: operand index
+    :param operand: int, optional
     :param name: label name
     :type name: str, optional
     """
     if isinstance(address, tuple):
-        if len(address) == 3:
-            address, address2, name = address
+        if len(address) == 4:
+            address, address2, operand, name = address
+        elif len(address) == 3:
+            address, address2, operand = address
         elif len(address) == 2:
             address, address2 = address
         else:
             (address,) = address
     assert isinstance(d, N32DisRefABC)
+    msg: str
     if address2 is None:
-        address2 = address
+        msg = "Missing address2 in make_indextarget"
+        raise CfError(msg)
     if name is not None:
         d.add_label(address2, name)
-    d.add_indextarget(address, address2)
+    d.add_indextarget(address, address2, operand)

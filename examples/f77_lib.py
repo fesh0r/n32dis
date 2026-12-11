@@ -224,7 +224,7 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
     "F_IMSD": [(0x1208, 5, 0x1210), (0x120C, 5, 0x1210), (0x1230, 5, 0x1238), (0x1234, 5, 0x1238), (0x125C, 5, 0x1260)],
     "F_IMSR": [(0x1208, 3, 0x120C), (0x1214, 3, 0x1218), (0x1220, 3, 0x1224)],
 }
-o_indextarget: dict[str, list[Cmd3Args]] = {}
+o_indextarget: dict[str, list[Cmd4Args]] = {}
 
 
 def main() -> None:

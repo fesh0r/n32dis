@@ -2170,7 +2170,7 @@ class IndexGenOperand(GenOperandBase):
         assert self._address is not None
         assert isinstance(d, N32DisRefABC)
         base: int | None = self.operand.target(d)
-        target_override: int | None = d.get_indextarget(self._address)
+        target_override: int | None = d.get_indextarget(self._address, self._index)
         if target_override is not None:
             base = target_override
             self._has_target_override = True

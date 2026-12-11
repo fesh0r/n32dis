@@ -72,7 +72,7 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
     "C_INVTRIG": [(0x1483, 4), (0x14FB, 2), (0x150B, 2), (0x151B, 2)],
     "C_POWER": [(0x1396, 18)],
 }
-o_indextarget: dict[str, list[Cmd3Args]] = {
+o_indextarget: dict[str, list[Cmd4Args]] = {
     "C_DOPRNT": [(0x14CC, 0x1644)],
     "C_DOSCAN": [(0x1635, 0x18B4)],
 }

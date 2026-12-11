@@ -38,7 +38,7 @@ o_pstring: list[Cmd2Args] = []
 o_cstring: list[Cmd2Args] = []
 o_align: list[Cmd3Args] = []
 o_indexdata: list[Cmd4Args] = [(0x1100, 4), (0x1110, 4), (0x1120, 4)]
-o_indextarget: list[Cmd3Args] = [(0x1009, 0x1100), (0x1019, 0x1110), (0x102A, 0x1120)]
+o_indextarget: list[Cmd4Args] = [(0x1009, 0x1100), (0x1019, 0x1110), (0x102A, 0x1120)]
 
 
 def main() -> None:

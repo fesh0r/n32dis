@@ -101,7 +101,7 @@ o_indexdata: dict[str, list[Cmd4Args]] = {
     "LL_MDIAG": [(0x1EAF, 16), (0x1F48, 47), (0x1F7F, 47)],
     "LL_PASCALIO": [(0x25D2, 16)],
 }
-o_indextarget: dict[str, list[Cmd3Args]] = {
+o_indextarget: dict[str, list[Cmd4Args]] = {
     "LL_MDIAG": [(0x1376, 0x1EAF), (0x1870, 0x1F7F)],
     "LL_PASCALIO": [(0x2004, 0x25D2)],
 }

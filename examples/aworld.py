@@ -39,7 +39,7 @@ o_pstring: list[Cmd2Args] = []
 o_cstring: list[Cmd2Args] = []
 o_align: list[Cmd3Args] = []
 o_indexdata: list[Cmd4Args] = []
-o_indextarget: list[Cmd3Args] = []
+o_indextarget: list[Cmd4Args] = []
 
 
 def main() -> None:

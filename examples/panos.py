@@ -61,7 +61,7 @@ o_cstring: list[Cmd2Args] = [
     0x16A0,
 ]
 o_indexdata: list[Cmd4Args] = []
-o_indextarget: list[Cmd3Args] = []
+o_indextarget: list[Cmd4Args] = []
 
 
 def main() -> None:

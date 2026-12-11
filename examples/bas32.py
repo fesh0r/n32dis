@@ -257,7 +257,7 @@ o_indexdata: list[Cmd4Args] = [
     (0x15C3, 3),
     (0x15CF, 3),
 ]
-o_indextarget: list[Cmd3Args] = []
+o_indextarget: list[Cmd4Args] = []
 
 
 def brk_sub(address: int, d: DisRefABC) -> int | None:

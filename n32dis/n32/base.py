@@ -48,22 +48,26 @@ class N32DisRefABC(DisRefABC, ABC):
         ...
 
     @abstractmethod
-    def add_indextarget(self, address: int, address2: int) -> None:
-        """Add a target override for address.
+    def add_indextarget(self, address: int, address2: int, operand: int | None = None) -> None:
+        """Add a indexed target override for operand.
 
-        :param address: referenced address
+        :param address: address
         :type address: int
         :param address2: target address
         :type address2: int
+        :param operand: operand index
+        :type operand: int, optional
         """
         ...
 
     @abstractmethod
-    def get_indextarget(self, address: int) -> int | None:
-        """Get target override for address.
+    def get_indextarget(self, address: int, operand: int | None = None) -> int | None:
+        """Get indexed target override for operand.
 
-        :param address: referenced address
+        :param address: address
         :type address: int
+        :param operand: operand index
+        :type operand: int, optional
         :return: target address
         :rtype: int|None
         """
