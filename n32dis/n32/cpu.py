@@ -1273,8 +1273,12 @@ class PCDispOperand(OperandBase):
         :rtype: str
         """
         assert self._finalised
-        assert self._label is not None
-        return self._label
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = str(self)
+        return value
 
 
 class RegListOperand(OperandBase):
@@ -2062,8 +2066,12 @@ class PCGenOperand(MemGenOperand):
         :rtype: str
         """
         assert self._finalised
-        assert self._label is not None
-        return self._label
+        value: str
+        if self._label is not None:
+            value = self._label
+        else:
+            value = str(self)
+        return value
 
 
 class IndexGenOperand(GenOperandBase):
