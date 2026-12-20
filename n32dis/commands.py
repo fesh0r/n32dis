@@ -490,7 +490,7 @@ def make_reloc(d: DisRefABC, address: int, reloc: RelocABC, name: str | None = N
     return length
 
 
-def make_offset_data(d: DisRefABC, width: int, address: int, base: int, count: int = 1) -> int:
+def make_offset_data(d: DisRefABC, width: int, address: int, base: int, count: int = 1, name: str | None = None) -> int:
     """Make an offset data classification.
 
     :param d: DisRefABC instance
@@ -503,6 +503,8 @@ def make_offset_data(d: DisRefABC, width: int, address: int, base: int, count: i
     :type base: int
     :param count: count
     :type count: int, optional
+    :param name: label name
+    :type name: str, optional
     :return: length of classification
     :rtype: int
     """
@@ -517,11 +519,13 @@ def make_offset_data(d: DisRefABC, width: int, address: int, base: int, count: i
         else:
             msg = f"offset data has UNINIT: 0x{address:04X}"
         raise CfError(msg)
+    if name is not None:
+        d.add_label(address, name)
     d.add_cf(address, OffsetDataCf(length, width, base))
     return length
 
 
-def make_address(d: DisRefABC, width: int, address: int, count: int = 1) -> int:
+def make_address(d: DisRefABC, width: int, address: int, count: int = 1, name: str | None = None) -> int:
     """Make an address classification.
 
     :param d: DisRefABC instance
@@ -532,6 +536,8 @@ def make_address(d: DisRefABC, width: int, address: int, count: int = 1) -> int:
     :type address: int
     :param count: count
     :type count: int, optional
+    :param name: label name
+    :type name: str, optional
     :return: length of classification
     :rtype: int
     """
@@ -546,5 +552,7 @@ def make_address(d: DisRefABC, width: int, address: int, count: int = 1) -> int:
         else:
             msg = f"address has UNINIT: 0x{address:04X}"
         raise CfError(msg)
+    if name is not None:
+        d.add_label(address, name)
     d.add_cf(address, AddressCf(length, width))
     return length
