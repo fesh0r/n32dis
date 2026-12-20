@@ -704,7 +704,7 @@ class DWordRelocCf(RelocCfBase):
 class OffsetDataCf(DataCfBase):
     """OffsetData Cf class."""
 
-    def __init__(self, l: int, w: int, a: int) -> None:
+    def __init__(self, l: int, w: int, a: int, *, r: RefType = RefType.DATA) -> None:
         """Initialise OffsetDataCf.
 
         :param l: length of data in bytes
@@ -713,6 +713,8 @@ class OffsetDataCf(DataCfBase):
         :type w: int
         :param a: base address
         :type a: int
+        :param r: reference type
+        :type r: RefType, optional
         """
         super().__init__(l, w)
         self._base: int = a
@@ -723,6 +725,8 @@ class OffsetDataCf(DataCfBase):
         """Label of base address."""
         self._labels: list[str] = []
         """Target labels."""
+        self._ref_type: RefType = r
+        """Reference type."""
 
     @override
     def __repr__(self) -> str:
@@ -755,7 +759,7 @@ class OffsetDataCf(DataCfBase):
             val: int = int_from_bytes(b, signed=True)
             target: int = val + self._base
             self.targets.append(target)
-            d.add_reference(target, RefType.DATA, self._address)
+            d.add_reference(target, self._ref_type, self._address)
 
     @override
     def finalise(self, d: DisRefABC) -> None:
@@ -802,6 +806,53 @@ class OffsetDataCf(DataCfBase):
                 out.extend(d.format_line(address, line, b, cf=self))
             else:
                 out.extend(d.format_line(address, line, b))
+        return out
+
+
+class OffsetJumptableCf(OffsetDataCf):
+    """Offset Jumptable Cf class."""
+
+    def __init__(self, l: int, w: int, a: int, *, r: RefType = RefType.JUMP) -> None:
+        """Initialise OffsetJumptableCf.
+
+        :param l: length of data in bytes
+        :type l: int
+        :param w: width of data element in bytes
+        :type w: int
+        :param a: base address
+        :type a: int
+        :param r: reference type
+        :type r: RefType, optional
+        """
+        super().__init__(l, w, a, r=r)
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self.length},w={self.width})"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, OffsetJumptableCf):
+            return NotImplemented
+        return (self.width, self.length) == (value.width, value.length)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.width, self.length))
+
+    def next_pc(self, d: DisRefABC) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        _ = d
+        out: list[int | None] = [None]
+        out.extend(self.targets)
         return out
 
 

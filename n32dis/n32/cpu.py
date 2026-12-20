@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING, NamedTuple, override
 
 from n32dis.base import Fmt, RefType
 from n32dis.classification import CfError
+from n32dis.classifications import OffsetJumptableCf
 from n32dis.commands import make_byte, make_double, make_dword, make_float, make_word
 from n32dis.cpu import (
     CondJumpOpcode,
@@ -18,7 +19,7 @@ from n32dis.cpu import (
 )
 from n32dis.formatter import flt_fmt, sdec_fmt, uhex_fmt
 from n32dis.n32.base import IndexData, N32DisRefABC
-from n32dis.n32.classifications import CaseDataCf, SvcNumCf
+from n32dis.n32.classifications import SvcNumCf
 from n32dis.util import (
     cn,
     int_from_bytes_be,
@@ -1149,7 +1150,7 @@ def make_case_data(d: DisRefABC, size: str, address: int, base: int, count: int 
     if not d.is_all_init(address, length):
         msg = f"CASE data has UNINIT: 0x{address:04X}"
         raise CfError(msg)
-    d.add_cf(address, CaseDataCf(length, width, base))
+    d.add_cf(address, OffsetJumptableCf(length, width, base))
     return length
 
 
@@ -2374,7 +2375,7 @@ class CaseOpcode(JumpOpcode):
                 target: int | None = o.target_indirect(d)
                 if target is not None:
                     cf: CfType = d.get_cf(target)
-                    if isinstance(cf, CaseDataCf):
+                    if isinstance(cf, OffsetJumptableCf):
                         return cf.next_pc(d)
         return super().next_pc(d)
 
