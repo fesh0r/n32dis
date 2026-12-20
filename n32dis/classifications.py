@@ -819,7 +819,7 @@ class AddressCf(DataCfBase):
         super().__init__(l, w)
         self.targets: list[int] = []
         """Target addresses."""
-        self._labels: list[str] = []
+        self._labels: list[str | None] = []
         """Target labels."""
 
     @override
@@ -850,7 +850,8 @@ class AddressCf(DataCfBase):
         for b in chunk_bytes(d.get_bytes(self._address, self.length), self.width):
             target: int = int_from_bytes(b)
             self.targets.append(target)
-            d.add_reference(target, RefType.DATA, self._address)
+            if d.label_valid(target):
+                d.add_reference(target, RefType.DATA, self._address)
 
     @override
     def finalise(self, d: DisRefABC) -> None:
@@ -862,9 +863,7 @@ class AddressCf(DataCfBase):
         super().finalise(d)
         a: int
         for a in self.targets:
-            label: str | None = d.get_label(a)
-            assert label is not None
-            self._labels.append(label)
+            self._labels.append(d.get_label(a))
 
     @override
     def emit(self, d: AsmABC) -> list[str]:
@@ -887,8 +886,13 @@ class AddressCf(DataCfBase):
         b: bytes
         for i, b in enumerate(chunk_bytes(d.get_bytes(self._address, self.length), self.width)):
             address: int = self._address + i * self.width
-            assert self._labels[i] is not None
-            line: str = emit(directive, self._labels[i])
+            value: str
+            label: str | None = self._labels[i]
+            if label is not None:
+                value = label
+            else:
+                value = self.fmt(b, d)
+            line: str = emit(directive, value)
             if i == 0:
                 out.extend(d.format_line(address, line, b, cf=self))
             else:
