@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from n32dis.classification import CfError
-from n32dis.classifications import StringCf
+from n32dis.classifications import OffsetDataCf, StringCf
 from n32dis.commands import (
     make_address,
     make_align,
@@ -24,10 +24,9 @@ from n32dis.n32.commands import make_indexdata, make_indextarget
 from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
 from n32dis.n32.loader.absfile import ABSFile
-from n32dis.util import int_from_bytes
 
 if TYPE_CHECKING:
-    from n32dis.base import DisRefABC
+    from n32dis.base import CfType, DisRefABC
     from n32dis.commands import Cmd2Args, Cmd3Args, Cmd4Args
 
 o_entries: list[Cmd2Args] = [
@@ -339,8 +338,9 @@ def main() -> None:
 
     # keyword table
     _ = make_offset_data(d, 2, 0x22EF, 0x23EF, 128)
-    for i in range(0x22EF, 0x23EF, 2):
-        target = int_from_bytes(d.get_bytes(i, 2)) + 0x23EF
+    cf: CfType = d.get_cf(0x22EF)
+    assert isinstance(cf, OffsetDataCf)
+    for target in cf.targets:
         if target != 0x23F2:
             l, s = make_histring(d, target)
             s = s.replace("$", "_")

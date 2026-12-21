@@ -859,19 +859,23 @@ class OffsetJumptableCf(OffsetDataCf):
 class AddressCf(DataCfBase):
     """Address Cf class."""
 
-    def __init__(self, l: int, w: int) -> None:
+    def __init__(self, l: int, w: int, *, r: RefType = RefType.DATA) -> None:
         """Initialise AddressCf.
 
         :param l: length of data in bytes
         :type l: int
         :param w: width of data element in bytes
         :type w: int
+        :param r: reference type
+        :type r: RefType, optional
         """
         super().__init__(l, w)
         self.targets: list[int] = []
         """Target addresses."""
         self._labels: list[str | None] = []
         """Target labels."""
+        self._ref_type: RefType = r
+        """Reference type."""
 
     @override
     def __repr__(self) -> str:
@@ -902,7 +906,7 @@ class AddressCf(DataCfBase):
             target: int = int_from_bytes(b)
             self.targets.append(target)
             if d.label_valid(target):
-                d.add_reference(target, RefType.DATA, self._address)
+                d.add_reference(target, self._ref_type, self._address)
 
     @override
     def finalise(self, d: DisRefABC) -> None:
@@ -948,4 +952,55 @@ class AddressCf(DataCfBase):
                 out.extend(d.format_line(address, line, b, cf=self))
             else:
                 out.extend(d.format_line(address, line, b))
+        return out
+
+
+class JumptableCf(DataCfBase):
+    """Jumptable Cf class."""
+
+    def __init__(self, l: int, w: int, *, r: RefType = RefType.JUMP) -> None:
+        """Initialise JumptableCf.
+
+        :param l: length of data in bytes
+        :type l: int
+        :param w: width of data element in bytes
+        :type w: int
+        :param r: reference type
+        :type r: RefType, optional
+        """
+        super().__init__(l, w)
+        self.targets: list[int] = []
+        """Target addresses."""
+        self._labels: list[str | None] = []
+        """Target labels."""
+        self._ref_type: RefType = r
+        """Reference type."""
+
+    @override
+    def __repr__(self) -> str:
+        return f"{cn(self)}(l={self.length},w={self.width})"
+
+    @override
+    def __eq__(self, value: object, /) -> bool:
+        if type(self) is not type(value):
+            return NotImplemented
+        if not isinstance(value, JumptableCf):
+            return NotImplemented
+        return (self.width, self.length) == (value.width, value.length)
+
+    @override
+    def __hash__(self) -> int:
+        return hash((type(self), self.width, self.length))
+
+    def next_pc(self, d: DisRefABC) -> list[int | None]:
+        """Get list of possible next pc addresses.
+
+        :param d: disassembler instance
+        :type d: DisRefABC
+        :return: list of next pc addresses
+        :rtype: list[int|None]
+        """
+        _ = d
+        out: list[int | None] = [None]
+        out.extend(self.targets)
         return out

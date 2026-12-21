@@ -4,7 +4,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from n32dis.callbacks import pstring_sub
-from n32dis.classifications import OffsetJumptableCf
 from n32dis.commands import (
     make_align,
     make_byte,
@@ -12,13 +11,13 @@ from n32dis.commands import (
     make_entry,
     make_label,
     make_nonentry,
+    make_offset_jumptable,
     make_pstring,
     make_string,
     make_word,
 )
 from n32dis.formatter import char_fmt, uhex_fmt
 from n32dis.n32.commands import make_indexdata, make_indextarget
-from n32dis.n32.cpu import make_case_data
 from n32dis.n32.data import acorn
 from n32dis.n32.dis import N32Dis
 from n32dis.n32.loader.absfile import ABSFile
@@ -206,12 +205,7 @@ def main() -> None:
 
     nmi_table: int = 0xF004F1
     nmi_base: int = 0xF0057C
-    _ = make_case_data(d, "B", nmi_table, nmi_base, 6)
-    cf = d.get_cf(nmi_table)
-    assert isinstance(cf, OffsetJumptableCf)
-    for i in cf.next_pc(d):
-        if i is not None:
-            make_entry(d, i)
+    _ = make_offset_jumptable(d, 1, nmi_table, nmi_base, 6)
 
     d.add_fmt(0xF002AF, uhex_fmt, 0)
     d.add_fmt(0xF002BC, uhex_fmt, 0)

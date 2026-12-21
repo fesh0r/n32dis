@@ -16,7 +16,9 @@ from n32dis.classifications import (
     DWordUninitCf,
     FloatCf,
     FloatUninitCf,
+    JumptableCf,
     OffsetDataCf,
+    OffsetJumptableCf,
     PStringCf,
     SkipCf,
     StringCf,
@@ -525,6 +527,48 @@ def make_offset_data(d: DisRefABC, width: int, address: int, base: int, count: i
     return length
 
 
+def make_offset_jumptable(
+    d: DisRefABC, width: int, address: int, base: int, count: int = 1, name: str | None = None
+) -> int:
+    """Make an offset jumptable classification.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param width: data width
+    :type width: int
+    :param address: target address
+    :type address: int
+    :param base: base address
+    :type base: int
+    :param count: count
+    :type count: int, optional
+    :param name: label name
+    :type name: str, optional
+    :return: length of classification
+    :rtype: int
+    """
+    msg: str
+    if width not in {1, 2, 4}:
+        msg = f"Invalid width: {width!r}"
+        raise CfError(msg)
+    length: int = count * width
+    if not d.is_all_init(address, length):
+        if length > 1:
+            msg = f"offset jumptable has UNINIT: 0x{address:04X}:0x{address + length - 1:04X}"
+        else:
+            msg = f"offset jumptable has UNINIT: 0x{address:04X}"
+        raise CfError(msg)
+    if name is not None:
+        d.add_label(address, name)
+    cf: OffsetJumptableCf = OffsetJumptableCf(length, width, base)
+    d.add_cf(address, cf)
+    a: int | None
+    for a in cf.next_pc(d):
+        if a is not None:
+            d.add_entry(a)
+    return length
+
+
 def make_address(d: DisRefABC, width: int, address: int, count: int = 1, name: str | None = None) -> int:
     """Make an address classification.
 
@@ -555,4 +599,42 @@ def make_address(d: DisRefABC, width: int, address: int, count: int = 1, name: s
     if name is not None:
         d.add_label(address, name)
     d.add_cf(address, AddressCf(length, width))
+    return length
+
+
+def make_jumptable(d: DisRefABC, width: int, address: int, count: int = 1, name: str | None = None) -> int:
+    """Make an jumptable classification.
+
+    :param d: DisRefABC instance
+    :type d: DisRefABC
+    :param width: data width
+    :type width: int
+    :param address: target address
+    :type address: int
+    :param count: count
+    :type count: int, optional
+    :param name: label name
+    :type name: str, optional
+    :return: length of classification
+    :rtype: int
+    """
+    msg: str
+    if width not in {1, 2, 4}:
+        msg = f"Invalid width: {width!r}"
+        raise CfError(msg)
+    length: int = count * width
+    if not d.is_all_init(address, length):
+        if length > 1:
+            msg = f"jumptable has UNINIT: 0x{address:04X}:0x{address + length - 1:04X}"
+        else:
+            msg = f"jumptable has UNINIT: 0x{address:04X}"
+        raise CfError(msg)
+    if name is not None:
+        d.add_label(address, name)
+    cf: JumptableCf = JumptableCf(length, width)
+    d.add_cf(address, cf)
+    a: int | None
+    for a in cf.next_pc(d):
+        if a is not None:
+            d.add_entry(a)
     return length
