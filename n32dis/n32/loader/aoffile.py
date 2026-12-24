@@ -11,6 +11,8 @@ AOF_EXT: str = ".aof"
 """Standard extension for AOF files."""
 AOF_FULL_SIG: bytes = b"\x01PbE2"
 """Header bytes for AOF file including HeaderCmd byte."""
+BIN_EXT: str = ".bin"
+"""Standard extension for BIN files."""
 
 
 class AOFFile:
@@ -93,6 +95,26 @@ class AOFFile:
                 _ = m.write(stream)
                 file_path: Path = out_path / (m.name + AOF_EXT)
                 _ = stream.write_file(file_path)
+
+    def write_bin(self, out_path: Path | str) -> None:
+        """Write each module in aof file to separate bin file.
+
+        Only modules with at least 1 module will be output. This will skip the header found in Fortran lib files.
+
+        :param out_path: directory to write individual bin files to
+        :type out_path: Path | str
+        """
+        if isinstance(out_path, str):
+            out_path = Path(out_path)
+        assert isinstance(out_path, Path)
+        m: Module
+        for m in self.modules.values():
+            if len(m.areas) > 0:
+                stream: BinaryStream = BinaryStream()
+                _ = m.write(stream)
+                file_path: Path = out_path / (m.name + BIN_EXT)
+                with file_path.open("wb") as file_handle:
+                    _ = file_handle.write(m.data)
 
     def read(self, *, data: bytes | None = None, file_path: Path | str | None = None, name: str | None = None) -> None:
         """Read and parse all modules in aof file.
