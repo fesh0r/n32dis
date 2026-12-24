@@ -316,7 +316,7 @@ def main() -> None:
     """Disassemble file."""
     base: int = 0x200
     entry: int = 0x204
-    in_file: str = "bas32_clean.abs"
+    in_file: str = "Bas32_clean.abs"
 
     root_dir: Path = Path(__file__).parent
     out_dir: Path = root_dir / "out"

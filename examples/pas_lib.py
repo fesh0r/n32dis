@@ -109,7 +109,7 @@ o_indextarget: dict[str, list[Cmd4Args]] = {
 
 def main() -> None:
     """Disassemble file."""
-    in_file: str = "pas.lib"
+    in_file: str = "Pas.lib"
 
     root: Path = Path(__file__).parent
     out_dir: Path = root / "out" / in_file.replace(".", "_")
