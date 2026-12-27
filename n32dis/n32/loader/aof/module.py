@@ -96,7 +96,7 @@ class Module(N32LoaderABC):
         """
         self.info: str = ""
         """General information string."""
-        self.time: dt.datetime = dt.datetime.now()
+        self.time: dt.datetime | None = dt.datetime.now()
         """Date of generation of module."""
         self.source: str | None = None
         """Source filename string of module."""
@@ -355,8 +355,9 @@ class Module(N32LoaderABC):
         """
         out: list[str] = [
             emit("MODULE", self.name),
-            f"; {self.time:%Y-%m-%d %H:%M:%S}",
         ]
+        if self.time is not None:
+            out.append(f"; {self.time:%Y-%m-%d %H:%M:%S}")
         if self.source:
             out.append(f"; source: {self.source}")
         if self.language:
@@ -547,10 +548,15 @@ class Module(N32LoaderABC):
                 raise AOFError(msg)
             self.name = cmd.name
             self.info = cmd.info
-            time: dt.datetime = dt.datetime.fromisoformat(cmd.time)
-            if time.year < 1970:
-                time = time.replace(year=time.year + 100)
-            self.time = time
+            self.time = None
+            if len(cmd.time) > 0:
+                try:
+                    time: dt.datetime = dt.datetime.fromisoformat(cmd.time)
+                except ValueError as ex:
+                    msg = f'Invalid module time: "{cmd.time}"'
+                    raise AOFError(msg) from ex
+                else:
+                    self.time = time
             if HeaderFlag.SOURCE in cmd.flags:
                 assert cmd.source is not None
                 self.source = cmd.source
