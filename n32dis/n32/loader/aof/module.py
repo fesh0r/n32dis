@@ -613,7 +613,7 @@ class Module(N32LoaderABC):
         for r in skip_ranges:
             for i in r:
                 self.data_type[i - self._base] |= MemTypeFlag.SKIP
-        if self.code_area is not None:
+        if self.code_area is not None and self.code_area.size > 0:
             data_offset: int = self._data_offset(self.code_area.address(0))
             for i in range(data_offset, data_offset + self.code_area.size):
                 self.data_type[i] |= MemTypeFlag.CODE
@@ -724,7 +724,7 @@ class Module(N32LoaderABC):
                     msg = "Code symbol with no code area"
                     raise AOFError(msg)
                 assert isinstance(area, CodeArea)
-                if not area.offset_valid(cmd.offset):
+                if not area.offset_valid(cmd.offset) and not self.deferred:
                     msg = f"Code symbol with offset outside code area: {cmd.offset}"
                     raise AOFError(msg)
                 symbol = CodeSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
