@@ -45,6 +45,8 @@ class Area:
 
         Normally only set for :attr:`AreaFlag.COMMON` areas.
         """
+        self.match_name: str = name.upper()
+        """Case folded name of area."""
         self.align: int = 2**align
         """Alignment of area content."""
         self.size: int = size

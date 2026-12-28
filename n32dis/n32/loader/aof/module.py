@@ -84,7 +84,7 @@ class Module(N32LoaderABC):
         self.code_area: CodeArea | None = None
         """Code area of module."""
         self.common_areas: dict[str, CommonArea] = {}
-        """Dict of common areas in module, keyed by area name."""
+        """Dict of common areas in module, keyed by case folded area name."""
         self.case_sensitive: bool = False
         """If True symbol names are case-sensitive."""
         self.deferred: bool = False
@@ -94,6 +94,8 @@ class Module(N32LoaderABC):
 
         Can be blank. If not blank then must be unique across modules in a linking operation.
         """
+        self.match_name: str = ""
+        """Unique name string for module, case folded if module is not case sensitive."""
         self.info: str = ""
         """General information string."""
         self.time: dt.datetime | None = dt.datetime.now()
@@ -285,8 +287,8 @@ class Module(N32LoaderABC):
         for area in self.areas.values():
             area.update_references(d)
         symbol: SymbolBase
-        if "F_MAIN" in self.symbols and self.name in self.symbols:
-            symbol = self.symbols[self.name]
+        if "F_MAIN" in self.symbols and self.match_name in self.symbols:
+            symbol = self.symbols[self.match_name]
             if isinstance(symbol, CodeSymbol) and symbol.offset == 0:
                 # skip base of area code symbol in main f77 module
                 symbol.skip_entry = True
@@ -546,7 +548,12 @@ class Module(N32LoaderABC):
             if seen_header:
                 msg = "Multiple module header commands"
                 raise AOFError(msg)
+            self.case_sensitive = HeaderFlag.CASE in cmd.flags
+            self.deferred = HeaderFlag.DEFERRED in cmd.flags
             self.name = cmd.name
+            self.match_name = self.name
+            if not self.case_sensitive:
+                self.match_name = self.match_name.upper()
             self.info = cmd.info
             self.time = None
             if len(cmd.time) > 0:
@@ -563,8 +570,6 @@ class Module(N32LoaderABC):
             if HeaderFlag.LANGUAGE in cmd.flags:
                 assert cmd.language is not None
                 self.language = cmd.language
-            self.case_sensitive = HeaderFlag.CASE in cmd.flags
-            self.deferred = HeaderFlag.DEFERRED in cmd.flags
             seen_header = True
 
     def _process_areas(self) -> None:
@@ -586,10 +591,10 @@ class Module(N32LoaderABC):
             elif AreaFlag.COMMON in flags:
                 area = CommonArea(area_tag, flags, cmd.name, cmd.align, cmd.size)
                 assert isinstance(area, CommonArea)
-                if area.name in self.common_areas:
+                if area.match_name in self.common_areas:
                     msg = f"Duplicate common area: {area.name!r}"
                     raise AOFError(msg)
-                self.common_areas[area.name] = area
+                self.common_areas[area.match_name] = area
             else:
                 area = Area(area_tag, flags, cmd.name, cmd.align, cmd.size)
             self.areas[area_tag] = area
@@ -727,21 +732,25 @@ class Module(N32LoaderABC):
                 if not area.offset_valid(cmd.offset) and not self.deferred:
                     msg = f"Code symbol with offset outside code area: {cmd.offset}"
                     raise AOFError(msg)
-                symbol = CodeSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
+                symbol = CodeSymbol(
+                    cmd.offset, cmd.name, type_info=type_info, area=area, case_sensitive=self.case_sensitive
+                )
             case SymbolType.DATA | SymbolType.DATA_T:
                 assert cmd.area_tag is not None
                 area = self.areas.get(cmd.area_tag)
                 if area is None:
                     msg = f"Data symbol with invalid area_tag: {cmd.area_tag}"
                     raise AOFError(msg)
-                symbol = DataSymbol(cmd.offset, cmd.name, type_info=type_info, area=area)
+                symbol = DataSymbol(
+                    cmd.offset, cmd.name, type_info=type_info, area=area, case_sensitive=self.case_sensitive
+                )
             case SymbolType.ABS | SymbolType.ABS_T:
-                symbol = AbsoluteSymbol(cmd.offset, cmd.name, type_info=type_info)
+                symbol = AbsoluteSymbol(cmd.offset, cmd.name, type_info=type_info, case_sensitive=self.case_sensitive)
         self._add_constant(symbol.constant)
-        if cmd.name in self.symbols:
-            msg = f"Duplicate symbol name: {cmd.name!r}"
+        if symbol.match_name in self.symbols:
+            msg = f"Duplicate symbol name: {symbol.name!r}"
             raise AOFError(msg)
-        self.symbols[cmd.name] = symbol
+        self.symbols[symbol.match_name] = symbol
 
     def _process_link(self, cmd: LinkCmd) -> None:
         msg: str

@@ -15,7 +15,13 @@ class SymbolBase:
     """Base class of symbol."""
 
     def __init__(
-        self, offset: int, name: str, *, type_info: bytes | None = None, constant: ConstantABC | None = None
+        self,
+        offset: int,
+        name: str,
+        *,
+        type_info: bytes | None = None,
+        constant: ConstantABC | None = None,
+        case_sensitive: bool = True,
     ) -> None:
         """Initialise new :class:`SymbolBase`.
 
@@ -27,11 +33,17 @@ class SymbolBase:
         :type type_info: bytes, optional
         :param constant: required constant
         :type constant: ConstantABC, optional
+        :param case_sensitive: is name case sensitive?
+        :type case_sensitive: bool, optional
         """
         self.offset: int = offset
         """Symbol offset."""
         self.name: str = name
         """Symbol name."""
+        self.match_name: str = name
+        """Symbol name, case folded if module is not case sensitive."""
+        if not case_sensitive:
+            self.match_name = self.match_name.upper()
         self.type_info: bytes | None = type_info
         """Type description."""
         self.constant: ConstantABC | None = constant
@@ -95,7 +107,7 @@ class SymbolBase:
 class AbsoluteSymbol(SymbolBase):
     """Class implementing :class:`AbsoluteSymbol`."""
 
-    def __init__(self, offset: int, name: str, *, type_info: bytes | None = None) -> None:
+    def __init__(self, offset: int, name: str, *, type_info: bytes | None = None, case_sensitive: bool = True) -> None:
         """Initialise new :class:`AbsoluteSymbol`.
 
         :param offset: symbol offset/value
@@ -104,15 +116,19 @@ class AbsoluteSymbol(SymbolBase):
         :type name: str
         :param type_info: type description
         :type type_info: bytes, optional
+        :param case_sensitive: is name case sensitive?
+        :type case_sensitive: bool, optional
         """
         constant: ConstantABC = Constant(offset, label=name)
-        super().__init__(offset, name, type_info=type_info, constant=constant)
+        super().__init__(offset, name, type_info=type_info, constant=constant, case_sensitive=case_sensitive)
 
 
 class DataSymbol(SymbolBase):
     """Class implementing :class:`DataSymbol`."""
 
-    def __init__(self, offset: int, name: str, *, area: Area, type_info: bytes | None = None) -> None:
+    def __init__(
+        self, offset: int, name: str, *, area: Area, type_info: bytes | None = None, case_sensitive: bool = True
+    ) -> None:
         """Initialise new :class:`DataSymbol`.
 
         :param offset: symbol offset/value
@@ -123,8 +139,10 @@ class DataSymbol(SymbolBase):
         :type area: Area
         :param type_info: type description
         :type type_info: bytes, optional
+        :param case_sensitive: is name case sensitive?
+        :type case_sensitive: bool, optional
         """
-        super().__init__(offset, name, type_info=type_info)
+        super().__init__(offset, name, type_info=type_info, case_sensitive=case_sensitive)
         self.area: Area = area
         """Symbol :class:`Area`."""
 
@@ -167,7 +185,14 @@ class CodeSymbol(SymbolBase):
     """Class implementing :class:`CodeSymbol`."""
 
     def __init__(
-        self, offset: int, name: str, *, area: CodeArea, type_info: bytes | None = None, skip_entry: bool = False
+        self,
+        offset: int,
+        name: str,
+        *,
+        area: CodeArea,
+        type_info: bytes | None = None,
+        skip_entry: bool = False,
+        case_sensitive: bool = True,
     ) -> None:
         """Initialise new :class:`CodeSymbol`.
 
@@ -181,8 +206,10 @@ class CodeSymbol(SymbolBase):
         :type type_info: bytes, optional
         :param skip_entry: skip entry point for symbol
         :type skip_entry: bool, optional
+        :param case_sensitive: is name case sensitive?
+        :type case_sensitive: bool, optional
         """
-        super().__init__(offset, name, type_info=type_info)
+        super().__init__(offset, name, type_info=type_info, case_sensitive=case_sensitive)
         self.area: CodeArea = area
         """Symbol :class:`CodeArea`."""
         self.skip_entry: bool = skip_entry
